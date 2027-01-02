@@ -577,7 +577,8 @@ test('a sentence the graphics layer placed stands where it stood when the next o
   await page.evaluate(() => { const b = window.__megulitChinese; b.textPlaceMode({on: true}); b.textPlaceAnchor(true); });
   await show([first, '那是闪电般的剑锋。']); await say(1, 173, first); await view(page); const alone = await rowsOf(page);
   await show([second, '枪尖要刺穿心脏。']); await say(1, 173, first, ' page=2 old=1'); await say(2, 237, second, ' page=2'); await view(page);
-  const above = await rowsOf(page, '.megulit-old-line .char-token'), now = await rowsOf(page), at = JSON.stringify({alone, above, now});
+  const above = await rowsOf(page, '.megulit-old-line .char-token'); await page.evaluate(() => new Promise(r => setTimeout(r, 150))); /* the new row waits for its readings, 0.1 s at the most; the one above it does not go */
+  const now = await rowsOf(page), at = JSON.stringify({alone, above, now});
   assert.equal(alone.length, 1, at); assert.equal(above.length, 1, at); assert.ok(Math.abs(above[0].y - alone[0].y) <= 1 && Math.abs(above[0].left - alone[0].left) <= 1, 'it does not move ' + at);
   assert.ok(Math.abs(now.at(-1).y - above[0].y - 64) <= 1, 'the next one as far below as the game has it ' + at);
 });

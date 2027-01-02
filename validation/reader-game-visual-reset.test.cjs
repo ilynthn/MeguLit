@@ -14,6 +14,16 @@ test('late art translation cannot paint a previous game over the new session, ev
  await Reader.prototype.artText.call(r,{id:'same',visible:true,text:'女性',source:'engine',role:'name'});finish({text:'巫师'});await old;
  assert.ok(!events.some(m=>m.translation==='巫师'));assert.equal(events.at(-1).role,'name');assert.equal(events.at(-1).translation,'');
 });
+/* 2027-01-02, live: 陰キャラブコメ was closed at its options and ほたるゆき started next: its text was hidden and nothing was drawn in its place */
+test('a game closed at its options: the lines of the next one are drawn',()=>{
+ const {Immersion}=require('../core/immersion.cjs');let only=false;
+ const immersion=new Immersion(m=>{if(typeof m.dialogVisible==='boolean')only=m.choiceOnly===true;},()=>1e6);immersion.configure({immersion:true,dialogDetection:'hook'});immersion.bind('1');
+ const r=Object.assign(Object.create(Reader.prototype),{immersion,emit(){},targetLanguage:()=>'zh',zeroLatencyEnabled:()=>false,localTranslation:()=>'好',embedCached(){}});
+ immersion.source('どうする？','renpy','live');
+ r.artText({type:'artText',id:'a',visible:true,source:'engine',role:'choice',text:'はい',rows:[{text:'はい',x:1,y:1,w:60,h:30}]});immersion.window(false);assert.equal(only,true);
+ reset(r);immersion.bind('');immersion.bind('2');immersion.source('目的地に着いた。','nscripter','live');
+ assert.deepEqual([immersion.visible,immersion.choiceOnly===true,only],[true,false,false]);
+});
 test('a deferred old UiTracker removal cannot delete a matching new-game item',t=>{
  t.mock.timers.enable({apis:['setTimeout']});const events=[],r={active:()=>true,emit:(type,m)=>events.push(m),artText:m=>events.push(m),gal:{state:{gameStarted:'1'}}};
  const feed=(pid,line,id)=>Reader.prototype.event.call(r,{type:'hookDrawUi',gameProcessId:pid,gameStarted:String(pid),role:'menu',id,line,text:'項目',box:[10,20,80,20],sw:800,sh:600});

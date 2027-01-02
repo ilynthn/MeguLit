@@ -63,7 +63,20 @@ class StreamCodepage{
    hand such a copy over (Fate/stay night REMASTERED decodes its script both ways). */
 function misdecoded(text){
  const t=String(text||''),count=r=>(t.match(r)||[]).length,leads=count(/[縲縺繧繝銆銇銈銉]/g);
- return count(/[邵郢][\uff61-\uff9f]/g)>=2||leads*7>=t.length&&(leads>=3||leads===2&&/[\uff61-\uff9f]/.test(t));}
+ return count(/[邵郢][\uff61-\uff9f]/g)>=2||leads*7>=t.length&&(leads>=3||leads===2&&/[\uff61-\uff9f]/.test(t))||leads>0&&(utf8Under(t,'shift_jis')||utf8Under(t,'gbk'));}
+/* 2027-01-02 (the same game, 「縲悟小蝟壹↓蠕薙＞…」): a short line, or one of few kana, has only one or two of those characters. The bytes it was
+   decoded from tell: nearly all of them are UTF-8 characters again, Japanese ones among them. A byte pair the code page does not have came out as
+   「・」, U+FFFD or 「?」: a character may be cut off there. Real text turned back into bytes is no UTF-8 (「縺れた」: one character, then a letter of Yi). */
+function utf8Under(t,codec){
+ const map=table(codec),bytes=[];if(!map.size)return false;
+ for(const ch of t){const c=ch.codePointAt(0);if(c===0x3f||c===0x30fb||c===0xfffd)bytes.push(-1);else if(c<0x80)bytes.push(c);else if(codec==='shift_jis'&&c>=0xf8f0&&c<=0xf8f3)bytes.push([0xa0,0xfd,0xfe,0xff][c-0xf8f0]);else bytes.push(...(map.get(ch)||[0xff]));}
+ let good=0,bad=0,whole=0,japanese=0;
+ const tail=i=>bytes[i]>=0x80&&bytes[i]<=0xbf;
+ for(let i=0;i<bytes.length;){
+  const a=bytes[i];if(a<0){i++;while(tail(i))i++;continue;}
+  let n=1;if(a>=0xe2&&a<=0xe9||a===0xef)while(n<3&&tail(i+n))n++;else n=0;
+  if(n===3||n&&!(bytes[i+n]>=0)){good+=n;if(n>1){whole++;if(a===0xe3&&bytes[i+1]<=0x83)japanese++;}i+=n;}else{bad++;i++;}}
+ return whole>=2&&japanese>0&&good>=(good+bad)*.8;}
 /* text no one should read or translate: replacement characters, control codes, Chinese read as Shift-JIS (kanji mixed
    with half-width katakana and boxes), Japanese read with the wrong code page, UTF-8 read as Latin-1. controls:false for hook text,
    where engines may still carry their own control markup. */

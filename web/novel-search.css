@@ -239,7 +239,11 @@
 .nv-us-more > .nv-us-work-volumes { margin-top: 12px; }
 
 /* ---- 失败说明（novel-failure.js）：搜索结果上方、导入确认里、发现页、排行页共用 ---- */
-.nv-us-fails { display: grid; gap: 8px; }
+.nv-us-fails { display: grid; gap: 4px; }
+.nv-fail-line { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0; font: 400 12px/16px var(--ui-font, inherit); color: color-mix(in srgb, var(--text) 70%, transparent); }
+.nv-fail-line .nv-fail-why { color: var(--mgc-red-ink, #e58a8f); }
+.nv-fail-line button { appearance: none; min-height: 28px; margin: 0; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.nv-fail-line button:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--mgc-ink, #f3e9e4) 10%, transparent); }
 .nv-us-fails[hidden] { display: none; }
 .nv-fail {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px 14px;

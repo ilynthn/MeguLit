@@ -708,7 +708,7 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
   for(const g of local)synopsisOf(g).then(s=>{const p=[...lh.querySelectorAll('.hd-hit')].find(h=>h.dataset.hit===g.id)?.querySelector('.hd-hit-syn');if(p&&s){p.textContent=s.text;p.lang=s.lang;p.hidden=false;}});
   if(!online)import('./library-online.js').then(m=>{if(!alive()||online)return;
    online=m.mountLibraryOnline({main:root,pod:$('.hd-search'),api,invoke,locale,esc,toast,onOpenBook:ctx.openBookPage,openSettings:ctx.openSettings,games,kinds:['games','books'],
-    localCount:()=>localHits,onSeeAll:words=>ctx.openRemoteStorage?.(words),onOpenGame:id=>onDetail(id)});
+    localCount:()=>localHits,onSeeAll:words=>ctx.openRemoteStorage?.(words),onOpenGame:id=>onDetail(id),onAddResource:ctx.addResource,onOpenVideo:ctx.openVideo});
    online.dock($('.hd-online'));online.query(input.value.trim());}).catch(error=>console.warn('home online',error));
   else online.query(words);
  }
@@ -738,7 +738,7 @@ ${['all','video','novel','manga'].map(k=>`<div class="hd-part" data-part="${k}"$
   if(b.dataset.find){input.value=b.dataset.find;searchFor(input.value);main.scrollTo({top:0});return;}
   if(b.dataset.charts)return ctx.openCharts?.(b.dataset.charts);
   if('feedAgain' in b.dataset)return wake(part,true);
-  if(b.dataset.localAdd)return ['game','all'].includes(b.dataset.localAdd)?ctx.onAdd?.():b.dataset.localAdd==='video'?ctx.navigate?.('video'):ctx.navigate?.('novel','local');
+  if(b.dataset.localAdd)return ctx.onAdd?.();
   if('seedAbout' in b.dataset)return openSeedDialog({api,locale,esc,toast});
  });
 

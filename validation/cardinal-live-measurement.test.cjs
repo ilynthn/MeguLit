@@ -54,6 +54,13 @@ test('game callbacks require the selected exporter and contiguous sequence, and 
  assert.throws(()=>m.frame(frame),/LIVE_DIALOGUE_SESSION/);
 });
 
+test('a pause of the process while a line right after the start is taken does not reject the line',()=>{
+ const {m,native}=session();const elapsed=m.clock.elapsed;
+ m.clock.elapsed=()=>{const at=elapsed(),until=performance.now()+40;while(performance.now()<until);return at;};
+ native({type:'hookSource',text:'first line',origin:'live'});
+ assert.equal(m.counts.sources,1);
+});
+
 test('a Reader policy update binds its new scope only to the active source occurrence',()=>{
  const {m,native}=session();
  const text='policy source',sourceKey=key(text);

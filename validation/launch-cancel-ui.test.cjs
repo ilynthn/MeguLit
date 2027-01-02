@@ -59,6 +59,8 @@ test('a long start stays on the button and can be cancelled there',async t=>{
   const open=id=>page.evaluate(id=>{window.__megulitTest.navigate('library');window.__megulitTest.navigate('game',id);},id);
   const play=page.locator('.dh-bar .dh-primary'),label=play.locator('.dh-label');
   const says=text=>page.waitForFunction(text=>document.querySelector('.dh-bar .dh-primary .dh-label')?.textContent===text,text);
+  /* the answer of the service comes in real time: on a busy machine after the page's clock was moved on, and the page then waits for the next step of it */
+  const comes=async text=>{for(let i=0;i<40&&await label.textContent().catch(()=>'')!==text;i++){await page.clock.runFor(50);await new Promise(done=>setTimeout(done,50));}await says(text);};
   /* real time must not go on between two steps: on a busy machine the words have already changed when they are looked at */
   const hold=async()=>page.clock.pauseAt(await page.evaluate(()=>Date.now())+1000);
   await page.evaluate(()=>window.__megulitTest.navigate('game'));
@@ -81,7 +83,7 @@ test('a long start stays on the button and can be cancelled there',async t=>{
   assert.equal(await page.locator('dialog[open]').count(),0,'cancelling is not reported as a failure');
   /* the window loaded again while the service still waits for the game */
   const again=async()=>{await play.click();await says(words[language][0]);await page.clock.resume();await page.reload();await page.waitForFunction(()=>window.__MEGULIT_READY__);await hold();
-   await page.evaluate(()=>window.__megulitTest.navigate('game'));await page.clock.runFor(500);await says(words[language][0]);};
+   await page.evaluate(()=>window.__megulitTest.navigate('game'));await play.waitFor();await comes(words[language][0]);};
   await again();await page.clock.runFor(5000);await says(words[language][1]);
   await play.click();await page.clock.runFor(1000);await says(idle);
   assert.equal(calls.filter(c=>c.startsWith('launch_cancel')).length,2,'cancelled from the window loaded again');

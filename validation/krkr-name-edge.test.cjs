@@ -39,9 +39,9 @@ test('a reading of the first row stays under the name of the game',{timeout:9000
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});t.after(()=>browser.close());
  const profile=require('../core/profiles/index.cjs').profileFor({exeSha256:'fd37d708774f8f45fa32375ec067f58c04038e17fc1c4e5180e9eed9092434d3'}),root=path.join(__dirname,'..');
  const look=async (rec,size=28,at=null)=>{
-  const sent=[],at0=at?{...rec,over:at.over,rects:rec.rects.map(r=>[r[0],at.y,r[2],r[3]])}:rec,placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))sent.push(m);}});
+  const sent=[],at0=at?.y?{...rec,over:at.over,rects:rec.rects.map(r=>[r[0],at.y,r[2],r[3]])}:rec,placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))sent.push(m);}});
   placement.profile=profile;const shown=at?.growsDown===false?{...profile,placement:{...profile.placement,translationGrowsDown:false}}:profile;placement.configure({},{bound:true,clientWidth:1280,clientHeight:720});placement.on=placement.hiding=true;
-  placement.hook({type:'hookCharRects',...at0,hidden:true});
+  placement.hook({type:'hookCharRects',...at0,hidden:true});if(at?.tag)sent.push({type:'textPlaceDrawn',rects:null,tags:[at.tag],client:[1280,720]});
   const page=await browser.newPage({viewport:{width:1280,height:720}});
   await page.route('http://reader.test/**',route=>{const asset=path.join(root,'web',new URL(route.request().url()).pathname);return fs.existsSync(asset)?route.fulfill({path:asset}):route.fulfill({status:404});});
   await page.addInitScript(()=>{let handler;window.__TAURI_INTERNALS__={transformCallback(fn){handler=fn;return 1;},async invoke(cmd,args){if(args?.event==='reader-event'){const l=handler;window.readerEvent=m=>l({payload:m});}
@@ -64,6 +64,9 @@ test('a reading of the first row stays under the name of the game',{timeout:9000
  const plain=await look(bare),seen=await look(named),told=JSON.stringify({low,plain,seen});t.diagnostic(told);
  assert.deepEqual(Object.keys(seen),['客','終点'],told);
  assert.ok(plain.客.top<low-1,'without a name the reading has the room it always had '+told);
+ /* 2027-01-02 うたわれるもの 散りゆく者への子守唄（传颂之物）: no name told, a dark tag seen in the picture over the first characters alone */
+ const over=bare.rects.slice(0,3),tagged=await look(bare,28,{tag:[over[0][0]-20,500,over[2][0]+over[2][2]-over[0][0]+20,low-500]}),seenTag=JSON.stringify({low,plain,tagged});t.diagnostic(seenTag);
+ assert.ok(tagged.客.top>=low-1,'under the tag '+seenTag);assert.ok(tagged.客.size>=6,'still readable '+seenTag);assert.deepEqual(tagged.終点,plain.終点,'beside the tag nothing changes '+seenTag);assert.equal(tagged.客.glyph,plain.客.glyph,seenTag);
  /* letters larger than the game's: hardly any room is left under the name. The line stands lower, the reading keeps a size to read */
  const near=560,large=await look(named,34,{over:near,y:548}),big=JSON.stringify({near,large});t.diagnostic(big);
  for(const w of ['客','終点']){assert.ok(large[w].top>=near-1,'under the name '+big);assert.ok(large[w].size>=34*.3,'large enough to read '+big);}

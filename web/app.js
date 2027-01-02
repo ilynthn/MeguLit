@@ -1,4 +1,5 @@
 import {smoothImages} from './cover-smooth.js';
+import {setDifficulties,knownDifficulties} from './difficulty.js';
 import {followElevationResume,elevationWords,bindElevationAction,bindSteamSteps} from './elevation-prompt.js';
 import {openPlayReader,standbyPlayReader} from './library-mode.js';
 import {chooseLaunch,mountLearningMode,showLearningMode} from './launch-options.js';
@@ -65,6 +66,8 @@ let startupDialogsReady=false;
 let gameTab='';
 import {renderSettings,stopSettings} from './settings.js';
 import {mountProfilePage} from './profile-page.js';
+import {openAccountDialog} from './account-dialog.js';
+import {markStep} from './account-next.js';
 import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
@@ -391,7 +394,7 @@ function shell(){
   document.querySelectorAll('[data-resize]').forEach(handle=>handle.addEventListener('mousedown',event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();
    invoke('window_action',{action:'resize_'+handle.dataset.resize}).catch(error=>toast(errorMessage(error)));}));
   {const logo=document.querySelector('.titlebar .brand-logo'),hist=document.querySelector('.titlebar .nav-history');if(logo&&hist)logo.after(hist);}
-  import('./titlebar-menu.js').then(m=>m.mountTitlebarMenu({locale,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})).catch(()=>{});
+  import('./titlebar-menu.js').then(m=>m.mountTitlebarMenu({locale,openProfile:()=>openProfile(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})).catch(()=>{});
   bindTopProfile();
   bindDrag();
   moveTabInk();
@@ -469,8 +472,8 @@ let stopShelf=()=>{},homeSignature='';
 /* what the home page (web/home-discover.js) draws from; 设置 → 主页背景 draws its preview from the same (web/home-preview.js switches the actions off) */
 function homeContext(){
   return {model,games:()=>model.games,api,locale,esc,icon,number,duration,relativeTime,navigate,toast,onLaunch:(id,button)=>startGame(id,button),onDetail:id=>gameDetail(id),
-   onAdd:()=>editGame(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error))),
-   invoke,openBookPage,playVideo:(id,episode='')=>void Promise.all([import('./video-player.js'),import('./video-page.js')]).then(([{openPlayer}])=>openPlayer({api,invoke,locale,toast,id,episode,onClose:()=>{homeSignature='';if(route==='home')home();}})),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),
+   onAdd:()=>openResourceWindow(),onGame:g=>paintGlow(g.cover||''),savePreferences:values=>api('save_preferences',{values}).catch(error=>toast(errorMessage(error))),
+   invoke,openBookPage,playVideo:(id,episode='')=>void Promise.all([import('./video-player.js'),import('./video-page.js')]).then(([{openPlayer}])=>openPlayer({api,invoke,locale,toast,id,episode,onClose:()=>{homeSignature='';if(route==='home')home();}})),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},openRemoteStorage:words=>openRemoteStorage(words),addResource:()=>openResourceWindow(),openVideo:id=>navigate('video',id),
    openCharts:board=>{setLeaderboardView({tab:board});navigate('leaderboard');}};}
 function home(){
   const main=document.querySelector('#main'),ctx=homeContext();
@@ -639,7 +642,7 @@ function library(){
    libraryOnline=m.mountLibraryOnline({main,pod,api,invoke,locale,esc,toast,onOpenBook:openBookPage,
    onShelfChange:()=>{libraryBooksAsked=false;if(route==='library'&&input.isConnected)renderGames();},
    openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},games:()=>model.games,kinds:libraryView()==='manage'?['games','books']:'games',localCount:()=>{const manage=libraryView()==='manage',e=libraryEntries(librarySearchModel(),search,manage,libraryFilter);return e.games.length+e.series.length+(manage?libraryBooksMatching(true).length:0);},
-   onSeeAll:words=>openRemoteStorage(words),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
+   onSeeAll:words=>openRemoteStorage(words),onAddResource:()=>openResourceWindow(),onOpenVideo:id=>navigate('video',id),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});if(libraryView()==='manage')libraryOnline.dock(document.querySelector('#library-results .lm-online'));libraryOnline.query(input.value);}).catch(error=>console.warn('library online',error));
   };
   mountOnline();
   libraryFilters=mountLibraryFilters({pod,side:right,locale,esc,games:()=>libraryEntries(librarySearchModel(),search,true).games,labels:()=>model.workLabels,pending:()=>model.workPending===true,onChange:()=>renderGames(),
@@ -659,7 +662,7 @@ function library(){
   });
   searchAppearance();
   main.querySelector('#select-games').onclick=()=>seriesUI.toggleSelection(main.querySelector('#library-results'));main.querySelector('#remote-storage').onclick=()=>openRemoteStorage();main.querySelector('#torch-entry').onclick=()=>navigate('torch');main.querySelector('#add-game').addEventListener('click',
-   ()=>editGame());main.querySelector('#refresh-library').onclick=()=>refreshLibrary().then(result=>toast(result.added?libraryCopy().added(result.added):libraryCopy().done)).catch(error=>toast(errorMessage(error)));
+   ()=>openResourceWindow());main.querySelector('#refresh-library').onclick=()=>refreshLibrary().then(result=>toast(result.added?libraryCopy().added(result.added):libraryCopy().done)).catch(error=>toast(errorMessage(error)));
    main.querySelector('#library-settings').onclick=()=>{settingsSection='library';settingsProfile='';navigate('settings');};
   /* E362 adaptation overview: a hidden game is not in model.games, so open its page directly */
   main.querySelector('#adaptation-overview').onclick=()=>openAdaptationOverview({api,locale,esc,toast,relativeTime,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;
@@ -856,19 +859,20 @@ const librarySearchModel=()=>libraryView()==='manage'?projectLibraryEntries(mode
 const libraryContext={model:()=>model,locale:()=>locale,esc,icon,duration,number,relativeTime,search:()=>search,filter:libraryFilter,books:()=>libraryBooks,
  filtered:(view=librarySearchModel())=>[...libraryEntries(view,search,true,libraryFilter).games,...libraryBooksMatching(true)],searched:(view=librarySearchModel())=>[...libraryEntries(view,search,true).games,...libraryBooksMatching(false)],labels:()=>({...model.workLabels,books:libraryBookLabels}),enhance:enhanceSelects,selected:()=>selectedGameId,
 
- onOpenGame:id=>gameDetail(id),onOpenBook:id=>id.startsWith(VIDEO_PREFIX)?navigate('video',id.slice(VIDEO_PREFIX.length)):navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:kind=>kind==='videoFile'?addVideoFile():kind==='videoLink'?openWatch(page=>page.watchPaste()):kind==='book'?navigate('novel','local'):kind==='find'?navigate('novel','discover'):editGame(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
+ onOpenGame:id=>gameDetail(id),onOpenBook:id=>id.startsWith(VIDEO_PREFIX)?navigate('video',id.slice(VIDEO_PREFIX.length)):navigate('novel','book:'+id),onOpenSeries:id=>{selectedSeriesId=id;navigate('series');},onAdd:()=>openResourceWindow(),onDownloads:()=>import('./downloads-panel.js').then(m=>m.showDownloads()),
  onSelect:item=>pageNav.push(itemState(item)),onChange:()=>renderGames(),noResults:()=>text.noResults,onRender:slot=>libraryOnline?.dock(slot),
  collectionsReady:()=>libraryCollectionsReady,
  setStatus:(items,status)=>api('library_set_status',{items,status}),openDirectory:item=>api('library_open_directory',{item}),
  stacks:()=>libraryStacks,libraryCollections:()=>libraryCollections,collectionCall:libraryCollectionCall,toast,api,
  heroArt:id=>api('detail_banner',{id,format:'cg'}),
- kindView:kind=>activeLibraryTheme().kindViews?.[kind]||null,
+ /* 换分区时把那边的搜索词放回搜索框，在线搜索跟着换 */
+ setSearch:value=>{search=value;const input=document.querySelector('#game-search');if(!input)return;input.value=value;input.closest('.main')?.classList.toggle('searching',!!value||document.activeElement===input);libraryOnline?.query(value);},
  watch:()=>({api,invoke,locale,esc,toast,openDetail:id=>openBookPage(VIDEO_PREFIX+id),refresh:refreshVideos,hint:()=>videoHint}),standalone:()=>readShelfLayout().standalone,
  gameActions:id=>({start:{label:text.continue,run:()=>startGame(id)},edit:{label:text.editGame,run:()=>editGame(id)},remove:{label:text.removeGame,run:()=>removeGame(id)}}),
  seriesLabel:()=>messages[locale].series.addTo,addToSeries:ids=>seriesUI.chooseCollection(ids),
  hideGames:async ids=>{try{for(const id of ids)await api('set_game_hidden',{id,hidden:true});model=await api('home');renderRoute();toast(libraryActions[locale][5]);}catch(error){toast(errorMessage(error));}}};
 const manageUI=createManageView(libraryContext);
-/* 影视：库里只筛影视时右栏那一块（video-page.js）；「原创」主题的库只有游戏，影视在单独一页 */
+/* 影视：库的影视分区（video-library.js、video-page.js）；「原创」主题的库只有游戏，影视在单独一页 */
 let videoHint=null,watchBack=null;
 const refreshVideos=()=>{libraryBooksAsked=false;prepareLibraryData();};
 async function openWatch(run){
@@ -880,13 +884,14 @@ async function openWatch(run){
  }else if(route!=='video'||subtab)await navigate('video');
  run(await import('./video-page.js'));
 }
-async function addVideoFile(){const file=await invoke('pick_patch_file',{title:({zh:'视频文件',en:'Video file',ja:'動画ファイル'})[locale],directory:''}).catch(()=>null);if(file)await openWatch(page=>page.watchOpen(file));}
-/* 视频文件、视频链接拖进库里就打开；正在看影视那一块时文件夹也收 */
+/* 拖到库和首页上：单独一个视频照旧直接打开，正在看影视那一块时文件夹也是；别的都进「添加」窗口，选了就加 */
+const ADDABLE=/\.(?:exe|bat|cmd|lnk|epub|pdf|txt|md|zip|cbz|cbr|rar|7z|m4b|m4a|mp3|aac|flac|ogg|opus|wav|mp4|m4v|webm|mkv|mov|ts|m2ts|avi)$/i,addable=paths=>paths.some(one=>ADDABLE.test(one)||!/\.[a-z0-9]{1,5}$/i.test(one));
 void import('./video-player.js').then(({onDrop})=>onDrop(invoke,async paths=>{
- if(route!=='library'||document.querySelector('.vp,dialog[open]'))return;
+ if(!['library','home'].includes(route)||document.querySelector('.vp,dialog[open]'))return;
  const page=await import('./video-page.js');
- if(page.watchDrop(paths))return;
- const file=paths.find(one=>page.VIDEO_FILE.test(one));if(file)await openWatch(now=>now.watchOpen(file));
+ if(route==='library'&&page.watchDrop(paths))return;
+ if(paths.length===1&&page.VIDEO_FILE.test(paths[0])){await openWatch(now=>now.watchOpen(paths[0]));return;}
+ if(addable(paths))await openResourceWindow({paths});
 }));
 const droppedLink=event=>route==='library'&&[...(event.dataTransfer?.types||[])].includes('text/uri-list')&&![...event.dataTransfer.types].includes('Files');
 document.addEventListener('dragover',event=>{if(droppedLink(event)&&!event.defaultPrevented){event.preventDefault();event.dataTransfer.dropEffect='link';}});
@@ -940,6 +945,11 @@ function prepareLibraryData(){
      page last drew (libraryDrawn), and navigate() waits a moment for both replies before the first draw, so a visit draws once */
   const repaint=()=>{if(route==='library'&&document.querySelector('#library-results:is(.lib-manage,.lib-theme)')&&librarySignature()!==libraryDrawn)renderGames({keepGame:true});};
   const waits=[];
+  /* 难度存在本机，缺的后台慢慢补：补到新的就更新筛选，正在填筛选框时等下一次 */
+  const levels=async()=>{const known=await api('library_difficulties').catch(()=>null);if(!known||visit!==pageToken)return;
+    setDifficulties(known.items);if(!document.activeElement?.closest('.lm-filters input'))repaint();
+    if(known.more)setTimeout(()=>{if(visit===pageToken)void levels();},8000);};
+  waits.push(levels());
   if(!libraryCollectionsReady){
     libraryCollectionsReady=loadLibraryCollections().then(state=>{
       if(visit!==pageToken)return;
@@ -959,7 +969,7 @@ function prepareLibraryData(){
 }
 /* what the library's books and folders were when it was last drawn */
 let libraryDrawn='',libraryDataReady=Promise.resolve();
-const librarySignature=()=>JSON.stringify([libraryCollections,libraryBooks,libraryBookLabels,libraryStacks]);
+const librarySignature=()=>JSON.stringify([libraryCollections,libraryBooks,libraryBookLabels,libraryStacks,knownDifficulties()]);
 function renderManage(host,options){
   prepareLibraryData();
   pageNav.listen(state=>{const box=document.querySelector('#library-results.lib-manage');if(route!=='library'||!box)return false;manageUI.select(box,stateItem(state),'history');void import('./video-page.js').then(page=>page.watchState(state));return true;});
@@ -1408,15 +1418,32 @@ addEventListener('blur',closeContextMenu);addEventListener('resize',closeContext
 async function installDisc(paths=[],context='library'){
  return openDiscInstall({paths,api,invoke,locale,esc,context,onLibraryChanged:async()=>{model=await api('home');await renderRoute();}});
 }
-/* the remote storage browser (web/remote-games.js): the library toolbar and the add game dialog both open it */
+/* the remote storage browser (web/remote-games.js) */
 /* 2026-12-12 (user): 传火碑 moved from the top bar into the library toolbar, beside 统计; the route is unchanged */
 const torchLabel=()=>({zh:'传火碑',ja:'継火の碑',en:'Monument'})[locale]||'传火碑';
-const remoteStorageCopy=()=>{const all={zh:{label:'外部网站 / NAS / 网盘',tip:'外部网站 / NAS / 网盘：管理正版商店和自己的存储连接',sub:'正版商店、网页目录、AList / OpenList、WebDAV、Windows 共享',open:'打开'},
- en:{label:'Websites / NAS / Cloud drive',tip:'Websites / NAS / Cloud drive: manage store links and your storage connections',sub:'Official stores, web directories, AList / OpenList, WebDAV, Windows share',open:'Open'},
- ja:{label:'外部サイト / NAS / クラウド',tip:'外部サイト / NAS / クラウド：公式ストアと自分のストレージの接続を管理',sub:'公式ストア、Web ディレクトリ、AList / OpenList、WebDAV、Windows 共有',open:'開く'}};return all[locale]||all.zh;};
-async function openRemoteStorage(aggregateQuery){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale,aggregateQuery,onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});}
+const remoteStorageCopy=()=>{const all={zh:{label:'外部网站 / NAS / 网盘',tip:'外部网站 / NAS / 网盘：管理正版商店和自己的存储连接'},
+ en:{label:'Websites / NAS / Cloud drive',tip:'Websites / NAS / Cloud drive: manage store links and your storage connections'},
+ ja:{label:'外部サイト / NAS / クラウド',tip:'外部サイト / NAS / クラウド：公式ストアと自分のストレージの接続を管理'}};return all[locale]||all.zh;};
+/* 「添加」：本机的选了就进库，网上的进资源列表；点一条资源就去能翻它的那一页 */
+async function openResourceWindow(options={}){
+ const m=await import('./resources.js');
+ return m.openResources({api,invoke,locale,esc,toast,...options,
+  onOpenLocal:(kind,id)=>kind==='game'?gameDetail(id):kind==='film'?navigate('video',id):navigate('novel','book:'+id),
+  onAdded:async({games,shelf})=>{if(games)model=await api('home');if(shelf)libraryBooksAsked=false;if(['library','home'].includes(route))await renderRoute();},
+  onDisc:paths=>installDisc(paths),onList:file=>openWatch(page=>page.watchOpen(file)),onWatch:url=>openWatch(page=>page.watchPaste(url)),
+  onFind:kind=>kind==='game'?import('./downloads-panel.js').then(panel=>panel.showDownloads()):navigate('novel','discover'),
+  localError:async(kind,error)=>kind==='film'?(await import('./video-i18n.js')).videoError(error,locale):kind==='book'?(await import('./novel-discover.js')).novelImportError(locale,String(error?.message||error)):errorMessage(error),
+  onOpen:async(item,result)=>{
+  if(result?.site){const page=await import('./novel-page-view.js');page.openPageView({esc,locale,url:result.site.url,pages:page.websitePages(api,result.site),toast});return;}
+  if(['jellyfin','emby','video-list','video-service'].includes(item.type)||item.type==='webdav'&&item.kinds.every(kind=>kind==='video')){await openWatch(page=>page.watchFrom(item.id,item.name,item.type==='webdav'?'video-dav':item.type));return;}
+  if(['opds','komga','lanraragi'].includes(item.type)||item.kinds.every(kind=>['novel','comic'].includes(kind))){try{localStorage.setItem('megulit-novel-hub','hosted');}catch{}await navigate('novel','discover');return;}
+  await openRemoteStorage(undefined,item.id);
+ }});
+}
+async function openRemoteStorage(aggregateQuery,library){const {openRemoteGames}=await import('./remote-games.js');return openRemoteGames({api,invoke,locale,aggregateQuery,library,addResource:options=>openResourceWindow(options),onOpenGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');}});}
+/* 改一部已经在库里的游戏；加新的在 openResourceWindow */
 function editGame(id){
-  const game=model.games.find(g=>g.id===id);
+  const game=model.games.find(g=>g.id===id);if(!game)return;
   /* E281 (user: polish the add game dialog): the program comes first as one large card that shows the file name and its
      folder; picking it fills the name from the folder when the name is still empty. Paths can still be typed. */
   const words=({zh:{kicker:'库',sub:'选好游戏程序，名字会自动填上',pick:'选择游戏程序',pickSub:'游戏文件夹里的 .exe，或启动用的 .bat / 快捷方式',change:'更换',path:'或直接粘贴路径',name:'游戏名称',namePh:'选好程序后自动填写',finding:'正在查找作品名…'},
@@ -1424,47 +1451,24 @@ function editGame(id){
     path:'or paste a path',name:'Game name',namePh:'Filled in after picking the program',finding:'Looking up the title…'},
    ja:{kicker:'ライブラリ',sub:'実行ファイルを選ぶと名前が自動で入ります',pick:'実行ファイルを選択',pickSub:'ゲームフォルダ内の .exe、または起動用の .bat / ショートカット',change:'変更',path:'またはパスを貼り付け',name:'作品名',namePh:'実行ファイルを選ぶと自動入力',finding:'作品名を検索中…'}})[locale]||{
     };
-  const dialog=modal(`<header class="game-dialog-head"><span class="game-dialog-kicker">${words.kicker}</span><h2>${game?text.editGame:text.addGame}</h2><p>${words.sub}</p></header><form id="game-form" class="game-form"><button type="button" class="exe-card" id="pick-exe" aria-label="${text.selectFile}"><span class="exe-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 11v5M9.5 13.5h5"/></svg></span><span class="exe-card-text"><strong data-exe-name>${words.pick}</strong><small data-exe-dir>${words.pickSub}</small></span><span class="exe-card-action" data-exe-action>${({zh:'浏览…',en:'Browse…',ja:'参照…'})[locale]}</span></button><label class="form-label game-path-label" for="game-exe">${text.executable} · ${words.path}</label><input id="game-exe" class="form-input game-path" required spellcheck="false" autocomplete="off" value="${esc(game?.launchScript||game?.executable||'')}"><label class="form-label" for="game-title">${words.name||text.gameTitle}</label><input id="game-title" class="form-input game-name" required maxlength="240" placeholder="${esc(words.namePh||'')}" value="${esc(game?.title||'')}">${game?`<label class="form-label" for="game-vndb">VNDB</label><input id="game-vndb" class="form-input" spellcheck="false" autocomplete="off" value="${esc(game.vndbId||'')}" placeholder="${({zh:'v12345 或 https://vndb.org/v12345，留空则自动匹配',en:'v12345 or https://vndb.org/v12345; leave empty to match automatically',ja:'v12345 または https://vndb.org/v12345（空欄で自動）'})[locale]}"><span class="form-label">${({zh:'封面',en:'Cover',ja:'カバー画像'})[locale]}</span><div class="image-picker"><img id="game-cover-preview" alt="" src="${esc(game.cover||'')}" ${game.cover?'':'hidden'}><button type="button" class="secondary" id="pick-cover">${({zh:'更换封面…',en:'Change cover…',ja:'画像を変更…'})[locale]}</button></div>`:''}<div class="dialog-actions"><button type="button" class="secondary" id="cancel-game">${text.cancel}</button><button class="primary" type="submit">${text.save}</button></div></form>`);
+  const dialog=modal(`<header class="game-dialog-head"><span class="game-dialog-kicker">${words.kicker}</span><h2>${text.editGame}</h2><p>${words.sub}</p></header><form id="game-form" class="game-form"><button type="button" class="exe-card" id="pick-exe" aria-label="${text.selectFile}"><span class="exe-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/><path d="M12 11v5M9.5 13.5h5"/></svg></span><span class="exe-card-text"><strong data-exe-name>${words.pick}</strong><small data-exe-dir>${words.pickSub}</small></span><span class="exe-card-action" data-exe-action>${({zh:'浏览…',en:'Browse…',ja:'参照…'})[locale]}</span></button><label class="form-label game-path-label" for="game-exe">${text.executable} · ${words.path}</label><input id="game-exe" class="form-input game-path" required spellcheck="false" autocomplete="off" value="${esc(game?.launchScript||game?.executable||'')}"><label class="form-label" for="game-title">${words.name||text.gameTitle}</label><input id="game-title" class="form-input game-name" required maxlength="240" placeholder="${esc(words.namePh||'')}" value="${esc(game?.title||'')}">${game?`<label class="form-label" for="game-vndb">VNDB</label><input id="game-vndb" class="form-input" spellcheck="false" autocomplete="off" value="${esc(game.vndbId||'')}" placeholder="${({zh:'v12345 或 https://vndb.org/v12345，留空则自动匹配',en:'v12345 or https://vndb.org/v12345; leave empty to match automatically',ja:'v12345 または https://vndb.org/v12345（空欄で自動）'})[locale]}"><span class="form-label">${({zh:'封面',en:'Cover',ja:'カバー画像'})[locale]}</span><div class="image-picker"><img id="game-cover-preview" alt="" src="${esc(game.cover||'')}" ${game.cover?'':'hidden'}><button type="button" class="secondary" id="pick-cover">${({zh:'更换封面…',en:'Change cover…',ja:'画像を変更…'})[locale]}</button></div>`:''}<div class="dialog-actions"><button type="button" class="secondary" id="cancel-game">${text.cancel}</button><button class="primary" type="submit">${text.save}</button></div></form>`);
   dialog.classList.add('game-dialog');
-  if(!game){
-    /* 2026-12-05 (user: 太隐蔽了): a second card under the program card, same shape, so downloading from the NAS reads as the other way in */
-    const storage=document.createElement('button');
-    storage.type='button';storage.className='exe-card remote-card';storage.id='remote-game-storage';
-    storage.innerHTML=`<span class="exe-card-icon" aria-hidden="true">${'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5H7a4.5 4.5 0 0 1-.7-8.95A6 6 0 0 1 17.8 8.6a4.5 4.5 0 0 1-.3 9.9h-1M12 11.5v8M9.2 16.8 12 19.6l2.8-2.8"/></svg>'}</span><span class="exe-card-text"><strong>${remoteStorageCopy().label}</strong><small></small></span><span class="exe-card-action">${remoteStorageCopy().open}</span>`;
-    storage.querySelector('small').textContent=remoteStorageCopy().sub;
-    dialog.querySelector('#pick-exe').after(storage);
-    storage.onclick=()=>{dialog.close();openRemoteStorage();};
-    /* 2026-12-12 G13: a third card for players who have no game yet: it opens the 下载 panel's search (list entries, the notice first) */
-    const none=document.createElement('button');none.type='button';none.className='exe-card remote-card';none.id='no-game-yet';
-    const nw=({zh:['还没有游戏？','搜索作品或浏览正版商店'],en:['No games yet?','Search for a title or browse official stores'],ja:['まだゲームがない？','作品を検索するか、公式ストアを開く']})[locale]||['还没有游戏？','搜索作品或浏览正版商店'];
-    none.innerHTML=`<span class="exe-card-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13zM15.5 15.5 20 20"/></svg></span><span class="exe-card-text"><strong></strong><small></small></span>`;
-    none.querySelector('strong').textContent=nw[0];none.querySelector('small').textContent=nw[1];
-    storage.after(none);
-    none.onclick=()=>{dialog.close();import('./downloads-panel.js').then(m=>m.showDownloads());};
-  }
-  const exeInput=dialog.querySelector('#game-exe'),titleInput=dialog.querySelector('#game-title');
+  const exeInput=dialog.querySelector('#game-exe');
   const showExe=()=>{const value=exeInput.value.trim(),parts=value.split(/[\\/]+/).filter(Boolean),card=dialog.querySelector('#pick-exe');card.classList.toggle('picked',
    !!value);
    dialog.querySelector('[data-exe-name]').textContent=value?parts.at(-1):words.pick;dialog.querySelector('[data-exe-dir]').textContent=value?parts.slice(0,-1).join('\\'):words.pickSub;
    dialog.querySelector('[data-exe-action]').textContent=value?words.change:({zh:'浏览…',en:'Browse…',ja:'参照…'})[locale];};
-  const folderName=value=>{const parts=String(value).split(/[\\/]+/).filter(Boolean);return (parts.at(-2)||'').trim();};
-  /* an empty name is filled with the work's name (the seed's, else VNDB's), the folder name only when neither knows the game;
-     autoTitle is what was filled in, so the save can tell it from a name the user typed (core/library-title.cjs) */
-  let autoTitle=null;
-  const fillTitle=async file=>{titleInput.placeholder=words.finding||'';let found=folderName(file);try{found=(await api('game_title_lookup',{executable:file}))?.title||found;}catch{}
-   titleInput.placeholder=words.namePh||'';if(!titleInput.value.trim()&&exeInput.value.trim()===file){titleInput.value=found;autoTitle=found;}};
-  exeInput.addEventListener('input',()=>{titleInput.required=!discImagePaths([exeInput.value.trim()]).length;showExe();});showExe();
+  exeInput.addEventListener('input',showExe);showExe();
   dialog.querySelector('#cancel-game').addEventListener('click',()=>dialog.close());
   // A picked cover is saved at once, like a series cover; automatic metadata refresh keeps it.
   dialog.querySelector('#pick-cover')?.addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;try{const path=await invoke('pick_image');
    if(!path)return;const result=await api('game_cover',{id,path});const preview=dialog.querySelector('#game-cover-preview');preview.src=result.cover;preview.hidden=!result.cover;
    model=await api('home');renderRoute();toast(text.saved);}catch(error){toast(errorMessage(error));}finally{button.disabled=false;}});
-  dialog.querySelector('#pick-exe').addEventListener('click',async()=>{try{const directory=game?(await api('game_original_executable',{id})).directory:undefined;
-   const file=await invoke(game?'pick_executable':'pick_patch_file',{directory,scripts:true,title:({zh:'选择游戏程序或光盘镜像',en:'Choose a game program or disc image',ja:'実行ファイルまたはディスクイメージを選択'})[locale]});if(file){if(!game&&discImagePaths([file]).length){dialog.close();await installDisc([file]);return;}exeInput.value=file;showExe();if(!titleInput.value.trim())await fillTitle(file);
-   }}catch{toast(text.serviceFailed);}});
+  dialog.querySelector('#pick-exe').addEventListener('click',async()=>{try{const {directory}=await api('game_original_executable',{id});
+   const file=await invoke('pick_executable',{directory,scripts:true});if(file){exeInput.value=file;showExe();}}catch{toast(text.serviceFailed);}});
   // The VNDB entry is sent only when it was edited; a new entry refreshes the game's metadata right away.
-  dialog.querySelector('#game-form').addEventListener('submit',async event=>{event.preventDefault();try{const paths=discImagePaths([exeInput.value.trim()]);if(!game&&paths.length){dialog.close();await installDisc(paths);return;}const vndbInput=dialog.querySelector('#game-vndb'),vndb=vndbInput&&vndbInput.value.trim()!==(game?.vndbId||'')?vndbInput.value:undefined;
-   const saved=await api('save_game',{id,title:dialog.querySelector('#game-title').value,executable:dialog.querySelector('#game-exe').value,vndb,...(game?{}:{titleAuto:autoTitle!==null&&titleInput.value.trim()===autoTitle})});dialog.close();
+  dialog.querySelector('#game-form').addEventListener('submit',async event=>{event.preventDefault();try{const vndbInput=dialog.querySelector('#game-vndb'),vndb=vndbInput&&vndbInput.value.trim()!==(game?.vndbId||'')?vndbInput.value:undefined;
+   const saved=await api('save_game',{id,title:dialog.querySelector('#game-title').value,executable:dialog.querySelector('#game-exe').value,vndb});dialog.close();
    model=await api('home');renderRoute();toast(text.gameSaved);if(saved?.vndbChanged)api('game_enrich',{id,locale,refresh:true}).then(async()=>{model=await api('home');
    renderRoute();}).catch(()=>{});}catch(error){toast(errorMessage(error));}});
 }
@@ -1784,9 +1788,9 @@ function rememberSettingsScroll(){const c=document.querySelector('#main .setting
 function restoreSettingsScroll(section){const target=settingsScroll.get(section)||0;let tries=0;const step=()=>{const c=document.querySelector('#main .settings-content');
  if(c&&c.querySelector('form,section,.panel')){c.classList.remove('g-enter');void c.offsetWidth;c.classList.add('g-enter');if(target)c.scrollTo({top:target,behavior:'smooth'});
  return;}if(++tries<60)requestAnimationFrame(step);};requestAnimationFrame(step);}
-async function settings(token){
+async function settings(token,onSlow){
   stopDetailPage=stopSettings;
-  await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent:()=>token===pageToken,section:settingsSection,openProfile:()=>openProfile(),
+  await renderSettings({main:document.querySelector('#main'),api,invoke,text,locale,esc,toast,heading,basicSettings,homeContext,isCurrent:()=>token===pageToken,onSlow,section:settingsSection,openProfile:()=>openProfile(),
    setSection:value=>{rememberSettingsScroll();try{localStorage.setItem('megulit-settings-section',value||'');}catch{}settingsSection=value;restoreSettingsScroll(value);
    },profile:settingsProfile,setProfile:value=>settingsProfile=value,onSaved:async result=>{const next=await api('home'),reload=!result?.scope||result.scope==='background-toggle';
    const image=reload?(next.preferences.homeBackground?await api('background'):''):undefined;
@@ -1898,9 +1902,9 @@ let topProfileRevision=0;
 async function paintTopProfile(){
  const revision=++topProfileRevision,me=document.querySelector('[data-top-me]');if(!me)return;
  try{
-  const data=await api('profile_chip',{});
+  const [data,account]=await Promise.all([api('profile_chip',{}),api('account_status',{autoSync:false}).catch(()=>null)]);
   if(revision!==topProfileRevision||!me.isConnected)return;
-  const name=data.name||me.getAttribute('aria-label');
+  const out=account?.configured===true&&!account.loggedIn,name=out?({zh:'登录 / 注册',ja:'ログイン / 登録',en:'Sign in / Sign up'})[locale]:data.name||me.getAttribute('aria-label');me.classList.toggle('is-out',out);
   me.querySelector('.leaderboard-avatar')?.replaceWith(document.createRange().createContextualFragment(
    avatarHTML({name,avatar:data.self?.avatar},data.avatars||{},esc)));
   me.querySelector('.top-me-name').textContent=name;me.title=name;
@@ -1911,9 +1915,20 @@ window.addEventListener('megulit-profile-changed',paintTopProfile);
    name and picture of the reader clicked on the 社区 page, so their page has them before their card arrives. */
 let profilePerson=null;
 function openProfile(person=null,images={}){profilePerson=person&&!person.me&&person.pid?{...person,images}:null;navigate('profile',profilePerson?.pid||'');}
+/* 唯一的登录入口；注册完去个人主页，「现在可以」列在最上面。accountStep 带人去做其中一件：打开那一页，能直接点开的就点开 */
+function signIn(tab=''){openAccountDialog({api,locale,esc,toast,tab,onDone:({created,newcomer})=>{if((created||newcomer)&&route!=='profile')openProfile();else if(route==='profile')renderRoute();}});}
+const ACCOUNT_STEP_SECTION={password:'account',anki:'anki'};
+async function accountStep(id){
+ if(['talk','board','sync'].includes(id))markStep(id);
+ if(id==='talk'||id==='board'){setLeaderboardView({tab:id==='talk'?'forum':'board'});await navigate('leaderboard');}
+ else if(id==='sync'){await api('open_source',{url:'https://megulit.com/me/'}).catch(()=>toast(text.serviceFailed));if(route==='profile')dispatchEvent(new Event('megulit-profile-changed'));}
+ else if(ACCOUNT_STEP_SECTION[id]){settingsSection=ACCOUNT_STEP_SECTION[id];settingsProfile='';await navigate('settings');}
+ else if(id==='game'){await navigate('library');document.querySelector('#main [data-add],#main #add-game')?.click();}
+ else document.querySelector(id==='nickname'?'#main [data-hero-name]':'#main [data-hero-avatar]')?.click();
+}
 function bindTopProfile(){
  const me=document.querySelector('[data-top-me]');if(!me)return;
- me.addEventListener('click',()=>openProfile());
+ me.addEventListener('click',()=>me.classList.contains('is-out')?signIn():openProfile());
  paintTopProfile();
 }
 function syncStage(){const main=document.querySelector('#main'),layer=document.querySelector('.stage-cover');if(!main||!layer)return;const stage=document.documentElement.dataset.stage||'',
@@ -1995,13 +2010,13 @@ async function renderRouteNow(){
       :(await import('./video-page.js')).mountVideoPage(main,{api,invoke,locale,esc,toast,isCurrent:()=>token===pageToken,openDetail:id=>openBookPage(VIDEO_PREFIX+id)});
      if(token===pageToken)stopDetailPage=stop;else stop?.();
     }else if(route==='series')seriesUI.renderDetail(main,selectedSeriesId);else if(route==='game'){main.innerHTML=loading();
-     const detailCleanup=await renderGameDetail(main,selectedGameId,(t=>(gameTab='',t))(gameTab),()=>token===pageToken,()=>navigate(gameOrigin),renderRoute,showFailure);if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token);
+     const detailCleanup=await renderGameDetail(main,selectedGameId,(t=>(gameTab='',t))(gameTab),()=>token===pageToken,()=>navigate(gameOrigin),renderRoute,showFailure);if(typeof detailCleanup==='function'){if(token===pageToken)stopDetailPage=detailCleanup;else detailCleanup();}}else if(route==='history')await history(token);else if(route==='learning')await learning(token);else if(route==='settings')await settings(token,showFailure);
      else if(route==='leaderboard')await mountLeaderboard(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,openProfile,openGame:id=>{gameOrigin='library';selectedGameId=id;gameTab='';navigate('game');},lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
      }});else if(route==='daily')await mountDaily(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
      }});else if(route==='profile'){const person=subtab?(profilePerson?.pid===subtab?profilePerson:{pid:subtab,name:''}):null;
-     const focus=profileFocus;profileFocus='';const stop=await mountProfilePage(main,{api,locale,esc,toast,person,focus,images:person?.images||{},avatarHTML,openProfile,openSettings:section=>{settingsSection=section;settingsProfile='';
+     const focus=profileFocus;profileFocus='';const stop=await mountProfilePage(main,{api,locale,esc,toast,person,focus,images:person?.images||{},avatarHTML,openProfile,signIn,accountStep,openSettings:section=>{settingsSection=section;settingsProfile='';
      try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');}});if(token===pageToken)stopDetailPage=stop;else stop();
      }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);stopDetailPage=mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsPageHTML(locale,esc);
      mountTools(main,{api,locale,esc,toast,version:VERSION,hooks:{japaneseRestore:()=>japaneseRestore(),rescan:()=>refreshLibrary(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},
@@ -2044,7 +2059,7 @@ function syncTopTabs(){const merged=libraryMerged(),shelf=document.querySelector
   if(shelf)shelf.hidden=merged;if(lib)lib.textContent=merged?libraryTabLabel[locale]||libraryTabLabel.zh:text.library;
   if(route==='novel'&&lib){if(merged)lib.setAttribute('aria-current','page');else lib.removeAttribute('aria-current');}}
 addEventListener('megulit:library-view',()=>syncTopTabs());
-async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='learning'&&tab==='growth'){next='profile';tab='';profileFocus='growth';}if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
+async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='learning'&&tab==='growth'){next='profile';tab='';profileFocus='growth';}if(next==='novel'&&!tab&&!replay&&!direct&&libraryMerged()&&!parkedNovel){manageUI.setScope('books');next='library';}/* 影视的旧入口、旧链接到库的影视分区；「原创」主题的库只有游戏，还是单独一页 */if(next==='video'&&!tab&&!direct&&libraryMerged()){manageUI.setScope('video');next='library';}if(next!=='learning'||tab!=='kana')invoke('kanji_go_hide').catch(()=>{});const ticket=++navigationTicket;if(!replay&&navIndex<0){
  navStack.push(navEntry());navIndex=0;}if(route==='settings'){rememberSettingsScroll();try{await leaveSettings();}catch{toast({zh:'设置保存失败，请稍后重试',en:'Could not save settings. Please retry',
  ja:'設定を保存できませんでした'}[locale]);return;}}await retractTabs(next==='statistics'?'learning':next);if(ticket!==navigationTicket)return;route=next;subtab=tab;if(!replay){pageState=null;pageNav.reset();
  const entry=navEntry();if(!sameEntry(navStack[navIndex],entry)){navStack.splice(navIndex+1);navStack.push(entry);if(navStack.length>60)navStack.shift();navIndex=navStack.length-1;
@@ -2055,7 +2070,7 @@ async function navigate(next,tab='',replay=false,{direct=false}={}){if(next==='l
  dispatchEvent(new CustomEvent('megulit-route',{detail:{route,tab:subtab}}));}
 async function start(){
   app.innerHTML=loading();
-  if(!window.__megulitDiscDropBound){window.__megulitDiscDropBound=true;bindDiscDrop({invoke,internals:window.__TAURI_INTERNALS__,onImages:paths=>{installDisc(paths).catch(error=>toast(errorMessage(error)));}}).catch(()=>{window.__megulitDiscDropBound=false;});}
+  if(!window.__megulitDiscDropBound){window.__megulitDiscDropBound=true;bindDiscDrop({invoke,internals:window.__TAURI_INTERNALS__,onImages:(paths,all)=>{if(document.querySelector('.rs-dialog[open]')||all.length>paths.length&&['library','home'].includes(route)&&addable(all))return;installDisc(paths).catch(error=>toast(errorMessage(error)));}}).catch(()=>{window.__megulitDiscDropBound=false;});}
   try{
     const saved=await api('ui_state');
     for(const[key,value]of Object.entries(saved))if(localStorage.getItem(key)===null)localStorage.setItem(key,value);

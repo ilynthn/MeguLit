@@ -7,7 +7,7 @@
    - the bookshelf and library pages: the real bookshelf page, connection form and storage browser with a stand-in service
      (books long out of copyright, made-up web novels and servers), the control the page talks about ringed the same way.
    Run again after the capsule, the Alt+T menu, the bookshelf or the steps change:
-     node tools/onboarding-shots.cjs --lang all            (or --lang zh / en / ja; --only game / main)
+     node tools/onboarding-shots.cjs --lang all            (or --lang zh / en / ja; --only game / main / resources)
    --png <dir> also saves each picture as PNG; --full <dir> saves the whole screen of every in-game step with its card
    (the PR's screenshots). */
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
@@ -82,7 +82,7 @@ const PAGE=`<!doctype html><html lang="zh-CN" data-theme="dark"><meta charset="u
 <div id="app"><div class="app-backdrop" aria-hidden="true"></div><div class="app-frame"><header class="titlebar"></header>
 <div class="workspace"><main class="main" id="main" tabindex="-1"></main></div></div></div><div id="reader-host"></div><script type="module" src="/shots.mjs"></script>`;
 /* the stand-in service: books long out of copyright on the shelf, made-up web novels, a made-up server */
-const FIXTURE=`import { mountNovel } from '/novel-page.js';import { openReader } from '/novel-reader.js';import { openConnections } from '/remote-connections.js';import { openRemoteGames } from '/remote-games.js';
+const FIXTURE=`import { mountNovel } from '/novel-page.js';import { openReader } from '/novel-reader.js';import { openResources } from '/resources.js';import { openRemoteGames } from '/remote-games.js';
 const kind={kind:'novel',manual:'',sub:'',genres:[],themes:[],status:''};
 const mk=(n,title,author,format)=>({id:'novel-00000000000000'+n,title,author,format,languages:'ja',chapterCount:3,chars:75000,cover:'',source:'local',addedAt:1,classification:kind,progress:null});
 const shelf=[mk('a1','人間失格','太宰治','epub'),mk('a2','吾輩は猫である','夏目漱石','epub'),mk('a3','銀河鉄道の夜','宮沢賢治','txt'),mk('a4','羅生門','芥川龍之介','txt'),mk('a5','走れメロス','太宰治','epub')];
@@ -97,6 +97,7 @@ const api=async(action,p={})=>{
  if(action==='novel_import_folders')return {lastDirectory:'',watched:p.operation==='list'&&window.watched?['D:\\\\Books']:[]};
  if(action==='novel_hosted_library'){if(p.operation==='list')return {libraries:[{id:'one',name:'Komga',protocol:'komga'}]};if(p.operation==='groups')return {groups:['books','games']};
   if(p.operation==='browse')return {items:[{id:'b1',title:'坊っちゃん',author:'夏目漱石',format:'epub'},{id:'b2',title:'山月記',author:'中島敦',format:'epub'},{id:'b3',title:'注文の多い料理店',author:'宮沢賢治',format:'epub'}],cursor:null};return {};}
+ if(action==='resource_library')return {items:[]};
  if(action==='remote_game_library'){switch(p.operation){case 'groups':return {groups:['books','games']};case 'list':return {libraries:[{id:'drive',protocol:'webdav',name:'NAS'}]};
   case 'browse':return {items:[{path:'/Games',name:'Games',dir:true,kind:'folder'},{path:'/Sample Game.zip',name:'Sample Game.zip',dir:false,size:734003200,kind:'archive'},{path:'/Another Sample.7z',name:'Another Sample.7z',dir:false,size:1288490188,kind:'archive'}],cursor:null};
   case 'state':return {jobs:[],destination:'D:\\\\Games'};}return {};}
@@ -105,7 +106,7 @@ const api=async(action,p={})=>{
  return {};};
 const esc=value=>String(value??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 window.shelfPage=async locale=>{window.disposeNovel?.();document.documentElement.lang=locale;window.disposeNovel=await mountNovel(document.querySelector('#main'),{api,invoke:async()=>{},esc,locale,toast:()=>{},isCurrent:()=>true,openSettings:()=>{}});};
-window.connections=(group,locale)=>openConnections(group,null,{api:(action,values)=>api(action,values),locale});
+window.resources=(kind,locale,address)=>{const d=openResources({api,esc,locale,kinds:[kind]}),f=d.querySelector('.rs-form');f.elements.address.value=address;f.querySelector('[data-login]').click();f.elements.username.value='reader';return d;};
 window.storage=locale=>openRemoteGames({api,locale,invoke:async()=>['D:\\\\Games']});
 window.book=async()=>{const h=document.querySelector('#reader-host');h.style.cssText='position:fixed;inset:0;z-index:50';const w=new Proxy({},{get:(_x,k)=>k==='chapters'?n=>n:''});
  localStorage.setItem('megulit-novel-reader',JSON.stringify({turn:'scroll',spread:'single'}));window.reader=await openReader(h,{api,esc,w,id:'fixture',toast:()=>{},onExit:()=>h.replaceChildren()});};
@@ -124,11 +125,14 @@ async function main(lang){
   if(!ready)throw Error('bookshelf page did not load');
   const run=code=>cdp.evaluate(`(async()=>{${code};return 1;})()`),whole={x:0,y:0,width:1280,height:720};
   const until=async expr=>{for(let i=0;i<80;i++){if(await cdp.evaluate(`Boolean(${expr})`).catch(()=>false))return;await sleep(150);}throw Error('waited for '+expr);};
-  const tall=async on=>{const [width,height]=on?[1600,900]:[1280,720];whole.width=width;whole.height=height;await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await sleep(300);};
   const shot=async(name,...ring)=>{await sleep(500);if(ring.length&&!(await cdp.evaluate(`window.ring(${ring.map(s=>JSON.stringify(s)).join(',')})`)))throw Error(name+': nothing to ring '+ring);await sleep(150);await save(cdp,name,lang,whole);await cdp.evaluate(`window.ring()`);};
   const L=JSON.stringify(lang),shelfPage=async()=>{await run(`await shelfPage(${L})`);await until('document.querySelector(".nv-toolbar [data-nv-discover]")');};
   const hub=async source=>{await shelfPage();await run('document.querySelector(".nv-toolbar [data-nv-discover]").click()');await until('document.querySelector(".nv-hub-sources")');
    if(source){await run(`document.querySelector('.nv-hub-sources input[value="${source}"]').click()`);await sleep(600);}};
+  /* 添加资源：书库、网盘 */
+  await run(`window.cd=resources('novel',${L},'https://books.example.com/opds')`);await shot('cloud-connect');await run('window.cd.close()');
+  await run(`window.cd=resources('game',${L},'https://nas.example.com/dav')`);await shot('cloud-nas');await run('window.cd.close()');
+  if(ONLY==='resources')return;
   /* 书架：加书、监视文件夹 */
   await shelfPage();await run('document.querySelector(".nv-toolbar [data-nv-add]").click()');await until('document.querySelector("[data-nv-import]")');
   await shot('shelf-add','.nv-drop,[data-nv-drop]','[data-nv-pick-folder],[data-nv-folder]');
@@ -140,19 +144,14 @@ async function main(lang){
   /* 读书 */
   await run('await book()');await until('document.querySelector(".novel-reader p")');await sleep(900);await shot('shelf-read');
   await run('await window.reader.exit()');
-  /* 我的书库：连接、浏览 */
-  await hub('hosted');await until('document.querySelector(".nv-hosted-source")');await run(`window.cd=await connections('books',${L})`);await until('document.querySelector("dialog.remote-connections-dialog form")');
-  await run(`const f=document.querySelector('.remote-connections-dialog form').elements;f.protocol.value='komga';f.protocol.dispatchEvent(new Event('change'));f.name.value='Komga';f.address.value='https://books.example.net';f.auth.value='basic';f.auth.dispatchEvent(new Event('change'));f.username.value='reader'`);
-  await tall(true);await shot('cloud-connect');await tall(false);await run('window.cd.close?.();document.querySelector("dialog.remote-connections-dialog")?.remove()');
+  /* 我的书库：浏览 */
+  await hub('hosted');await until('document.querySelector(".nv-hosted-source")');
   await run('document.querySelector(".nv-hosted-source").click()');await until('document.querySelector(".nv-hosted-item")');await shot('cloud-books','.nv-hosted-item [data-read],.nv-hosted-item [data-download]');
-  /* 我的网盘 / NAS：连接、下载（这两个对话框开在游戏库上，不在书架上） */
+  /* 我的网盘 / NAS：下载（对话框开在游戏库上，不在书架上） */
   await run('window.disposeNovel?.();window.disposeNovel=null;document.querySelector("#main").replaceChildren();document.querySelectorAll(".nv-toolbar").forEach(n=>n.remove())');
-  await run(`window.gd=await connections('games',${L})`);await until('document.querySelector("dialog.remote-connections-dialog form")');
-  await run(`const f=document.querySelector('.remote-connections-dialog form').elements;f.protocol.value='webdav';f.protocol.dispatchEvent(new Event('change'));f.name.value='NAS';f.address.value='https://nas.example.net/dav';f.auth.value='basic';f.auth.dispatchEvent(new Event('change'));f.username.value='player'`);
-  await tall(true);await shot('cloud-nas');await tall(false);await run('window.gd.close?.();document.querySelector("dialog.remote-connections-dialog")?.remove()');
   await run(`window.rg=await storage(${L})`);await until('document.querySelector(".remote-entries li")');await shot('cloud-download');
  }finally{await cdp.stop();server.close();await sleep(300);try{fs.rmSync(temp,{recursive:true,force:true});}catch{}}
 }
 (async()=>{fs.mkdirSync(OUT,{recursive:true});if(PNG)fs.mkdirSync(PNG,{recursive:true});
- for(const lang of LANGS){if(ONLY!=='main')await game(lang);if(ONLY!=='game'&&!FULL)await main(lang);}
+ for(const lang of LANGS){if(!['main','resources'].includes(ONLY))await game(lang);if(ONLY!=='game'&&!FULL)await main(lang);}
 })().catch(e=>{console.error(e);process.exit(1);});
