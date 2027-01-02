@@ -67,8 +67,9 @@ function typing(h,m){
     the movie for 2.6 s. Behind (HookNative.keepsUp), the characters that wait are told together */
  /* 2027-01-02 (マブラヴ（Muv-Luv）, the picture changes between two rows): the game empties its page and draws all of it again, 129 characters in 10 ms. Each of
     them sent the page so far to the reader, which showed its first one to three letters for half a second. What stood on the page that went is told
-    together, once all of it is there or AGAIN_MS after it began; the rest of such a page is told once a turn */
- const now=t.left.length>=4?bareText(t.cells.map(c=>c.ch).join('')):'',old=!!now&&now!==t.left&&t.left.startsWith(now);
+    together, once all of it is there or AGAIN_MS after it began; the rest of such a page is told once a turn.
+    An opening 「 alone says nothing: most sentences of a conversation begin like the one before, and each waited with its box empty */
+ const now=t.left.length>=4?bareText(t.cells.map(c=>c.ch).join('')):'',old=/[\p{L}\p{N}]/u.test(now)&&now!==t.left&&t.left.startsWith(now);
  if(old&&now.length>=4)t.again=true;
  if(h.behind||old||t.again&&now!==t.left){
   if(old&&!h.behind){if(!t.late)setTimeout(()=>tellTyped(h,s,t),AGAIN_MS).unref?.();}
