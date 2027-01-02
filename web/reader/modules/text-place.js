@@ -2404,7 +2404,7 @@
     clearTimeout(rowsTimer); const l = m?.lines?.at?.(-1);
     if (!b.rowReadings || m?.awake !== true || m.armed !== true || !l || l.vertical || !Array.isArray(l.rects) || !profileOn('page.rowsAsTyped') || !profileOn('page.oldLineRuby')) return m;
     const chars = [...String(l.text || '')], now = performance.now(); if (chars.length !== l.rects.length) return m;
-    if (goesOn(l) || standsAlready(l)) { rowAges = null; return m; }
+    if (goesOn(l) || standsAlready(l) || l.nativeCells?.every(Boolean) /* the game's own letters: on the screen already */) { rowAges = null; return m; }
     if (rowAges?.id !== l.id || !chars.join('').startsWith(rowAges.text) && !rowAges.text.startsWith(chars.join(''))) {
       const flat = flatRow(l.text), stood = page?.lines.filter(x => x.id === l.id || flatRow(x.text) && flat.startsWith(flatRow(x.text))).map(x => [...flatRow(x.text)].length) || [], n = Math.max(0, ...stood);
       rowAges = { id: l.id, text: '', at: [] }; for (let i = 0, ink = 0; i < chars.length && ink < n; i++) { rowAges.at.push(-Infinity); if (!blank(chars[i])) ink++; }
