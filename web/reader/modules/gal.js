@@ -702,12 +702,12 @@
      script says it will be. ready() is called when more of them are known. Without the script a word is known once the characters after it say where it ends */
   const typedWords=[],endOfWords=chars=>{let end=0;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;return end;};
   /* 2027-01-02 (a LiveMaker game: 【name】 opens every sentence): the whole row waited for the reading of a name that had been read a sentence before. What stands
-     in the brackets is a word of its own, whatever follows */
+     in the brackets is a word of its own, whatever follows. The page's rows have the spaces the game draws inside a name, its sentence has none */
   const namesRead=new Map(),nameTag=text=>/^【[^【】]{1,16}】/.exec(text)?.[0]||'';
-  function rememberName(text,tokens){const tag=nameTag(text);if(!tag||!Array.isArray(tokens))return;let n=0,k=0;while(k<tokens.length&&n<tag.length)n+=String(tokens[k++]?.surface??'').length;
-    if(n!==tag.length)return;const key=rubyKey(tag);namesRead.delete(key);namesRead.set(key,{text:tag,tokens:tokens.slice(0,k),end:[...tag].length});if(namesRead.size>64)namesRead.delete(namesRead.keys().next().value);}
-  const nameRead=text=>{const tag=nameTag(text);return tag?namesRead.get(rubyKey(tag)):undefined;};
-  const typedOf=text=>{const all=typedWords.findLast(w=>w.text.startsWith(text));if(all)return all;const part=typedWords.findLast(w=>text.startsWith(w.text)),name=nameRead(text);return name&&!(part?.end>=name.end)?name:part;};
+  function rememberName(text,tokens){const tag=nameTag(text);if(!tag||/\s/.test(tag)||!Array.isArray(tokens))return;let n=0,k=0;while(k<tokens.length&&n<tag.length)n+=String(tokens[k++]?.surface??'').length;
+    if(n!==tag.length)return;const key=rubyKey(tag);namesRead.delete(key);namesRead.set(key,{name:true,text:tag,tokens:tokens.slice(0,k)});if(namesRead.size>64)namesRead.delete(namesRead.keys().next().value);}
+  const nameRead=text=>{const tag=nameTag(text);const read=tag&&namesRead.get(rubyKey(tag.replace(/\s/g,'')));return read?{...read,end:[...tag].length}:undefined;};
+  const typedOf=text=>{const all=typedWords.findLast(w=>w.text.startsWith(text));if(all)return all;const part=typedWords.findLast(w=>text.startsWith(w.text)),name=nameRead(text);return name&&!(part?.end>name.end)?name:part;};
   /* a row drawn at once tells its characters one by one within a few ms, a row typed fast ends a word every frame or two: only the newest row is asked
      for, and never more than two questions at a time, or the queue of them would hold up the whole sentence's */
   let typedWant=null,typedTimer=0,typedBusy=0,typedLast='';
@@ -723,7 +723,7 @@
     const due=end<chars.length&&comingFor(text); if(due){ arrival(due).then(ready); return { known: firstHan(end), wait: READINGS_MS }; }
     if (endOfWords(chars) > end && !asked.get('typed\0'+rubyKey(text))?.done) { typedWant={text,ready}; askTyped(!text.startsWith(typedLast)||chars.length>[...typedLast].length+1/* told whole: nothing to wait for */); }
     typedLast=text;
-    return { known: firstHan(end), wait: READINGS_MS };
+    return { known: firstHan(end), wait: READINGS_MS, name: had?.name ? had.end : 0 };
   };
   /* 2027-01-01 (魔法使いの夜（魔法使之夜）): a row being typed in a game whose script nobody can say: a word gets its reading once the characters after it
      say where it ends (ランス03（兰斯03）: 降 alone is こう, 降って is ふ). One question at a time, and only when another word ended */
@@ -739,7 +739,7 @@
       sentence.__megulitPast=true;sentence.__megulitSettled=Math.max(sentence.__megulitSettled||0,list.at(-1).end);paintReadings(sentence,nodes,sourceText(sentence),list);return true;
     }
     /* the name alone: the words after it are still being asked for */
-    if(told&&told===nameRead(text)&&!sentence.querySelector('.megulit-ruby-base')){const list=lineAnnotations(told.text,told.tokens,true);if(list.length){sentence.__megulitPast=true;sentence.__megulitSettled=Math.max(sentence.__megulitSettled||0,told.end);paintReadings(sentence,nodes,sourceText(sentence),list);return true;}}
+    if(told?.name&&!sentence.querySelector('.megulit-ruby-base')){const list=lineAnnotations(told.text,told.tokens,true);if(list.length){sentence.__megulitPast=true;sentence.__megulitSettled=Math.max(sentence.__megulitSettled||0,told.end);paintReadings(sentence,nodes,sourceText(sentence),list);return true;}}
     const due=comingFor(text);if(due){sentence.__megulitSettling=true;await arrival(due);sentence.__megulitSettling=false;return sentence.isConnected&&bridge.readSettled(sentence);}
     let end=-1;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!nodes[i].closest('.megulit-ruby-base')&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;
     if (end <= (sentence.__megulitSettled || 0)) return false;

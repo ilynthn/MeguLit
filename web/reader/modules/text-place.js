@@ -2428,9 +2428,9 @@
     if (rowAges.text === '') rowAges.begins = m.lines.length === 1 && chars.length > 1 && !page?.lines.length && emptyAt > 0 && now - emptyAt >= 100;
     if (rowAges.begins && !window.MeguLitTypewriter?.pace?.()) { rowAges = null; return m; }
     rowAges.text = chars.join(''); while (rowAges.at.length < chars.length) rowAges.at.push(now);
-    const again = () => { if (rowAges?.waits !== m) return; b.textPlacePage(m); if (frame) { cancelAnimationFrame(frame); apply(); } /* it waited long enough: not for another frame */ }, { known, wait } = b.rowReadings(rowAges.text, wholeOf(l) || (readerLine() === flatRow(l.text) ? rowAges.text : ''), again);
+    const again = () => { if (rowAges?.waits !== m) return; b.textPlacePage(m); if (frame) { cancelAnimationFrame(frame); apply(); } /* it waited long enough: not for another frame */ }, { known, wait, name = 0 } = b.rowReadings(rowAges.text, wholeOf(l) || (readerLine() === flatRow(l.text) ? rowAges.text : ''), again);
     let n = Math.max(known, Math.min(rowAges.shown || 0, chars.length)); while (n < chars.length && now - rowAges.at[n] >= wait) n++;
-    if (n < chars.length && !rowAges.begins) while (n > (rowAges.shown || 0) && rowAges.at[n] - rowAges.at[n - 1] < 16) n--; /* what the game drew at once comes at once: not its first kana alone */
+    if (n < chars.length && !rowAges.begins) while (n > (rowAges.shown || 0) && n !== name && rowAges.at[n] - rowAges.at[n - 1] < 16) n--; /* what the game drew at once comes at once: not its first kana alone. The speaker's name, read before, waits for nothing */
     rowAges.shown = n; /* what was shown stays */
     rowAges.waits = n < chars.length ? m : null; if (n >= chars.length) return m;
     rowsTimer = setTimeout(again, Math.max(1, rowAges.at[n] + wait - now));
