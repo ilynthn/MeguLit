@@ -65,11 +65,13 @@ async function openCard(page, url, card, {layout = null, testBuild = ''} = {}) {
   const cover = await page.evaluate(() => document.querySelector('.lv-dialog,dialog[open]')?.textContent.trim().slice(0, 40));
   if (cover) throw Error('a first-run dialog covers the review page: ' + cover);
 }
-/* sizes settle over a few frames: fonts, the page's enter motion, the picture */
+/* sizes settle over a few frames: fonts, the page's enter motion, the picture. The card and the page lay themselves out in animation frames, so each
+   look waits for one of both: on a busy machine the sizes also stand still because nothing has been laid out yet */
+const drawn = async page => { for (const f of [page.mainFrame(), cardFrame(page)]) await f?.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))).catch(() => {}); };
 async function settle(page) {
   let last = '', same = 0;
   for (let i = 0; i < 60 && same < 4; i++) {
-    const now = JSON.stringify(await parts(page)); same = now === last ? same + 1 : 0; last = now; await page.waitForTimeout(50);
+    await drawn(page); const now = JSON.stringify(await parts(page)); same = now === last ? same + 1 : 0; last = now; await page.waitForTimeout(50);
   }
 }
 const cardFrame = page => page.frames().find(f => f.url().includes('anki-card.html#'));
