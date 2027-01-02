@@ -12,7 +12,7 @@ import {rankTitle,SCHOOLS,elementName} from './reader-class.js';
 /* 2026-11-12 转职: each reader's level, element and rank under the name, as the relay reports them */
 const rankTag=(e,esc)=>{if(!(e?.level>0))return '';const l=String(document.documentElement.lang||'zh'),loc=l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh',el=SCHOOLS[e.element]?e.element:'';return `<small class="lb-rank-tag"${el?` style="--c:${SCHOOLS[el].color}"`:''}>${facts(['Lv.'+e.level,el&&elementName(el,loc),rankTitle(e.level,loc,el)],esc)}</small>`;};
 /* #117 交流 tab */
-import {mountForum,forumWords,forumSubRow,forumTools,openForumThread,openForumCompose,openTalkAt} from './forum-view.js';
+import {mountForum,forumWords,openForumThread,openForumCompose,openTalkAt} from './forum-view.js';
 /* 2027-01-01 今日: the page the community opens on; 日报 lives here now */
 import {mountFront,mountWords,frontSkeleton,readingHTML} from './community-front.js';
 import {pageNav} from './page-nav.js';
@@ -247,7 +247,7 @@ export function leaderboardHTML(data,locale,esc){
  /* 作品榜: own sub row (the source switch) and body; no account needed */
  if(CHART_BOARDS.includes(view.tab)){const board=view.tab,source=view.sources[board];return page(topRow(w,board),chartControls(board,source,data,w,esc,locale),data?chartsHTML({...data,board,source},locale,esc):'<div class="lb-loading"><span class="spinner"></span></div>');}
  /* E393/E402 loading: the same rows as the tab being loaded, with a spinner in the body */
- if(!data){const tab=view.tab||'front';if(tab==='front')return page(topRow(w,tab),'',frontSkeleton());return page(topRow(w,tab,tab==='forum'?forumTools(locale):''),tab==='board'?boardControls(w):tab==='hot'?hotControls(null,w,esc,locale):tab==='forum'?forumSubRow(locale,esc):`<p class="lb-subrow-caption">${w.followSub}</p>`,'<div class="lb-loading"><span class="spinner"></span></div>');}
+ if(!data){const tab=view.tab||'front';if(tab==='front')return page(topRow(w,tab),'',frontSkeleton());return page(topRow(w,tab,''),tab==='board'?boardControls(w):tab==='hot'?hotControls(null,w,esc,locale):tab==='forum'?'':`<p class="lb-subrow-caption">${w.followSub}</p>`,'<div class="lb-loading"><span class="spinner"></span></div>');}
  if(!data.configured)return page(topRow(w,'board'),segmented('period',PERIODS,view.period,w),`<section class="cm-notice leaderboard-notice"><p class="cm-notice-title">${w.notReady}</p><p class="cm-notice-text">${w.notReadyText}</p></section>${localHTML(data,w,locale,esc)}`);
  const tab=['hot','follow'].includes(data.tab)?data.tab:'board';
  /* E397 关注: people you follow, then 同好 */

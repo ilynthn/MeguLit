@@ -68,7 +68,7 @@ export const place = (progress, w) => !progress ? '' : progress.unit === 'done' 
 export function ago(seconds, locale, now = Date.now()) {
   if (!seconds) return '';
   const lang = { zh: 'zh-CN', ja: 'ja-JP' }[locale] || 'en-US', minutes = Math.floor((now / 1000 - seconds) / 60), format = (value, unit) => new Intl.RelativeTimeFormat(lang, { numeric: 'auto' }).format(-value, unit);
-  if (minutes < 1) return format(0, 'second');
+  if (minutes < 1) return { zh: '刚刚', ja: 'たった今' }[locale] || 'just now';
   if (minutes < 60) return format(minutes, 'minute');
   if (minutes < 1440) return format(Math.floor(minutes / 60), 'hour');
   return minutes < 43200 ? format(Math.floor(minutes / 1440), 'day') : new Date(seconds * 1000).toLocaleDateString(lang);
