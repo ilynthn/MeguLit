@@ -1029,6 +1029,7 @@
       root.setProperty('--megulit-ruby-step',typing && fade ? (1000/speed).toFixed(1)+'ms' : '0ms');
     }
     root.setProperty('--megulit-gal-gap', scaled(preferences.gap));
+    root.setProperty('--megulit-gal-gap-moved', scaled(preferences.gap - appearance.defaults.gap)); // text-place.js: rows without a margin
     root.setProperty('--megulit-translation-line-offset',preferences.translationLineHeight);applyLineHeight();
      root.setProperty('--megulit-ruby-offset-x',scaled(preferences.rubyOffsetX));
      root.setProperty('--megulit-ruby-offset-y',scaled(preferences.rubyOffsetY));root.setProperty('--megulit-ruby-unit',scaled(1));
@@ -1485,7 +1486,7 @@
       <div class="megulit-cn-grid"><label>原文描边颜色<input name="galJapaneseOutlineColor" type="color"></label><label>原文描边粗细<input name="galJapaneseOutlineWidth" type="number" min="0" max="4" step="0.1"></label></div>
       <small>带「原版」字样的是当前游戏自带或引擎默认的字体；MS Gothic / MS Mincho 是 BGI、YU-RIS 等引擎的默认字体，游戏里用哪套以游戏设置为准</small></details>
       <details><summary>译文字体与描边</summary>
-      <label>译文字体<select name="galChineseFont"><option value="patch">素晴日汉化 font.ttf（原版字体·汉化）</option><option value="simhei">系统黑体</option><option value="yahei">微软雅黑</option><option value="simsun">宋体</option><option value="kaiti">楷体</option></select></label><label>译文字距（px）<input name="galChineseSpacingPx" type="number" min="-15" max="25" step="0.25"></label>
+      <label>译文字体<select name="galChineseFont"><option value="patch">素晴日汉化 font.ttf（原版字体·汉化）</option><option value="simhei">系统黑体</option><option value="yahei">微软雅黑</option><option value="simsun">宋体</option><option value="kaiti">楷体</option></select></label><label>译文字距（px）<input name="galChineseSpacingPx" type="number" min="-15" max="25" step="0.25"></label><label>原文与译文间距<input data-gal-gap-copy type="number" min="-28" max="40"></label>
       <label><input name="galChineseOutline" type="checkbox">开启译文描边</label>
       <div class="megulit-cn-grid"><label>译文描边颜色<input name="galChineseOutlineColor" type="color"></label><label>译文描边粗细<input name="galChineseOutlineWidth" type="number" min="0" max="4" step="0.1"></label></div>
       <small>汉化字体按本机原始字形校正 Unicode 映射，缺字使用黑体补齐</small></details>`);
@@ -1688,7 +1689,7 @@
     /* 2026-11-19 (user): with the text following the game's own glyph place there is no text box to pad: the two padding controls are greyed out with a one-line reason, and come back in box mode */
     const syncPadding = () => { const off = anchoredNow(), labels = ['galPaddingX', 'galPaddingY'].map(n => f(n)?.closest('label')).filter(Boolean); if (!labels.length) return;
       for (const l of labels) { l.classList.toggle('megulit-pad-off', off); l.style.opacity = off ? '.45' : ''; l.style.pointerEvents = off ? 'none' : ''; for (const i of l.querySelectorAll('input')) i.disabled = off; }
-      let note = dialog.querySelector('.megulit-pad-note'); if (!note) { note = document.createElement('small'); note.className = 'megulit-pad-note'; note.textContent = '正文跟随游戏原字位置时不生效'; note.style.cssText = 'display:block;opacity:.7;font-size:11.5px;margin:2px 0 6px'; labels.at(-1).insertAdjacentElement('afterend', note); }
+      let note = dialog.querySelector('.megulit-pad-note'); if (!note) { note = document.createElement('small'); note.className = 'megulit-pad-note'; note.textContent = '文字现在跟着游戏原文的位置走，没有文本框，左右和上下留白用不上'; note.style.cssText = 'display:block;opacity:.7;font-size:11.5px;margin:2px 0 6px'; labels[0].before(note); }
       note.hidden = !off; };
     queueMicrotask(syncPadding); const padWatch = new MutationObserver(syncPadding); padWatch.observe(document.body, { attributes: true, attributeFilter: ['class'] }); dialog.addEventListener('close', () => padWatch.disconnect(), { once: true });
     const sliderOutputs = [];
@@ -1706,6 +1707,10 @@
       input.addEventListener('pointerdown',()=>getSelection()?.removeAllRanges());
       input.addEventListener('input',update);sliderOutputs.push(update);update();
     }
+    /* the same setting on the translation's own tab: whoever sizes the translation there looks for its distance there too */
+    const gapField=f('galGap'),gapCopy=group.querySelector('[data-gal-gap-copy]');
+    const sameGap=(from,to)=>()=>{if(Number(from.value)===Number(to.value))return;to.value=from.value;to.dispatchEvent(new Event('input',{bubbles:true}));};
+    sliderOutputs.unshift(()=>{gapCopy.value=gapField.value;});gapCopy.value=gapField.value;gapCopy.dispatchEvent(new Event('input'));gapField.addEventListener('input',sameGap(gapField,gapCopy));gapCopy.addEventListener('input',sameGap(gapCopy,gapField));
     f('galPreset').onchange = () => {
       const presets = { bottom:{galX:4,galY:70,galWidth:92,galHeight:27}, full:{galX:5,galY:5,galWidth:90,galHeight:90}, top:{galX:4,galY:3,galWidth:92,galHeight:27} };
       const preset = presets[f('galPreset').value];

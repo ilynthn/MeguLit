@@ -2529,6 +2529,6 @@
   if (document.body) new MutationObserver(scheduleDashRefresh).observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
   markAll(document);
   addEventListener('resize', schedule);
-  new MutationObserver(() => { scheduleDashRefresh(); if (on && (anchor || page || bandWindow)) schedule(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
+  new MutationObserver(() => { scheduleDashRefresh(); if (on && (anchor || page || line || bandWindow)) schedule(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] });
   addEventListener('megulit-profile', schedule);
 })();
