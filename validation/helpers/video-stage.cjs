@@ -10,8 +10,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const hasEdge = [process.env.MEGULIT_EDGE, 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].some(file => file && fs.existsSync(file));
 const V = "document.querySelector('.vp-video')", LAYER = "document.querySelector('iframe.mg-lookup-host')?.contentDocument";
 
-/* films：{ 地址: [语言, [{ start, end, text }]] }，几条字幕轨就给几个这样的；settings：{ 文件名: 内容 } 是用户已有的设置；translate(原文, 选项) 是假的翻译引擎；tokens(句子) 给分词，可以慢慢给 */
-async function stage({ films, settings = {}, seconds = 40, translate, tokens = () => [] }) {
+/* films：{ 地址: [语言, [{ start, end, text }]] }，几条字幕轨就给几个这样的；settings：{ 文件名: 内容 } 是用户已有的设置；translate(原文, 选项) 是假的翻译引擎；tokens(句子) 给分词，可以慢慢给；
+   serve(req, res, 整个文件, 从哪, 到哪) 自己决定画面怎么给（慢慢给、中途断开），给了就返回 true */
+async function stage({ films, settings = {}, seconds = 40, translate, tokens = () => [], serve = null }) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-video-stage-')), root = path.join(temp, 'root'); fs.mkdirSync(root);
   const made = Object.fromEntries(Object.entries(films).map(([name, given]) => { const all = Array.isArray(given[0]) ? given : [given]; return [name, sample({ seconds, tracks: [{ language: all[0][0], pitch: 400 }] }).mkv(all.map(([language, lines]) => ({ language, name: language === 'en' ? 'English' : '', lines })))]; }));
   fs.mkdirSync(path.join(root, 'data', 'config'), { recursive: true });
@@ -21,6 +22,7 @@ async function stage({ films, settings = {}, seconds = 40, translate, tokens = (
     if (!data) { res.writeHead(404); res.end(); return; }
     const start = range ? Number(range[1]) : 0, end = Math.min(data.length - 1, range?.[2] ? Number(range[2]) : Infinity);
     res.writeHead(range ? 206 : 200, { 'Content-Type': 'application/octet-stream', 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, ...(range ? { 'Content-Range': `bytes ${start}-${end}/${data.length}` } : {}) });
+    if (serve?.(req, res, data, start, end)) return;
     res.end(data.subarray(start, end + 1));
   });
   await new Promise(done => media.listen(0, '127.0.0.1', done));

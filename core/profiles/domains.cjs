@@ -17,7 +17,7 @@ const DOMAINS={
  'page.probeDialogRecovery':{bool:true},
  'page.sceneAspectReturn':{bool:true},
  'page.coveredByPage':{bool:true},
- 'placement.unplacedKeepsSize':{bool:true},
+ 'placement.unplacedKeepsSize':{bool:true},'placement.gameRowPitch':{bool:true,layer:'game'},
  'page.sideBacklog':{bool:true,layer:'game'},
  'page.clearSkippedLine':{bool:true,layer:'version'},
  'source.ocrDialogue':{bool:true},
