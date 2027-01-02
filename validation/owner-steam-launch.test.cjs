@@ -19,7 +19,7 @@ function harness(t,{running=false,waitError=false,confirmError=false,policy=true
   './patch-swap.cjs':{replacedProgram:()=>false},'./game-language.cjs':{originalExecutable:()=>({blocked:false})},'./locale-launch.cjs':{...require('../services/locale-launch.cjs'),requiresAdministrator:()=>false},
   './shared-adaptation.cjs':{importFor(){}},'./steam-companion.cjs':{launchArgs:()=>null},
   '../core/owner-steam-direct.cjs':{async prepare(args){assert.equal(args.token,token);args.signal.addEventListener('abort',()=>{stopped=true;},{once:true});await prepareHook?.(args);if(args.signal.aborted)throw Error('OWNER_STEAM_CANCELLED');record('prepared');return prepared;}},
-  '../core/glyph-dots.cjs':{earlyStart:()=>null,wanted:()=>true},'../core/locale-emulator.cjs':{x86:()=>false},
+  '../core/launch-helper.cjs':require('../core/launch-helper.cjs'),'../core/glyph-dots.cjs':{earlyStart:()=>null,wanted:()=>true},'../core/locale-emulator.cjs':{x86:()=>false},
   './game-process.cjs':{async gameProcesses(r,x){assert.equal(r,root);record('query',x);if(x===exe)return running?[{pid:99}]:[];assert.equal(x,alias,'private wait cannot adopt original, URI or sibling process');return [{pid:42,started:'fixed-birth'}];}},
   './game-readiness.cjs':{async startProcess(file,args,cwd,error,unused,env){record('start',file,args,cwd,env);return {pid:42,exit:null};},async waitForVisibleGame(query){record('wait');await query();if(waitError)throw Error('GAME_PROCESS_EXITED');return {pid:42};}},
   '../core/japanese-auto.cjs':{launchResult(){}},'../core/launcher-imports.cjs':require('../core/launcher-imports.cjs')

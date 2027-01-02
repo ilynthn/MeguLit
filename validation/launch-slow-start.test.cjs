@@ -20,6 +20,7 @@ function replay(t,{helper=[],game,library={localeMode:'japanese'},stopAt}={}){
  const rows=async()=>{t.mock.timers.tick(550);if(clock()>=stopAt)runtime.launchCancelled=true;if(clock()>6e5)throw Error('still waiting after ten minutes');return game(clock());};
  f.start.mock.mockImplementation(async(file,args)=>{started.push({file:path.basename(file),args});return {pid:6336,get exit(){return helper.length&&clock()>=helper[0]?{code:helper[1],signal:null}:null;}};});
  f.wait.mock.mockImplementation((query,options)=>waitForVisibleGame(query,{...options,sleep:async ms=>t.mock.timers.tick(ms)}));
+ f.mock('core/start-hold','arm',async()=>null);/* the launcher here is no real program */
  f.mock('services/game-process','gameProcesses',rows);
  f.mock('services/game-process','shellOpen',async(_root,file)=>{shell.push(file);});
  t.mock.method(process,'kill',pid=>{killed.push(pid);return true;});

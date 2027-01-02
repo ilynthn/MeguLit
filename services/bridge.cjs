@@ -133,7 +133,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(!disabled()){let target='';try{const sources=require('./import-source.cjs');sources.backfill(db);target=sources.targetOf(db,db.prepare('SELECT original FROM games WHERE id=?').get(id));}catch{}if(target&&target!==id&&!redirected)return launch(db,target,runtime,windowsLaunch,{redirected:true});}
    /* #2601: the Unity plugin was left off for this start (core/text-paths-launch.cjs); the launch result says so */
    let launchNotice='';
-   const trace=(stage,extra={})=>{if(stage==='text-paths-unity-skipped'&&['UNITY_SHADOW_UNSAFE','UNITY_SHADOW_MOVE_FAILED'].includes(extra.error))launchNotice=extra.error;if(stage==='start-hold-missing')launchNotice='LAUNCH_HELPER_MISSING';try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
+   const trace=(stage,extra={})=>{if(stage==='text-paths-unity-skipped'&&['UNITY_SHADOW_UNSAFE','UNITY_SHADOW_MOVE_FAILED'].includes(extra.error))launchNotice=extra.error;if(['launch-helper-missing','launch-helper-refused','launch-helper-lost'].includes(stage))launchNotice='LAUNCH_HELPER_MISSING';try{fs.mkdirSync(path.join(root,'logs'),{recursive:true});fs.appendFileSync(path.join(root,'logs','game-launch.log'),JSON.stringify({at:new Date().toISOString(),gameId:id,stage,...extra})+'\n');}catch{}};
   /* 2026-12-10 恶性 (Fate/stay night REMASTERED): an earlier switch to Japanese replaced the player's program or DLL (it then
      needed Steam). Those files go back before this start, and the game starts the program it had (services/patch-swap.cjs). */
   if(require('./patch-swap.cjs').replacedProgram(root,id)){
@@ -447,16 +447,21 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const {startProcess}=require('./game-readiness.cjs');
    const directEnv=steamDirect?{...process.env,...steamDirect.env}:companion?{...process.env,SteamAppId:String(steamAppid),SteamGameId:String(steamAppid),SteamOverlayGameId:String(steamAppid)}:null;
    /* Text architecture ①: with 文字显示 = compositor a direct start goes through MeguLitLaunch<bit>.exe, so the glyph dots are in place before the game's first glyph (core/glyph-dots.cjs); Steam keeps the late attach */
-   const early=disabled()||steam||textPath?null:require('../core/glyph-dots.cjs').earlyStart(root,launchExe,companion?companionArgs:emulatorPlan?.args||[],require('../core/locale-emulator.cjs').x86(game.executable),directEnv||process.env);
+   let early=disabled()||steam||textPath?null:require('../core/glyph-dots.cjs').earlyStart(root,launchExe,companion?companionArgs:emulatorPlan?.args||[],require('../core/locale-emulator.cjs').x86(game.executable),directEnv||process.env);
+   const Helper=require('../core/launch-helper.cjs');
+   if(!early&&!disabled()&&!steam&&!textPath&&require('../core/glyph-dots.cjs').wanted(root)){const gone=Helper.missing(root,[require('../core/locale-emulator.cjs').x86(game.executable)?32:64]);if(gone.length)trace('launch-helper-missing',{files:gone});}
    if(early)trace('glyph-dots-early',{launcher:path.basename(early.file),font:early.env.MEGULIT_GLYPH_FONT||''});
    /* ③ dot font at the source (native/fontdot): with the early launcher, MeguLitFontDot<bit>.dll is loaded right after
       MeguLitFont while the game is still suspended (core/text-paths-launch.cjs fontDot: compositor mode, binaries, crash canary) */
    const fontDot=early&&!textPath?require('../core/text-paths-launch.cjs').fontDot(root,game.executable,early,trace):null;
-   const spawnedAt=Date.now();
+   let spawnedAt=Date.now();
    /* as administrator the desktop's Explorer hands the address to Steam (core/explorer.cjs): no process of ours to watch */
    let throughDesktop=false;
    if(steam){const explorer=require('../core/explorer.cjs');throughDesktop=await explorer.elevated();if(throughDesktop)await explorer.steam(explorer.steamGame(steamAppid));}
-   const child=throughDesktop?{exit:null}:textPath?await startProcess(textPath.exe,[...(companionArgs||[]),...textPath.args],textPath.cwd,'GAME_LAUNCH_FAILED',undefined,{...process.env,...textPath.env}):await startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:steam?['steam://rungameid/'+steamAppid]:companion?companionArgs:emulatorPlan?.args||[],steamDirect?steamDirect.cwd:path.dirname(game.executable),'GAME_LAUNCH_FAILED',undefined,early?early.env:directEnv);
+   const open=()=>startProcess(early?early.file:steam?'explorer.exe':launchExe,early?early.args:steam?['steam://rungameid/'+steamAppid]:companion?companionArgs:emulatorPlan?.args||[],steamDirect?steamDirect.cwd:path.dirname(game.executable),'GAME_LAUNCH_FAILED',undefined,early?early.env:directEnv);
+   /* the launcher is no part of the game: refused or ended by a security program, the game is started without it (core/launch-helper.cjs) */
+   const openPlainly=error=>{Helper.clear(error.leftover,trace);if(fontDot)fontDot.canary.exited('fontdot',0);early=null;spawnedAt=Date.now();return open();};
+   let child=throughDesktop?{exit:null}:textPath?await startProcess(textPath.exe,[...(companionArgs||[]),...textPath.args],textPath.cwd,'GAME_LAUNCH_FAILED',undefined,{...process.env,...textPath.env}):await open().catch(error=>{if(!early)throw error;trace('launch-helper-refused',{error:error.detail||error.message});return openPlainly(error);});
 
    textPath?.session.formStarted?.(child);
    if(componentGame?.snapshot&&textPath?.path==='unity')unityChild=child;
@@ -471,12 +476,14 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    const siblings=steamApp&&!textPath?(()=>{try{return require('../core/steam-owned.cjs').installPrograms(game.executable);}catch{return [];}})():[];
    /* a direct start whose program ends with code 0 and no window after starting another one in its folder: that one is the game
       (core/game-handoff.cjs). The reader waits for it from here on; the library entry stays the program on record. */
-   const followed=steamApp||textPath?null:followStart({pid:child.pid,exit:()=>child.exit,since:spawnedAt});
+   const follow=()=>steamApp||textPath?null:followStart({pid:child.pid,exit:()=>child.exit,since:spawnedAt});let followed=follow();
    const anyProcess=async()=>{if(ownerSteam)return gameProcesses(root,ownerSteam.exe);const own=await gameProcesses(root,game.executable);if(!own.length&&textPath&&textPath.exe!==game.executable){const shadow=await gameProcesses(root,textPath.exe).catch(()=>[]);if(shadow.length){if(textPath.observeProcess){const p=shadow.find(p=>p.pid===child.pid);if(p)textPath.observeProcess(p);}return shadow;}}if(!own.length&&steamDirect?.shadow){const shadow=await gameProcesses(root,steamDirect.exe).catch(()=>[]);if(shadow.length)return shadow;}if(followed)return followed(own);if(own.length||!siblings.length)return own;for(const exe of siblings){const found=await gameProcesses(root,exe).catch(()=>[]);if(found.length){trace('steam-runs-other-program',{exe:path.basename(exe)});return found;}}return own;};
    /* E303: Steam may prepare a first start (cloud sync, install scripts) for longer than 15 s; wait up to 45 s for its window. */
-   const startedAt=Date.now();
-   const checkHelperHandoff=!!early&&!steamApp&&require('./locale-launch.cjs').josouOriginal(game.executable);
-   try{state=await waitForVisibleGame(anyProcess,{helper:steam||!!early,own:steam||early?0:child.pid,indirect:steam,checkHelperHandoff,japaneseOnly:!steamApp&&!textPath&&!emulatorPlan,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,alive:rows=>rows.length>0||!!early&&!child.exit,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:require('./emulator-games.cjs').emulatorOf(game.executable)?{attempts:240,timeout:60000}:{})});}/* an emulator opens its window after loading its game list or the game *//* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
+   let startedAt=Date.now();
+   const checkHelperHandoff=()=>!!early&&!steamApp&&require('./locale-launch.cjs').josouOriginal(game.executable);
+   const settle=()=>waitForVisibleGame(anyProcess,{helper:steam||!!early,unfinished:early?Helper.unfinished:undefined,own:steam||early?0:child.pid,indirect:steam,checkHelperHandoff:checkHelperHandoff(),japaneseOnly:!steamApp&&!textPath&&!emulatorPlan,helperError:'GAME_LAUNCH_FAILED',exit:()=>child.exit,trace,alive:rows=>rows.length>0||!!early&&!child.exit,...(steam?{attempts:180,timeout:45000}:textPath?{attempts:720,timeout:180000}:require('./emulator-games.cjs').emulatorOf(game.executable)?{attempts:240,timeout:60000}:{})});
+   try{state=await settle().catch(async error=>{if(!early||error.message!=='GAME_LAUNCH_FAILED')throw error;
+     trace(Helper.lost(child.exit)?'launch-helper-lost':'launch-helper-failed',{code:child.exit?.code});child=await openPlainly(error);trace('launch-process-started',{pid:child.pid,plain:true});followed=follow();startedAt=Date.now();return settle();});}/* an emulator opens its window after loading its game list or the game *//* ③ shadow start: BepInEx (IL2CPP) builds its interop assemblies on the first start, minutes before the game window */
    catch(error){
     if(error.message==='LAUNCH_CANCELLED')throw error;
     if(error.message==='GAME_JAPANESE_ONLY')state=await japaneseStart(game.executable,error.refused,{follow:followStart});else{
@@ -508,7 +515,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    }
    if(ownerSteam)await ownerSteam.confirm(state?.pid);
    /* ③ dot font: the game must live 20 s with it, or the crash canary turns it off for this game */
-   if(fontDot)fontDot.watch(state?.pid);
+   if(fontDot&&early)fontDot.watch(state?.pid);
    /* ③ the engine path joins the hook reader once the game is up; its exit code goes to the crash canary */
    if(textPath&&textPath.path!=='rgss')joinEnginePath(state?.locale==='japanese'?processGone(state.pid):()=>child.exit?child.exit.code??-1:null);
   }
@@ -522,7 +529,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
   /* #2601: the game started without its Unity plugin (UNITY_SHADOW_UNSAFE, web/launch-feedback.js) */
-  bindReady(state);return {action:'launched',connected:false,...(launchNotice?{notice:launchNotice}:{}),...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};
+  bindReady(state);if(launchNotice==='LAUNCH_HELPER_MISSING'&&!require('../core/launch-helper.cjs').tell(root))launchNotice='';
+  return {action:'launched',connected:false,...(launchNotice?{notice:launchNotice}:{}),...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};
   }catch(error){if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}
    // A slow window can bind later through the existing exact-image watcher.
    // Only cancel our own request, and only if that game is no longer pending.

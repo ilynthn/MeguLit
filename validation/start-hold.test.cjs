@@ -29,7 +29,7 @@ test('starting a game',async t=>{
   assert.equal(error,null);assert.deepEqual(order,['watch','game']);assert.deepEqual(args,['--hold',f.dll,'90',f.exe]);
  });
  await t.test('the watch ends at once when the game does not start',async t=>{
-  const {order,error}=await start(t,{fails:true});assert.ok(error);assert.deepEqual(order,['watch','game','watch ends']);
+  const {order,error}=await start(t,{fails:true});assert.ok(error);assert.deepEqual(order,['watch','game','game','watch ends'],'through the launcher, then without it');
  });
  await t.test('a watcher that cannot start leaves the launch alone',async t=>{
   const {order,error}=await start(t,{refuse:Object.assign(Error('no'),{code:'EPERM'})});assert.equal(error,null);assert.deepEqual(order,['watch','game']);
@@ -37,6 +37,7 @@ test('starting a game',async t=>{
  /* 2027-01-02: Defender took MeguLitLaunch32.exe for a virus and removed it. The game started, its first line was the game's own, and neither the
     log nor the page had a word of it */
  await t.test('the helper is gone (an antivirus took it): the game starts, and the player is told what is missing',async t=>{
+  fs.rmSync(path.join(f.root,'data','config','launch-helper-notice.json'),{force:true});/* told once a version: the case before this one was told */
   const kept=fs.readFileSync(f.launcher);fs.rmSync(f.launcher);t.after(()=>fs.writeFileSync(f.launcher,kept));
   const {order,error,result}=await start(t);assert.equal(error,null);assert.deepEqual(order,['game']);assert.equal(result.notice,'LAUNCH_HELPER_MISSING');
   const {launchReason}=await import('../web/launch-feedback.js');
