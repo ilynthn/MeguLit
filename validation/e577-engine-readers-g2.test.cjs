@@ -123,6 +123,21 @@ test('Malie: an encrypted data.dat (LIBP, a known title key) is recognised and r
  /* a key no scheme knows: the archive is not opened */
  const other=path.join(game,'data','data2.dat');fs.writeFileSync(other,F.malieLibp({'exec.dat':F.malieExec(MJA)},{key:'00112233445566778899aabbccddeeff'}));assert.equal(malie.index(other),null);
 });
+/* 2027-01-02: two trial versions whose key no list has; their sentences were never found in the script. The engine keeps the key in its own .exe */
+test('Malie: a title no list has a key of is read with the key in its own .exe',t=>{
+ const key=Buffer.from('q7Xw-2mK9pLz4RtB','latin1'),text=(...parts)=>Buffer.concat([Buffer.from('MZ\0\0'),...parts.flatMap(x=>{const b=Buffer.from(x,'latin1');return [b,Buffer.alloc(4-b.length%4)];})]);
+ const exe=text('malie.cfg','SetCurrentThread','GetModuleHandleA',key.toString('latin1'),'FlushFileBuffers');
+ const files={'system/exec.dat':F.malieExec(MJA),'system/config.txt':Buffer.from('x'),'bg/bg01.mgf':Buffer.alloc(3000,7)};
+ for(const align of [0x400,0x1000])for(const place of ['data.dat','data/data.dat']){
+  const game=tmp(t);F.writeTree(game,{[place]:F.malieLibp(files,{key:key.toString('hex'),align}),'play.exe':exe,'setup.exe':'MZ'});
+  const own=scenes.read('malie',game);assert.equal(own.length,1,place+' '+align);assert.equal(own[0].lines.length,3);assert.equal(own[0].lines[1],'朝の光が差し込む。\n静かな朝だ。');
+ }
+ /* an archive without the scenario has nothing but its end to tell the alignment */
+ const art=tmp(t);F.writeTree(art,{'data.dat':F.malieLibp({'bg/a.mgf':Buffer.alloc(3000,7),'bg/b.mgf':Buffer.alloc(900,8)},{key:key.toString('hex'),align:0x1000}),'malie.exe':exe});
+ assert.deepEqual(malie.list(path.join(art,'data.dat')).map(e=>malie.read(path.join(art,'data.dat'),e)[0]),[7,8]);
+ /* another maker's program next to it, or an .exe without the key: closed as before */
+ for(const other of [text('other.cfg',key.toString('latin1')),text('malie.cfg','SetCurrentThread')]){const game=tmp(t);F.writeTree(game,{'data.dat':F.malieLibp(files,{key:key.toString('hex')}),'play.exe':other});assert.equal(malie.index(path.join(game,'data.dat')),null);}
+});
 test('Malie: an adapter pack carries a new title key (params malie-scheme)',t=>{
  const packs=require('../services/adapter-packs.cjs'),key='00112233445566778899aabbccddeeff',orig=packs.params;
  t.after(()=>{packs.params=orig;});const value={title:'New Title',cipher:'camellia',key,align:1024};const list=[{value,pack:'t'}];packs.params=target=>target==='malie-scheme'?list:[];
