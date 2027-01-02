@@ -185,7 +185,13 @@ async function sendCode(env, email, code) {
 }
 
 /* ---- sessions ---------------------------------------------------------------------------------------------- */
+/* One answer per request: the read-only check in the router and the endpoint behind it share the same lookup. */
+const SEEN = new WeakMap();
 export async function authenticate(request, env, now = new Date()) {
+  if (!SEEN.has(request)) SEEN.set(request, await lookUp(request, env, now));
+  return SEEN.get(request);
+}
+async function lookUp(request, env, now) {
   const header = request.headers.get('authorization') || '', token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
   if (!TOKEN.test(token)) return null;
   const t = seconds(now), hash = await sha256(token);
@@ -209,6 +215,12 @@ export async function authenticate(request, env, now = new Date()) {
   }
   if (rotated) ROTATED.set(request, rotated);
   return { account, session, token: rotated };
+}
+/* A website sign-in only reads. The router asks this before any request that is not a read, so an endpoint added later
+   is covered too. The account paths have their own list (READ_ROUTES); maintainer tokens are not sessions. */
+export async function readOnlyWrite(request, env, path, now = new Date()) {
+  if (['GET', 'HEAD', 'OPTIONS'].includes(request.method) || isAccountsPath(path) || !env.DB) return false;
+  return (await authenticate(request, env, now))?.session.scope === 'read';
 }
 const withToken = (response, auth) => { if (auth?.token) response.headers.set('x-megulit-token', auth.token); return response; };
 
