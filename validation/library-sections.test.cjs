@@ -38,7 +38,7 @@ test('影视的种类：电影先认，真人剧按语言分日剧和美剧', as
   assert.equal(reasonText({}, 'zh'), '', '没有依据就不写');
 });
 
-async function openLibrary(t, { games = 2, books = true, videos = true, prefs = null } = {}) {
+async function openLibrary(t, { games = 2, books = true, videos = true, prefs = null, recommend = null } = {}) {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-sections-')), root = path.join(temp, 'root');
   fs.mkdirSync(root);
   { const db = require('../services/store.cjs').openStore(root);
@@ -53,7 +53,7 @@ async function openLibrary(t, { games = 2, books = true, videos = true, prefs = 
       video.prepare("INSERT INTO video_progress(work_id,episode_id,seconds,duration,updated_at) VALUES('video-0000000000000001','e1',300,1440,?)").run(NOW - 50); video.close(); } }
   const service = startService(root), real = service.call, asked = [];
   service.call = (request, ms) => {
-    if (request.action === 'video_recommend') { asked.push(request); return Promise.resolve(request.operation ? request.operation === 'names' ? { names: {} } : { data: '', summary: '' } : REPLY); }
+    if (request.action === 'video_recommend') { asked.push(request); if (recommend) return recommend(request); return Promise.resolve(request.operation ? request.operation === 'names' ? { names: {} } : { data: '', summary: '' } : REPLY); }
     if (request.action === 'charts_view') return Promise.resolve(request.board === 'anime' ? { board: 'anime', source: 'one', sources: [{ id: 'one', name: 'One' }, { id: 'two', name: 'Two' }], items: [{ rank: 1, title: '一番', zh: '第一', url: 'https://example.invalid/1' }] } : { board: 'gal', items: [] });
     return real(request, ms);
   };
@@ -167,6 +167,24 @@ test('影视分区：大卡接着看，第一排就有写着依据的推荐、�
   await until("!!document.querySelector('dialog.is-about[open]')", '介绍');
   assert.equal(await evaluate("document.querySelectorAll('dialog.is-about a[href], dialog.is-about [data-watch]').length"), 0);
   assert.deepEqual(await evaluate('window.__errors'), []);
+});
+
+test('影视分区补海报和中文名：同时最多问三个，放着片子时停下，放完接着问', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+  let busy = 0, most = 0;
+  const bare = { items: REPLY.items.map(one => ({ ...one, names: {} })) };
+  const { evaluate, until, asked } = await openLibrary(t, { recommend: async request => {
+    if (!request.operation) return bare;
+    most = Math.max(most, ++busy); await sleep(250); busy -= 1; return request.operation === 'names' ? { names: {} } : { data: '', summary: '' };
+  } });
+  const count = name => asked.filter(one => one.operation === name).length;
+  await evaluate("window.__megulitTest.navigate('video');1");
+  await until("document.querySelectorAll('.lm-shelf .is-recommended').length===6", '推荐出来');
+  await evaluate("document.body.append(Object.assign(document.createElement('section'),{className:'vp'}));1"); await sleep(400);
+  const all = await evaluate("new Set([...document.querySelectorAll('[data-recommend]')].map(one=>one.dataset.recommend)).size"), before = asked.length; await sleep(1200);
+  assert.ok(count('names') < all, '还没问完'); assert.equal(asked.length, before, '放着片子时不问');
+  await evaluate("document.querySelector('body > .vp').remove();1");
+  for (let at = 0; at < 60 && count('names') < all; at++) await sleep(100);
+  assert.equal(new Set(asked.filter(one => one.operation === 'names').map(one => one.ids[0])).size, all, '放完接着问，一部都不少'); assert.ok(most <= 3, '同时问了 ' + most + ' 个');
 });
 
 test('影视的大卡也有封面：左边封面，右边停下的那一帧，字和按钮夹在中间不互相压', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {

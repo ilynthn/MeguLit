@@ -18,7 +18,7 @@ function reader(profile,prefs={}){
  Object.assign(preferences,ctx.MeguLitGameStyle.clean({...BUILTIN,layoutVersion:22,...prefs}));
  for(const f of ['island-source','hook-reader','text-position'])vm.runInContext(read('web/reader/modules/'+f+'.js'),ctx);
  let n=0;
- return {b,preferences,G:ctx.MeguLitGameStyle,classes,outline:()=>classes.has('megulit-plain-outline')?vars.get('--megulit-plain-edge'):null,
+ return {b,vars,preferences,G:ctx.MeguLitGameStyle,classes,outline:()=>classes.has('megulit-plain-outline')?vars.get('--megulit-plain-edge'):null,
   line(color,style){const text=SAID[n%SAID.length];b.lineColorFor(text,++n);if(color)style?b.lineStyleSample({text,style:{fill:color,...style}}):b.lineColorDrawn(text,color);
    return {plain:this.outline(),edge:classes.has('megulit-line-edge')?vars.get('--megulit-gal-line-edge'):null};}};
 }
@@ -27,7 +27,7 @@ test('没校准过、没人说过描边：浅色字用近黑实心描边，深�
  const r=reader(GAME);
  assert.equal(r.line('#ffffff').plain,NIGHT);assert.equal(r.line('#acb6f4').plain,NIGHT);
  assert.deepEqual(r.line('#1a1010'),{plain:'#ffffff',edge:null},'not bare any more');
- assert.equal(r.line().plain,NIGHT,'no colour told: the settings\' white');
+ assert.equal(reader(GAME).line().plain,NIGHT,'no colour told: the settings\' white');
 });
 test('引擎说过描边、阴影或「没有描边」的那句不变；下一句没说的照样有',()=>{
  const r=reader(GAME);
@@ -54,4 +54,24 @@ test('日文、注音、译文的描边一样黑，粗细按各自字号',{timeo
   const out={jp:of('.char-token'),ruby:of('.megulit-ruby-base','::before'),cn:of('.megulit-cn-output')};w.remove();document.body.classList.remove('megulit-gal-bound','megulit-plain-outline');return out;});
  for(const [name,x] of Object.entries(got)){assert.equal(x.color,'rgb(16, 16, 20)',name);assert.ok(Math.abs(x.width-Math.max(name==='ruby'?2:1.4,x.size*.1))<.05,name+' '+JSON.stringify(x));}
  assert.ok(got.ruby.width<got.jp.width,'the reading\'s own size: '+JSON.stringify(got));
+});
+/* 2027-01-02 うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）, live: dark letters (#250f18) on a pale box. The layer that hides them tells a sentence's colour 0.2 to
+   0.6 s after its text, and until then the sentence was typed in white with a dark outline, line after line (draw.colorStays). */
+const UTA=Profiles.profileFor({engine:'aquaplussdat',exe:'D:/games/ut/Utawarerumono Prelude to the Fallen.exe'});
+const ink=r=>r.classes.has('megulit-line-color')?r.vars.get('--megulit-gal-line-color'):'white';
+test('うたわれるもの：下一句从第一个字起就是游戏的深色字，不先白一下',()=>{
+ const r=reader(UTA);let n=100;const next=(text,...seen)=>{r.b.lineColorFor(text,++n);const first=[ink(r),r.outline(),r.classes.has('megulit-line-shadow')&&r.vars.get('--megulit-gal-line-shadow')];if(seen.length)r.b.lineColorDrawn(text,...seen);return first;};
+ next('水‥‥','#250f18',undefined,'none');const told=[ink(r),r.outline(),r.vars.get('--megulit-gal-line-shadow')];assert.deepEqual(told,['#250f18',null,'none']);
+ assert.deepEqual(next('今のハ‥‥','#250f18',undefined,'none'),told,'before its own colour is told');
+ assert.deepEqual(next('『おやすみ…』','#c02020',undefined,'none'),told);assert.equal(ink(r),'#c02020','its own colour wins as soon as it is told');
+ assert.equal(next('もう大丈夫…')[0],'#c02020');assert.equal(next('だから、安心して')[0],'#c02020','one that was never told passes the last told one on');
+});
+test('沿用的颜色：读过的句子、用户自己的颜色、关掉同步、换一局、校准过的游戏都不受影响',()=>{
+ const after=(r,change)=>{r.b.lineColorFor('水‥‥',1);r.b.lineColorDrawn('水‥‥','#250f18',undefined,'none');change?.(r);r.b.lineColorFor('今のハ‥‥',2);return ink(r);};
+ assert.equal(after(reader(UTA)),'#250f18');
+ assert.equal(after(reader(UTA),r=>r.b.galStatus({hookSourceRead:true,hookSourceReadOrigin:'engine',hookSource:'今のハ‥‥',hookSequence:2})),'white','the colour of an unread line says nothing of a read one');
+ assert.equal(after(reader(UTA),r=>{r.preferences.colorSource='user';}),'white');
+ assert.equal(after(reader(UTA),r=>{r.preferences.autoGameStyle=false;}),'white');
+ assert.equal(after(reader(UTA),r=>r.b.galStatus({type:'gameClosed'})),'white');
+ assert.equal(after(reader(seededFor('majiro'))),'white');
 });

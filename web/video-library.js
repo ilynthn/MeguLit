@@ -132,16 +132,32 @@ export function createVideoSection({ env, prefs, remember, redraw }) {
     charts.set(at, data);
     if (at === chartKey()) redraw();
   }
+  /* 海报和中文名排着队问，同时最多三个：一次全发出去，正好开始放片的话，字幕的注音和译文要排在它们后面等十几秒。放着片子时先停下。
+     run 问一个；离开这一页、轮不到的交给 skip */
+  const LANES = 3, waiting = [];
+  let lanes = 0;
+  function inTurn(ids, run, skip) { return Promise.all(ids.map(id => new Promise(done => { waiting.push({ id, run, skip, done }); void lane(); }))); }
+  async function lane() {
+    if (lanes >= LANES) return;
+    lanes += 1;
+    while (waiting.length) {
+      if (root && document.querySelector('body > .vp')) { await new Promise(done => setTimeout(done, 500)); continue; }
+      const one = waiting.shift();
+      if (root) await one.run(one.id).catch(() => {}); else one.skip(one.id);
+      one.done();
+    }
+    lanes -= 1;
+  }
   /* 海报一张张补上，不重画整页 */
   async function askPictures() {
     const wanted = [...new Set([...(root?.querySelectorAll('[data-poster-of]') || [])].map(node => node.dataset.posterOf))].filter(id => !pictures.has(id));
     for (const id of wanted) pictures.set(id, '');
-    await Promise.all(wanted.map(async id => {
+    await inTurn(wanted, async id => {
       const data = (await env.api('video_recommend', { operation: 'picture', id }).catch(() => null))?.data || '';
       if (!data) { pictures.delete(id); return; }
       pictures.set(id, data);
       for (const node of root?.querySelectorAll(`[data-poster-of="${CSS.escape(id)}"]`) || []) { const img = new Image(); img.alt = ''; img.draggable = false; img.src = data; node.replaceChildren(img); }
-    }));
+    }, id => pictures.delete(id));
   }
   /* 第一次见到的动画先显示原名，中文名对上了再换一次（服务记着，下次直接有） */
   async function askNames() {
@@ -150,7 +166,8 @@ export function createVideoSection({ env, prefs, remember, redraw }) {
     if (!ids.length) return;
     ids.forEach(id => asked.add(id));
     /* 一部一部问，先对上的先换；没问到的下次进来再问 */
-    const found = Object.assign({}, ...await Promise.all(ids.map(id => env.api('video_recommend', { operation: 'names', ids: [id] }).then(data => data?.names, () => { asked.delete(id); }))));
+    const found = {};
+    await inTurn(ids, async id => { try { Object.assign(found, (await env.api('video_recommend', { operation: 'names', ids: [id] }))?.names); } catch { asked.delete(id); } }, id => asked.delete(id));
     for (const held of recommended.values()) for (const one of held.items || []) if (found[one.id]) one.names = { ...one.names, zh: found[one.id] };
     if (at === key() && Object.keys(found).length) redraw();
   }

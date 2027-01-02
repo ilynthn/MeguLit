@@ -14,7 +14,7 @@ const csc=['Framework64','Framework'].map(d=>path.join(process.env.WINDIR||'C:\\
 test('the room kept for a translation that has not arrived is reported empty and the game\'s; the line itself stays MeguLit\'s',{skip:!chromium&&'no playwright-core',timeout:120000},async()=>{
  const text='電話をかけるとオートで繋がる。',tokens=[...text].map(c=>'<span class="char-token">'+c+'</span>').join('');
  const html=`<!doctype html><meta charset="utf-8"><style>.sentence-window{position:fixed;left:40px;bottom:30px;width:1100px}.sentence-text{font-size:30px}#megulit-page-ahead>i{position:fixed}</style><body class="megulit-gal-bound">
-<main id="reader-base"><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row">…</div></div></main>
+<main id="reader-host"><div class="sentence-window megulit-hook-reader"><div class="sentence-text"></div><div class="megulit-cn-row">…</div></div><div class="sentence-window" id="reader-base" style="display:none"></div></main>
 <script>window.__megulitChinese={};window.__regions=[];window.__megulitTranslateRequest=s=>{const m=JSON.parse(s);if(m.type==='galHitRegions')window.__regions=m.regions;};</script></body>`;
  const browser=await chromium.launch({channel:'msedge',headless:true});
  try{

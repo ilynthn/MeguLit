@@ -312,6 +312,12 @@ class ScriptLineSync {
     return this.partialAnchor===this.position && fixed(row) && fixed(next) &&
       next.index===row.index+1 && row.text===previous && next.text===text;
   }
+  /* the sentence after the one on the screen, as the game will show it: known only where the shown text is the script's own, to the character */
+  nextBody(shown) {
+    if(this.partialAnchor!==this.position || !shown || this.currentRow?.text!==shown)return '';
+    const row=this.rows.slice(this.position+1,this.position+12).find(isBody);
+    return row?.text && !row.refs?.length ? row.text : '';
+  }
   /* a text the script holds only as a speaker name (no line of any other kind has it) */
   nameOnly(text) {
     const rows = this.byText.get(key(text));

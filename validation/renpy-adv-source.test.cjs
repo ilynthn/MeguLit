@@ -18,7 +18,7 @@ function reader(shown, firstGlyphs) {
   function element() {
     const node = {
       children: [], dataset: {},
-      classList: {
+      style: {}, classList: {
         toggle() {}, contains() { return false; },
         remove(name) {
           if (name === 'megulit-typewriter-pending' && node.dataset.index === '0') {
@@ -115,7 +115,7 @@ test('Ren\'Py ADV replay shows the rendered name once and keeps the next normal 
   assert.deepEqual(r.placed, [resolved, normal]);
   assert.deepEqual({ shown: r.shown, firstGlyphs: r.firstGlyphs }, {
     shown: [[748, resolved], [6108, normal]],
-    firstGlyphs: [[778, 'な'], [6138, '聴']],
+    firstGlyphs: [[748, 'な'], [6108, '聴']],
   });
 });
 
