@@ -1398,7 +1398,8 @@ document.addEventListener('contextmenu',event=>{
 },true);
 document.addEventListener('pointerdown',event=>{if(!event.target.closest('.context-menu'))closeContextMenu();},true);
 document.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open]'))return;
+  /* 正在放影视时小窗被播放页盖着：这一下 Esc 是给播放页的 */
+  if(event.key!=='Escape'||event.defaultPrevented||document.querySelector('dialog[open],.vp,.vw'))return;
   const dismiss=document.querySelector('.lib-theme-chooser [data-theme-close]');
   if(dismiss){event.preventDefault();dismiss.click();}
 });
