@@ -286,6 +286,14 @@ int main()
   Check(Spoke("window=") == "window=0\nwindow=1\n", "a new piece brings the reader back before its first character");
   Records.clear(); Turned(); Turned();
   Check(Spoke("window=").empty(), "the game has not put its window up for that piece yet: not away again");
+  // another picture: the page is cleared, then its window goes, and the reader still has the page
+  window = 1; Clear(); Fresh(); Play("\x82\xa0\x82\xa2\\"); Turned(); Records.clear();
+  Clear(); Turned(); Check(Spoke("window=").empty(), "a page cleared in its window: the next one is waited for");
+  window = 0; Turned(); Check(Spoke("window=").empty(), "one look without the window is a picture change");
+  for (int i = 0; i < 4; i++) Turned();
+  Check(Spoke("window=") == "window=2\n", "the window of the cleared page is away: said once");
+  window = 1; Turned(); Play("\x82\xa0\x82\xa2\\"); Turned(); Check(Spoke("window=") == "window=2\n", "the next page needs no word of its window");
+  Records.clear(); window = 0; Turned(); Turned(); Play("\x82\xa0\x82\xa2\\"); Turned();
   // the built-in backlog puts the window up again for the old page it draws
   int lookback = 0; W.lookback = at(lookback);
   window = 1; Turned(); Records.clear(); lookback = 1; Turned();
