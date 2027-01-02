@@ -514,7 +514,7 @@ test('after the PID poll stops, switching back before the window appears preserv
  assert.equal(r.g.state.gameHwnd,'645');
  assert.equal(r.writes.filter(m=>m.type==='rescan').length,1);
  r.g.hooks.notify({hookActive:true,hookSequence:3,hookSource:'新しい台詞',hookSourceOrigin:'live',hookRecovering:false});
- assert.equal(r.reader.lastLine,'新しい台詞');
+ assert.equal(r.reader.lastLine,'新しい台詞');assert.ok(r.reader.gamePid);assert.equal(r.reader.textPid,r.reader.gamePid,'the program that speaks is the game (core/game-handoff.cjs)');
 });
 
 test('starting embed in normal mode still asks for translation mode',t=>{

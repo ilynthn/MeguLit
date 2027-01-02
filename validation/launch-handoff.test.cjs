@@ -27,7 +27,7 @@ test('a start whose program only starts the game and ends',async t=>{
  t.mock.method(readiness,'startProcess',async file=>{log.push('start '+path.basename(file));child={pid:700,exit:null};after(child);return child;});
  let after=()=>{};
  const runtime={bindGeneration:0,prepareGame(exe){this.bindGeneration++;log.push('expect '+path.relative(s.dir,exe));},
-  bindLaunched(pid){log.push('bind '+pid);},library:()=>({locale:{async launch(){log.push('japanese locale');return {gamePid:900,started:1};}}}),reader:null};
+  bindLaunched(pid){log.push('bind '+pid);this.reader=null;},library:()=>({locale:{async launch(){log.push('japanese locale');return {gamePid:900,started:1};}}}),reader:null};
  const {launch}=require('../services/bridge.cjs');
  const run=async scene=>{log=[];after=scene;return launch(db,'g',runtime,false,{});};
  const ends=(c,code)=>setTimeout(()=>{table=table.filter(p=>p.pid!==c.pid);c.exit={code,signal:null};},80);
@@ -86,6 +86,74 @@ test('a start whose program only starts the game and ends',async t=>{
   await run(c=>{table=[{pid:700,ppid:1,started:at(),image:s.exe,visible:true}];
    setTimeout(()=>{table=[{pid:701,ppid:700,started:at(),image:engine,visible:true}];c.exit={code:0,signal:null};},400);});
   assert.equal(log.includes('list'),false);assert.equal(log.at(-1),'bind 900');
+ });
+ /* 2027-01-02 (ほたるゆき: hotaruyuki.exe shows its buttons, 「ゲーム開始」 starts data\hotaru.exe and the launcher ends): the game ran without the reader */
+ s.mock('services/process-gone','watchGone',pid=>()=>table.some(p=>p.pid===pid)?null:0);
+ const until=async(what,ms=9000)=>{for(const end=Date.now()+ms;Date.now()<end;){if(what())return true;await new Promise(r=>setTimeout(r,50));}return false;};
+ const launcher=async()=>{table=[];require('../core/game-handoff.cjs').forget(s.root,engine);const result=await run(()=>{table=[{pid:700,ppid:1,started:at(),image:s.exe,visible:true}];});
+  assert.equal(result.action,'launched');assert.equal(log.at(-1),'bind 700');assert.equal(log.includes('list'),false);};
+ const H=require('../core/game-handoff.cjs'),binds=()=>log.filter(x=>x.startsWith('bind')),open=(pid,ppid,image,more={})=>table.push({pid,ppid,started:at(),image,visible:true,...more});
+ await t.test('a launcher with a window: the game its button starts is followed when the launcher has ended',async()=>{
+  await launcher();await new Promise(r=>setTimeout(r,1200));assert.equal(log.includes('list'),false,'nothing is listed in the first seconds');
+  table=[{pid:701,ppid:700,started:at(),image:engine}];setTimeout(()=>{const p=table.find(p=>p.pid===701);if(p)p.visible=true;},1500);
+  assert.ok(await until(()=>log.at(-1)==='bind 701'),log.join(', '));
+  assert.equal(log.filter(x=>x.startsWith('expect')).at(-1),'expect '+path.relative(s.dir,engine));
+  /* the first try in the real game: the launcher is a program of another engine, and the game was read, hidden and placed as that one */
+  const H=require('../core/game-handoff.cjs');assert.equal(library.activeGameForProgram(db,engine).id,'g','still the work on record');
+  assert.equal(H.recordOf(s.root,engine),'','its folder is its own');assert.equal(H.recordHash(s.root,engine),'','so are its engine and its settings');
+  assert.deepEqual(H.programsOf(s.root,s.exe).includes(engine),true,'found again when it runs already');
+ });
+ await t.test('the game was closed: a tool it leaves behind without a window, its updater and another copy of itself are not taken for the game',async()=>{
+  await launcher();const before=log.length;
+  table=[{pid:701,ppid:700,started:at(),image:engine},{pid:702,ppid:700,started:at(),image:updater,visible:true},{pid:703,ppid:700,started:at(),image:s.exe,visible:true}];
+  assert.ok(await until(()=>log.filter(x=>x==='list').length>=3));
+  assert.deepEqual(log.slice(before).filter(x=>x!=='list'),[]);assert.equal(require('../core/game-handoff.cjs').entryOf(s.root,engine),'');
+ });
+ await t.test('another game was started meanwhile: the launcher is not followed any more',async()=>{
+  await launcher();runtime.prepareGame(s.exe);const before=log.length;table=[{pid:701,ppid:700,started:at(),image:engine,visible:true}];
+  await new Promise(r=>setTimeout(r,1500));assert.deepEqual(log.slice(before),[]);
+ });
+ /* the review of this change: what the first version got wrong */
+ await t.test('the launcher goes on behind the game it started: the game is followed, and the launcher again once it is closed',async()=>{
+  await launcher();open(701,700,engine);
+  assert.ok(await until(()=>log.at(-1)==='bind 701',12000),log.join(', '));assert.equal(H.entryOf(s.root,engine),s.exe);
+  runtime.reader={textPid:701};table=table.filter(p=>p.pid!==701);
+  assert.ok(await until(()=>log.at(-1)==='bind 700'),log.join(', '));assert.equal(H.entryOf(s.root,engine),s.exe,'it spoke: still the game of this launcher');
+  runtime.prepareGame(s.exe);
+ });
+ await t.test('a game that shows its text opens a window of its own folder: it stays the game',async()=>{
+  const movie=path.join(s.dir,'Movie.exe');fs.writeFileSync(movie,'x');
+  await launcher();runtime.reader={textPid:700};open(701,700,movie);
+  await new Promise(r=>setTimeout(r,6500));assert.deepEqual(binds(),['bind 700']);assert.equal(log.includes('list'),false);assert.equal(H.entryOf(s.root,movie),'');
+  runtime.prepareGame(s.exe);
+ });
+ await t.test('a short window before the first text, and a window nobody can tell the origin of, are not the game either',async()=>{
+  const splash=path.join(s.dir,'Splash.exe'),other=path.join(s.dir,'Other.exe');for(const f of [splash,other])fs.writeFileSync(f,'x');
+  await launcher();await new Promise(r=>setTimeout(r,2500));open(701,700,splash);open(704,9999,other);
+  assert.ok(await until(()=>log.includes('list')));table=table.filter(p=>p.pid!==701);
+  await new Promise(r=>setTimeout(r,4500));assert.deepEqual(binds(),['bind 700']);assert.equal(H.entryOf(s.root,splash)+H.entryOf(s.root,other),'');
+  runtime.prepareGame(s.exe);
+ });
+ await t.test('what an open settings tool starts is not the game, with the launcher there or gone',async()=>{
+  const tool=path.join(s.dir,'Config.exe'),shown=path.join(s.dir,'Preview.exe');for(const f of [tool,shown])fs.writeFileSync(f,'x');
+  await launcher();open(702,700,tool);open(703,702,shown);
+  await new Promise(r=>setTimeout(r,6500));assert.deepEqual(binds(),['bind 700']);
+  const before=log.length;table=table.filter(p=>p.pid!==700);
+  assert.ok(await until(()=>log.slice(before).filter(x=>x==='list').length>=4));assert.deepEqual(binds(),['bind 700']);assert.equal(H.entryOf(s.root,shown),'');
+  runtime.prepareGame(s.exe);
+ });
+ await t.test('started again while the launcher is open: the game is followed all the same',async()=>{
+  await launcher();log=[];assert.equal((await launch(db,'g',runtime,false,{})).action,'focused');assert.equal(log.at(-1),'bind 700');
+  table=[];open(701,700,engine);
+  assert.ok(await until(()=>log.at(-1)==='bind 701'),log.join(', '));
+  runtime.prepareGame(s.exe);
+ });
+ await t.test('a game its root program has handed over to starts itself again: the record keeps its folder and settings',async()=>{
+  table=[];H.forget(s.root,engine);
+  await run(c=>{table=[{pid:700,ppid:1,started:at(),image:s.exe}];ends(c,0);setTimeout(()=>open(701,700,engine),40);});
+  assert.equal(log.at(-1),'bind 701');assert.equal(H.recordOf(s.root,engine),s.exe);
+  table=[];open(705,701,engine);await new Promise(r=>setTimeout(r,4000));
+  assert.equal(H.recordOf(s.root,engine),s.exe);assert.notEqual(H.recordHash(s.root,engine),'');
  });
 });
 

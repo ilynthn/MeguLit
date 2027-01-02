@@ -88,6 +88,11 @@ function matchGame(db,item,{manual=false}={}){
 }
 function activeGameForProgram(db,exe){
  if(!exe)return null;
+ const row=rowOfProgram(db,exe);if(row)return row;
+ /* the game a launcher on record started (core/game-handoff.cjs) */
+ const launcher=require('../core/game-handoff.cjs').entryOf('',exe);return launcher?rowOfProgram(db,launcher):null;
+}
+function rowOfProgram(db,exe){
  const target=canonical(exe),rows=db.prepare('SELECT * FROM games WHERE removed_at IS NULL').all();
  const exact=rows.filter(row=>canonical(row.executable)===target);
  /* an emulator runs many games: the row of the game it shows now (services/emulator-games.cjs) */
