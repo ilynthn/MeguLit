@@ -238,8 +238,8 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }
   else preparedGeneration=runtime?.bindGeneration;
   const currentLaunch=()=>preparedGeneration===runtime?.bindGeneration;
-  const followStart=({pid,exit,since})=>require('../core/game-handoff.cjs').follower({exe:game.executable,pid,exit,since,
-    list:()=>require('./game-process.cjs').processList(root),query:exe=>gameProcesses(root,exe),skip:require('../core/steam-owned.cjs').notGame,trace,
+  const followStart=({pid,exit,since,list=()=>require('./game-process.cjs').processList(root),certain})=>require('../core/game-handoff.cjs').follower({exe:game.executable,pid,exit,since,
+    list,certain,query:exe=>gameProcesses(root,exe),skip:require('../core/steam-owned.cjs').notGame,trace,
     found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable);}catch(error){trace('handoff-not-kept',{error:error.message});}
      if(!playOnly&&currentLaunch()){runtime?.prepareGame(exe,{enter:true});preparedGeneration=runtime?.bindGeneration;}}});
   const bindReady=state=>{
@@ -522,7 +522,15 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   if(featureWatch){const watch=featureWatch;featureWatch=null;setTimeout(()=>watch.stop(),30000).unref?.();}
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
   /* #2601: the game started without its Unity plugin (UNITY_SHADOW_UNSAFE, web/launch-feedback.js) */
-  bindReady(state);return {action:'launched',connected:false,...(launchNotice?{notice:launchNotice}:{}),...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};
+  bindReady(state);
+  /* the program on record may be a launcher with a window of its own: the game it starts later is followed (core/game-handoff.cjs) */
+  if(runtime&&!playOnly&&!steamAppid&&!privateLaunchPolicy&&!launchVia&&!wheelLaunch&&!textPath&&!profile.emulator?.key&&Number(state?.pid)>0&&!state.unverified){
+   const H=require('../core/game-handoff.cjs'),list=()=>require('./game-process.cjs').processList(root);
+   H.afterLauncher({exe:game.executable,pid:state.pid,gone:processGone(state.pid),list,current:currentLaunch,trace,wait:waitForVisibleGame,known:image=>H.recordOf(root,image)===game.executable,
+    follow:options=>followStart({...options,since:launchBegan})}).then(found=>{if(!found)return;trace('launcher-game-ready',found);bindReady(found);})
+    .catch(error=>trace('launcher-follow-failed',{error:error.message}));
+  }
+  return {action:'launched',connected:false,...(launchNotice?{notice:launchNotice}:{}),...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};
   }catch(error){if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}
    // A slow window can bind later through the existing exact-image watcher.
    // Only cancel our own request, and only if that game is no longer pending.

@@ -87,6 +87,28 @@ test('a start whose program only starts the game and ends',async t=>{
    setTimeout(()=>{table=[{pid:701,ppid:700,started:at(),image:engine,visible:true}];c.exit={code:0,signal:null};},400);});
   assert.equal(log.includes('list'),false);assert.equal(log.at(-1),'bind 900');
  });
+ /* 2027-01-02 (ほたるゆき: hotaruyuki.exe shows its buttons, 「ゲーム開始」 starts data\hotaru.exe and the launcher ends): the game ran without the reader */
+ s.mock('services/process-gone','watchGone',pid=>()=>table.some(p=>p.pid===pid)?null:0);
+ const until=async(what,ms=9000)=>{for(const end=Date.now()+ms;Date.now()<end;){if(what())return true;await new Promise(r=>setTimeout(r,50));}return false;};
+ const launcher=async()=>{table=[];require('../core/game-handoff.cjs').forget(s.root,engine);const result=await run(()=>{table=[{pid:700,ppid:1,started:at(),image:s.exe,visible:true}];});
+  assert.equal(result.action,'launched');assert.equal(log.at(-1),'bind 700');assert.equal(log.includes('list'),false);};
+ await t.test('a launcher with a window: the game its button starts is followed when the launcher has ended',async()=>{
+  await launcher();await new Promise(r=>setTimeout(r,1200));assert.equal(log.includes('list'),false,'nothing is listed while the launcher stands there');
+  table=[{pid:701,ppid:700,started:at(),image:engine}];setTimeout(()=>{const p=table.find(p=>p.pid===701);if(p)p.visible=true;},1500);
+  assert.ok(await until(()=>log.at(-1)==='bind 701'),log.join(', '));
+  assert.equal(log.filter(x=>x.startsWith('expect')).at(-1),'expect '+path.relative(s.dir,engine));
+  assert.equal(require('../core/game-handoff.cjs').recordOf(s.root,engine),s.exe);
+ });
+ await t.test('the game was closed: a tool it leaves behind without a window, its updater and another copy of itself are not taken for the game',async()=>{
+  await launcher();const before=log.length;
+  table=[{pid:701,ppid:700,started:at(),image:engine},{pid:702,ppid:700,started:at(),image:updater,visible:true},{pid:703,ppid:700,started:at(),image:s.exe,visible:true}];
+  assert.ok(await until(()=>log.filter(x=>x==='list').length>=3));
+  assert.deepEqual(log.slice(before).filter(x=>x!=='list'),[]);assert.equal(require('../core/game-handoff.cjs').recordOf(s.root,engine),'');
+ });
+ await t.test('another game was started meanwhile: the launcher is not followed any more',async()=>{
+  await launcher();runtime.prepareGame(s.exe);const before=log.length;table=[{pid:701,ppid:700,started:at(),image:engine,visible:true}];
+  await new Promise(r=>setTimeout(r,1500));assert.deepEqual(log.slice(before),[]);
+ });
 });
 
 test('who counts as started by this launch',()=>{
