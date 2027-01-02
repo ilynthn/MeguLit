@@ -670,10 +670,13 @@
   // 2026-11-02). Tokenizing starts when the line's text arrives (prefetch); the island page awaits prepareRuby before
   // its reveal, so the readings are already attached to the still-hidden characters. One request per text.
   const rubyInflight = new Map();
+  /* rows told before the reader has their sentence, and what was asked for them (askTyped): a row told whole is that sentence. Asked again when it came, its readings
+     waited for the second answer while the first one was there, and its characters were shown without them */
+  const typedAsked = new Map();
   const rubyKey = text => (bridge.studyToolLanguage?.() ?? (bridge.options?.().readingEngine || 'sudachi')) + '\0' + text;
   function rubyTokens(text) {
     const key = rubyKey(text);if (tokenCache.has(key)) return Promise.resolve(tokenCache.get(key));
-    if (!rubyInflight.has(key)) rubyInflight.set(key, tokenize(text, key).finally(() => rubyInflight.delete(key)));
+    if (!rubyInflight.has(key)) rubyInflight.set(key, (typedAsked.has(key) ? typedAsked.get(key).then(tokens => keepTokens(key, tokens), () => tokenize(text, key)) : tokenize(text, key)).finally(() => rubyInflight.delete(key)));
     return rubyInflight.get(key);
   }
   bridge.prefetchRuby = text => { if (preferences.furigana && typeof text === 'string' && text.trim()) rubyTokens(text).catch(() => {}); };
@@ -703,7 +706,7 @@
      for, and never more than two questions at a time, or the queue of them would hold up the whole sentence's */
   let typedWant=null,typedTimer=0,typedBusy=0,typedLast='';
   function askTyped(now){ if(typedBusy>1||!typedWant||typedTimer&&!now)return; clearTimeout(typedTimer); const ask=()=>{ typedTimer=0; if(!typedWant)return; const {text,ready}=typedWant; typedWant=null; typedBusy++;
-    readingsDue('typed\0'+rubyKey(text),async()=>{const tokens=await tokenize(text,rubyKey(text),false);typedWords.push({text,tokens,end:endOfWords([...text])});if(typedWords.length>16)typedWords.shift();}).ready.then(()=>{typedBusy--;ready();askTyped();});
+    readingsDue('typed\0'+rubyKey(text),async()=>{const key=rubyKey(text),mine=rubyInflight.get(key)||tokenCache.get(key)||tokenize(text,key,false);if(!Array.isArray(mine)){typedAsked.set(key,mine);if(typedAsked.size>16)typedAsked.delete(typedAsked.keys().next().value);}const tokens=await mine;typedWords.push({text,tokens,end:endOfWords([...text])});if(typedWords.length>16)typedWords.shift();}).ready.then(()=>{typedBusy--;ready();askTyped();});
   }; if(now)ask();else typedTimer=setTimeout(ask,6); }
   bridge.rowReadings = (text, whole, ready) => {
     const chars=[...text],firstHan=from=>{const i=chars.findIndex((c,i)=>i>=from&&HAN.test(c));return i<0?chars.length:i;};
@@ -799,10 +802,9 @@
     const tokens = tag!=null ? raw.filter(t=>t.studyLanguage===tag) : window.MeguLitFurigana.contextual(text, full?raw:await spellingReadings(Array.isArray(raw)?raw:[]));
     const result = Array.isArray(tokens) ? tokens : [];
     if (!keep) return result;
-    tokenCache.set(cacheKey, result);
-    if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value);
-    return result;
+    return keepTokens(cacheKey, result);
   }
+  function keepTokens(key, tokens) { tokenCache.set(key, tokens); if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value); return tokens; }
   /* the line on screen with more text after it: its readings stay until those of the whole line are there (paint takes away the ones that changed).
      inject.js hands the text over without its spaces and breaks.
      A new line that happens to begin the same has characters of its own, without any */
