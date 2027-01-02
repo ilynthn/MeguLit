@@ -214,6 +214,19 @@ function tagOf(image, colour, paper, em, x0, x1, y0, y1, light) {
   return met >= slices * .6 ? out : [];
 }
 
+/* 2027-01-02 (たいせつなきみのために、ぼくにできるいちばんのこと（只要你不再悲伤）): a second row of writing, in the picture that was taken under a line of one row, was
+   taken for the game's menu. The translation of every line stood under that place, whatever distance was set, and jumped over it where it fitted.
+   Inside the box a menu stands at its foot, or goes on row by row down to it; what has room for another row of the line under it is the text or
+   the scene of the box. A row of icons is known by itself. */
+function menuOf(things, from, frame, em) { /* from: where the look under the line began; what is there already is next to the line, not under it */
+  const menu = [], row = em * 1.4;
+  for (const o of things.slice().sort((a, z) => z[1] + z[3] - a[1] - a[3])) {
+    const end = o[1] + o[3];
+    if (o.icons || !frame || o[1] <= from || o[1] >= frame || frame - end < row || menu.some(k => k[0] < o[0] + o[2] && k[0] + k[2] > o[0] && k[1] - end < row)) menu.push(o);
+  }
+  return things.filter(o => menu.includes(o));
+}
+
 /* rows: the boxes of the line's characters, in the picture's pixels. -> {boxes, tags, plain, frame, aside} (a row of icons among the boxes has .icons) or null when nothing can be told */
 function around(image, rows) {
   const heights = rows.map(r => r[3]).sort((a, z) => a - z), em = heights[heights.length >> 1];
@@ -231,7 +244,7 @@ function around(image, rows) {
      comes down from behind it. The game writes nothing that touches its own characters (the buttons beside them do begin there); one row of the
      translation was shown where two had room */
   const through = o => o[1] <= Math.floor(y) && o[0] >= Math.min(...last.map(r => r[0])) && o[0] + o[2] <= Math.max(...last.map(r => r[0] + r[2]));
-  return { boxes: [...(over || []).map(o => written(image, o)), ...under.filter(o => !scene(o) && !through(o))], tags: nameTags(image, top, foot, left, em), plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
+  return { boxes: [...(over || []).map(o => written(image, o)), ...menuOf(under.filter(o => !scene(o) && !through(o)), Math.floor(y), frame, em)], tags: nameTags(image, top, foot, left, em), plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
 }
 /* A line in columns: the left edge of its box, 0 where none is told. The page fills leftwards, so left is this line's "under": the
    picture is turned a quarter, its left side down. */

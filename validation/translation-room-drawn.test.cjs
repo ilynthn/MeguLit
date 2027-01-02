@@ -226,6 +226,19 @@ test('S02: what comes down from behind the line is the scene, not writing under 
  assert.deepEqual(boxes([660,500,60,34]),['beside']);
 });
 
+/* たいせつなきみのために、ぼくにできるいちばんのこと（只要你不再悲伤）, its box at 1280×720: 676 is its foot, the menu a column right of the text */
+test('a second row of writing in the box is no menu; a column of words down to the foot of the box is one',()=>{
+ const {around}=require('../core/drawn-text.cjs'),rows=Array.from({length:13},(_,i)=>[245+i*21,499,21,21]),column=Array.from({length:8},(_,i)=>({box:[978,540+i*17,60,12],seen:true}));
+ const seen=writes=>around(paint({client:[1280,720],line:676,writes}),rows);
+ /* the picture is the game's own window, without the reader's layer; a recording of the screen has our translation in it, and that is no menu either */
+ const ROWS={"the game's second row":[[250,528,470,34]],'our translation, one row':[[246,527,430,24]],'our translation, two rows':[[246,527,520,24],[246,561,300,24]]};
+ for(const [name,rows] of Object.entries(ROWS)){const words=rows.map(box=>({box,seen:true}));
+  const text=seen(words);assert.ok(Math.abs(text.frame-676)<=2,name);assert.deepEqual(text.boxes,[],name);
+  const both=seen([...words,...column]).boxes;
+  assert.ok(both.length&&both.every(b=>b[0]>900)&&Math.min(...both.map(b=>b[1]))<=542&&Math.max(...both.map(b=>b[1]+b[3]))>=668,name+JSON.stringify(both));}
+ assert.equal(seen([{box:[250,640,470,20],seen:true}]).boxes.length,1,'at the foot of the box it is one');
+});
+
 /* the reader's page with the line and its translation on it, and where the translation's rows stand */
 async function shown(browser,s,shrink=true){
   const {text,sent,profile}=await kernel(s),[SW,SH]=s.client;for(const q of sent)if(s.plain&&q.type==='textPlaceDrawn'&&q.rects)q.plain=s.plain;

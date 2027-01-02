@@ -127,8 +127,8 @@
     if(!r.revealed){r.revealed=true;revealWithRuby(jp);}const cn=node.querySelector('.megulit-cn-output'),row=node.querySelector('.megulit-cn-row');if(row)row.hidden=cn.hidden;/* The translation's indent follows the original's place on the grid: a sentence that starts its row with the paragraph indent gets one, one that goes on after the last sentence gets none (the translator's own leading spaces are dropped). */const shown=r.translation?(at.col===0&&/^　/.test(String(r.source||''))?'　':'')+r.translation.replace(/^[ 　]+/,''):'';if(!cn.hidden&&r.state==='ready'&&shown&&cn.dataset.revealValue!==shown){cn.dataset.revealValue=shown;w.MeguLitTypewriter?.text(cn,shown);}});
    /* 2026-12-23: the translation of a sentence low on the grid ran out of the game, over its buttons. Only the current sentence shows one;
       it keeps to the room under its last row like any page line (fitTranslations). */
-   {const end=gy+gh,cnSize=userSize(p,true)||parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue('--megulit-gal-cn-size'))||24,gap=parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue('--megulit-gal-gap')),length=(G.cells+1)*pitch;
-    const lines=records.map((r,i)=>{const at=lay[i],node=nodes.get(r),l={r,node,vertical:false,size,cnSize,cnLength:length,i:left,b:top0+at.row*rowH,under:top0+(at.endRow+1)*rowH+(Number.isFinite(gap)?gap:4),box:{foot:glyph=>b.translationLimit?.(end,glyph)??end,end,start:Math.max(0,gy),inline:cx+cw}};
+   {const end=gy+gh,cnSize=userSize(p,true)||parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue('--megulit-gal-cn-size'))||24,length=(G.cells+1)*pitch;
+    const lines=records.map((r,i)=>{const at=lay[i],node=nodes.get(r),l={r,node,vertical:false,size,cnSize,cnLength:length,i:left,b:top0+at.row*rowH,box:{foot:glyph=>b.translationLimit?.(end,glyph)??end,end,start:Math.max(0,gy),inline:cx+cw}};
      l.at=Array.from({length:at.endRow-at.row+1},(_,q)=>{const b0=top0+(at.row+q)*rowH+(rowH-size)/2;return {l,b0,b1:b0+size,top:b0,i0:left+(q?0:at.col*pitch),i1:left+(at.row+q===at.endRow?at.endCol:G.cells)*pitch};});return l;}).filter(l=>l.node);
     fitTranslations(lines.filter(l=>l.r===current),lines.flatMap(l=>l.at),p);}
    w.__megulitHitRegionsRefresh?.();}
@@ -149,8 +149,10 @@
      if(r!==current && !cn.style.height)cn.style.height=Math.max(rowHeight,cn.getBoundingClientRect().height)+'px';
      if(r===current){
       cn.style.height='';
-      const room=limit-cn.getBoundingClientRect().top;
-      cn.style.maxHeight=Math.max(rowHeight,Math.floor(room))+'px';
+      cn.style.maxHeight='';
+      const at=cn.getBoundingClientRect(),m=b.translationRowMetrics?.(cn)||{pad:0,line:rowHeight},row=m.pad+m.line;
+      const fit=w.MeguLitTranslationPlace?.place({line:null,start:at.top,i:at.left,length:at.width,room:{b0:cy,b1:cy+ch,foot:limit,i1:cx+cw},set:{moves:p.translationAutoPlace===true},measure:()=>({full:at.height,pad:m.pad,pitch:m.line,row,lead:0})});
+      if(fit?.whole===false)cn.style.maxHeight=fit.depth+'px';
      }else cn.style.maxHeight='';
      cn.style.overflowY='auto';
     }
@@ -162,17 +164,8 @@
      its rows ran down into the next paragraph, and the translation went under it at its full height. Now:
      1. The Japanese stands on the game's rows: first row on the reported top, the reported distance between the rows, the reported row
         breaks where the engine gives them. Its size never changes here; a reading fits between two rows (gal.js measureRuby).
-     2. The translation has the room from the last Japanese row to the next row of any other line of the page (less that row's readings), or
-        to b.translationLimit at the foot of the game. Rows written without a blank row between them leave none: then it takes the rest of
-        the line's own last row, right of its last character. It never goes out of the game, onto its buttons or over another line; where not even
-        one row is free it is not shown, except the line being read: that one then has a row on a plate right above its own first row,
-        over a line already read (b.translationRowOver, text-place.js: one rule with its lines).
-     3. What does not fit: with 译文自动缩小 on the row distance and the size (down to .8) give way if that shows all of it; otherwise, and
-        always with it off, size and row distance are the user's, one row is shown (the whole rows that fit with 自动挪开 on) and the
-        wheel brings the rest
-        (game-fit.js data-scroll, interaction.js).
-     4. With 「译文位置」 on 日文上面 the first place is the room over the line's first row, down from the row of another line above it (or the
-        top of the game), one row of it at least; without that much it goes on with 2.
+     2. The translation goes where translation-place.js says: the other lines of the page (less their readings) bound its room. Where not
+        even one row is free it is not shown, except the line being read: that one has a row on a plate over a line already read.
      Everything is measured along two axes, block (from row to row) and inline (along a row), so a page of columns (a position with
      vertical:true, rows running from right to left) is the same page turned: block = distance leftwards. */
   const KANJI=/[\u3400-\u9fff\uf900-\ufaff々〆ヶ]/;
@@ -203,44 +196,38 @@
    fitTranslations(lines,all,p);}
   /* lines: those whose translation is placed; all: every row of Japanese on the page */
   function fitTranslations(lines,all,p){
-   const only=d.body.classList.contains('megulit-gal-zh-only'),rootStyle=w.getComputedStyle(d.documentElement),ratio=(d.body.classList.contains('megulit-game-style')?1.65:1.3)+(parseFloat(rootStyle.getPropertyValue('--megulit-translation-line-offset'))||0),shrink=p.translationAutoShrink!==false;
-   const current=model.current(),taken=[];
+   const only=d.body.classList.contains('megulit-gal-zh-only'),rootStyle=w.getComputedStyle(d.documentElement),px=name=>parseFloat(rootStyle.getPropertyValue(name))||0;
+   const ratio=(d.body.classList.contains('megulit-game-style')?1.65:1.3)+px('--megulit-translation-line-offset'),shrink=p.translationAutoShrink!==false;
+   const current=model.current(),taken=[],plain=q=>({b0:q.top,b1:q.b1,i0:q.i0,i1:q.i1});
    for(const l of [...lines].sort((a,c)=>(c.r===current)-(a.r===current)||a.b-c.b)){
     const {node}=l,cn=node.querySelector('.megulit-cn-output'),row=node.querySelector('.megulit-cn-row'),scroller=l.vertical?row:cn,shown=cn.textContent.trim();
-    const paint=f=>{node.classList.toggle('megulit-island-tail',f.tail===true);node.classList.toggle('megulit-island-over',f.over===true);node.classList.toggle('megulit-island-cn-none',f.none===true);row.classList.toggle('megulit-cn-plate',f.plate===true);
-     for(const [k,v]of Object.entries({'--megulit-island-cn-size':f.size+'px','--megulit-island-cn-line':String(f.line),'--megulit-island-cn-width':f.length+'px','--megulit-island-tail-i':(f.tail?f.i-l.i:0)+'px','--megulit-island-tail-b':(f.tail?f.start-l.b:0)+'px'}))node.style.setProperty(k,v);
-     if(!(f.max>0||node.__megulitFit?.fit.max>0))return;
-     const max=l.vertical?'max-width':'max-height',flow=l.vertical?'overflow-x':'overflow-y';if(f.max>0){scroller.style.setProperty(max,f.max+'px','important');scroller.style.setProperty(flow,'auto','important');}else{scroller.style.removeProperty(max);scroller.style.removeProperty(flow);}
-     scroller.toggleAttribute(l.vertical?'data-vscroll':'data-scroll',f.max>0);};
-    const natural={size:l.cnSize,line:ratio,length:l.cnLength,i:l.i,max:0};
-    if(!shown||cn.hidden||!b.translationRows||d.body.classList.contains('megulit-gal-ja-only')){paint(natural);node.__megulitFit=null;continue;}
-    const last=l.at.at(-1),others=[...all.filter(q=>q.l!==l),...taken],floor=l.cnSize*(shrink?.8:1);
-    const end=(start,i0,i1,limit)=>Math.min(limit,...others.filter(q=>q.i1>i0+1&&q.i0<i1-1&&q.b1>start+1).map(q=>q.top)),box=l.box,foot=box.foot(l.size);
-    const under=only?l.b:l.under??last.b1+Math.max(0,parseFloat(rootStyle.getPropertyValue('--megulit-gal-gap'))||0),places=[{start:under,i:l.i,length:l.cnLength,room:end(under,l.i,l.i+l.cnLength,foot)-under}],over=depth=>{const pinned=Math.min(last.b1,(box.end??foot)-depth);return p.translationAutoPlace!==true&&last.b1-pinned<=l.cnSize*.5?Math.max(box.start,pinned):b.translationRowOver(l.at[0].top,box.start,foot,depth);};
-    if(!only&&b.translationAbove?.()){/* the grid clears the node's style before each layout: measured like that, the scrolled translation would go back to its first row */if(node.__megulitFit)paint(node.__megulitFit.fit);
-     const head=l.at[0],far=l.i+l.cnLength,top=l.under===undefined?head.top:Math.min(head.top,b.readingTop(node.querySelector('.sentence-text'),head.b0)),edge=top-Math.max(0,parseFloat(rootStyle.getPropertyValue('--megulit-gal-gap'))||0);
-     places.unshift({tail:true,over:true,edge,start:edge,i:l.i,length:l.cnLength,room:edge-Math.max(box.start,...others.filter(q=>q.b0<head.b0-1&&q.i1>l.i+1&&q.i0<far-1).map(q=>q.b1))});}
-    if(!only){/* the blank leading of its rows may reach into the space above and below the row; its characters stay beside the Japanese */
-     const i=last.i1+l.size*.5,deepest=Math.max(foot,last.b1);let to=Math.min(box.inline,Math.max(l.i+l.cnLength,...all.map(q=>q.i1)));
-     for(const q of others)if(q.b1>last.b0+1&&q.b0<last.b1-1&&q.i0>=last.i1-1)to=Math.min(to,q.i0-l.size*.5);
-     if(to-i>=floor*6)places.push({tail:true,start:last.b0,i,length:to-i,room:end(last.b0,i,to,deepest)-last.b0});}
-    if(l.r===current)places.push({tail:true,plate:true,start:over(l.cnSize*ratio),i:l.i,length:l.cnLength,room:l.cnSize*ratio});
-    const css=w.getComputedStyle(cn),key=JSON.stringify([shown,places,l.cnSize,ratio,shrink,p.translationAutoPlace===true,l.vertical,css.fontFamily,css.fontWeight,css.letterSpacing,d.fonts?.status,fontsLoaded]);
+    const max=l.vertical?'max-width':'max-height',flow=l.vertical?'overflow-x':'overflow-y';
+    const paint=f=>{node.classList.toggle('megulit-island-tail',f.b!==undefined);node.classList.toggle('megulit-island-beside',f.at==='beside');node.classList.toggle('megulit-island-cn-none',f.none===true);row.classList.toggle('megulit-cn-plate',f.at==='plate');
+     for(const [k,v]of Object.entries({'--megulit-island-cn-size':f.size+'px','--megulit-island-cn-line':String(f.line),'--megulit-island-cn-width':f.length+'px','--megulit-island-tail-i':((f.i??l.i)-l.i)+'px','--megulit-island-tail-b':((f.b??l.b)-l.b)+'px'}))node.style.setProperty(k,v);
+     if(f.whole===false){scroller.style.setProperty(max,f.depth+'px','important');scroller.style.setProperty(flow,'auto','important');}else{scroller.style.removeProperty(max);scroller.style.removeProperty(flow);}
+     scroller.toggleAttribute?.(l.vertical?'data-vscroll':'data-scroll',f.whole===false);};
+    const natural={size:l.cnSize,line:ratio,length:l.cnLength};
+    if(!shown||cn.hidden||!b.translationRowMetrics||d.body.classList.contains('megulit-gal-ja-only')){paint(natural);node.__megulitFit=null;continue;}
+    /* smaller also means closer rows (自动缩小); the first step is the rows alone */
+    const sized=scale=>({size:l.cnSize*(scale>.99?1:scale),line:scale<1?Math.min(ratio,1.15):ratio});
+    const last=l.at.at(-1),head=l.at[0],above=!only&&b.translationAbove?.()===true;
+    if(above&&node.__megulitFit)paint(node.__megulitFit.fit);/* the grid clears the node's style before each layout: measured like that, the scrolled translation would go back to its first row */
+    const q={line:only?null:{b0:last.b0,b1:last.b1,i1:last.i1,em:l.size,head:head.b0,read:Math.min(head.top,l.vertical||!above?Infinity:b.readingTop?.(node.querySelector('.sentence-text'),head.b0)??Infinity)},
+     start:only?l.b:last.b1+l.size*.25+px('--megulit-gal-gap-moved'),i:l.i,length:l.cnLength,
+     room:{b0:l.box.start,b1:l.box.end,foot:l.box.foot(l.size),strip:w.MeguLitProfile?.get?.('placement.translationAboveFirst',false)!==true,i1:l.box.inline,side:Math.min(l.box.inline,Math.max(l.i+l.cnLength,...all.map(o=>o.i1)))},
+     things:l.vertical?[]:(b.gameButtonBoxes?.()||[]).map(r=>({i0:r[0],i1:r[0]+r[2],b0:r[1],b1:r[1]+r[3]})),rows:[...all.filter(o=>o.l!==l),...taken].map(plain),names:[],
+     can:{beside:true,over:l.r===current,plate:l.r===current},set:{above,moves:p.translationAutoPlace===true,least:shrink?.8:1}};
+    const css=w.getComputedStyle(cn),key=JSON.stringify([shown,q,l.cnSize,ratio,css.fontFamily,css.fontWeight,css.letterSpacing,d.fonts?.status,fontsLoaded]);
     /* a character whose font is still on its way measures as nothing: a first fit waits for it (loadingdone lays the page out again) */
     if(d.fonts?.status==='loading'&&!node.__megulitFit){paint({...natural,none:true});continue;}
-    if(node.__megulitFit?.key!==key){const at=[scroller.scrollTop,scroller.scrollLeft],same=node.__megulitFit?.text===shown;let fit=null;
-     for(const f of places){const tight=Math.min(ratio,1.15);let room=0,deep=0;if(f.room<floor)continue;
-      const tryAt=(size,line)=>{paint({...natural,...f,size,line});deep=l.vertical?cn.offsetWidth:cn.offsetHeight;room=f.plate?size*line:f.room+(f.over?(line-1)*size/2:f.tail?(line-1)*size:0);return deep<=room+.75;};
-      const placed=(size,line,max=0)=>{if(f.over)f.start=f.edge-(max||deep);else if(f.plate)f.start=over(max||deep);else if(f.tail){const lead=(line-1)*size/2;f.start=last.b0-lead+Math.max(0,(l.size+2*lead-(max||deep))/2);}return {...f,size,line,max};};
-      if(tryAt(l.cnSize,ratio)){fit=placed(l.cnSize,ratio);break;}
-      if(shrink){if(tryAt(l.cnSize,tight)){fit=placed(l.cnSize,tight);break;}
-       if(tryAt(floor,tight)){let lo=floor,hi=l.cnSize;while(hi-lo>.5){const mid=(lo+hi)/2;if(tryAt(mid,tight))lo=mid;else hi=mid;}tryAt(lo,tight);fit=placed(lo,tight);break;}}
-      for(const line of shrink?[ratio,tight]:[ratio]){tryAt(l.cnSize,line);const rows=b.translationRows(cn,room),max=p.translationAutoPlace===true?rows:Math.min(rows,b.translationRow(cn));if(max>0){fit=placed(l.cnSize,line,max);break;}}
-      if(fit)break;}
-     fit={...natural,...(fit||{none:true})};paint(fit);node.__megulitFit={key,text:shown,fit};if(same){scroller.scrollTop=at[0];scroller.scrollLeft=at[1];}else scroller.scrollTop=scroller.scrollLeft=0;
+    if(node.__megulitFit?.key!==key){const at=[scroller.scrollTop,scroller.scrollLeft],same=node.__megulitFit?.text===shown;
+     const got=w.MeguLitTranslationPlace.place({...q,measure:(scale,length)=>{const f=sized(scale);paint({...natural,...f,length});const {pad,line}=b.translationRowMetrics(cn);
+      return {full:l.vertical?cn.offsetWidth:cn.offsetHeight,pad,pitch:line,row:pad+line,lead:Math.max(0,pad+line-f.size)/2};}});
+     const fit=got?{...got,...sized(got.scale)}:{...natural,none:true};paint(fit);node.__megulitFit={key,text:shown,fit};
+     if(same){scroller.scrollTop=at[0];scroller.scrollLeft=at[1];}else scroller.scrollTop=scroller.scrollLeft=0;
     }else paint(node.__megulitFit.fit);
     const fit=node.__megulitFit.fit;b.gameFit?.refreshScroll?.(scroller);if(fit.none)continue;
-    const deep=l.vertical?scroller.offsetWidth:scroller.offsetHeight;taken.push({l,b0:fit.start,top:fit.start,b1:fit.start+deep,i0:fit.i,i1:fit.i+fit.length});}
+    taken.push({l,b0:fit.b,top:fit.b,b1:fit.b+(l.vertical?scroller.offsetWidth:scroller.offsetHeight),i0:fit.i,i1:fit.i+fit.length});}
   }
   function place(){if(!active||!root)return;if(FLOW.has(engine)){placeFlow();return;}const info=b.galLayoutInfo?.(),p=b.galPreferences?.()||{},dpr=w.devicePixelRatio||1,cw=(info?.clientWidth||1280)/dpr,ch=(info?.clientHeight||720)/dpr,ox=(info?.clientX??((info?.readerX||0)-(p.x||0)*(info?.clientWidth||1280)/100))/dpr,oy=(info?.clientY??((info?.readerY||0)-(p.y||0)*(info?.clientHeight||720)/100))/dpr,ref=model.records.find(r=>r.position)?.position,bw=ref?.sw>0?ref.sw:1280,bh=ref?.sh>0?ref.sh:720,k=Math.min(cw/bw,ch/bh),left=ox+(cw-bw*k)/2,top=oy+(ch-bh*k)/2;
    /* NVL pages (every paged engine but ISLAND's ADV-style pages) dim earlier sentences unless the engine reports each line's own colour (then that colour already is the game's read/unread look) or the user turned it off. */const dim=engine!=='cs2'&&p.pageDimPast!==false&&!model.records.some(r=>r.position?.color);
@@ -268,7 +255,7 @@
     // line's width; otherwise it may run on to that share of the game width (75 % by default, the old fixed value),
     // never narrower than the Japanese.
     const share=Number.isFinite(Number(p.translationWidth))?Number(p.translationWidth):75;
-    /* the translation keeps to the same text area: a wrapped line's translation wraps at that line's width, any other never runs past the client's right edge */const cnLength=vertical?column:centered||share<=0||wraps?width:Math.max(width,Math.min(cw*share/100,ox+cw-x));
+    /* the translation keeps to the same text area: a wrapped line's translation wraps at that line's width, any other never runs past the client's right edge */const cnLength=vertical?column:w.MeguLitTranslationPlace?.width({share:centered||wraps?0:share,window:cw,own:width,least:width,room:Math.max(width,ox+cw-x)})??width;
     lines.push({r,node,vertical,rows,size,cnSize,cnLength,span:(vertical?pos.x1-pos.x0:pos.y1-pos.y0)*scale*grow,b:vertical?-right:y,i:vertical?y:x,length:vertical?column:width,box:vertical?{foot:()=>-Math.max(0,ox)-8,end:-Math.max(0,ox),start:-Math.min(w.innerWidth,ox+cw),inline:oy+ch}:{foot:glyph=>b.translationLimit?.(oy+ch,glyph)??oy+ch,end:oy+ch,start:Math.max(0,oy),inline:ox+cw}});
     // Read-only capture keeps the original Japanese visible; the overlay owns only its Chinese in that mode. Decided by
     // the user's hide setting, not by each report's hidden flag: that flag is 0 for lines laid out before the stream
@@ -322,11 +309,11 @@ body.megulit-gal-bound .megulit-island-pair .sentence-text .megulit-ruby-base[da
 body.megulit-gal-bound .megulit-island-pair .megulit-cn-row{width:var(--megulit-island-cn-width,100%)!important;margin:var(--megulit-gal-gap,4px) 0 0!important}
 /* a positioned page line (settle): the rows of the game, the reported top on the first character's box, nothing of the row's leading outside it */
 body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-rows .sentence-text:is(.sentence-text,.megulit-furigana,[data-megulit-native-breaks]){line-height:var(--megulit-island-row)!important;margin-block:var(--megulit-island-lead)!important;margin-inline:0!important;text-indent:var(--megulit-island-indent,0px)!important}
-body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-rows .megulit-cn-row{margin:0!important;margin-block-start:max(0px,var(--megulit-gal-gap,4px))!important;width:auto!important;inline-size:var(--megulit-island-cn-width,100%)!important}
+body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-rows .megulit-cn-row{margin:0!important;margin-block-start:var(--megulit-gal-gap,4px)!important;width:auto!important;inline-size:var(--megulit-island-cn-width,100%)!important}
 body.megulit-gal-bound.megulit-gal-zh-only .sentence-window .megulit-island-pair.megulit-island-rows .megulit-cn-row{margin-block-start:0!important}
 body.megulit-gal-bound .sentence-window .megulit-island-pair:is(.megulit-island-rows,.megulit-flow-grid).megulit-island-tail .megulit-cn-row{position:absolute!important;margin:0!important;inset:auto!important;inset-inline-start:var(--megulit-island-tail-i)!important;inset-block-start:var(--megulit-island-tail-b)!important}
 body.megulit-gal-bound .sentence-window .megulit-island-pair:is(.megulit-island-rows,.megulit-flow-grid) .megulit-cn-output{font-size:var(--megulit-island-cn-size,24px)!important;line-height:var(--megulit-island-cn-line,1.3)!important;background-size:100% calc(var(--megulit-island-cn-line,1.3) * 1em)!important}
-body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-tail:not(.megulit-island-over) .megulit-cn-output{text-align:start!important}
+body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-beside .megulit-cn-output{text-align:start!important}
 .megulit-island-pair.megulit-island-cn-none .megulit-cn-row{display:none!important}
 .megulit-island-pair.megulit-island-vertical,.megulit-island-pair.megulit-island-vertical .megulit-cn-row.megulit-vertical-row{writing-mode:vertical-rl!important}
 body.megulit-gal-bound .sentence-window .megulit-island-pair.megulit-island-vertical .sentence-text{width:auto!important;height:100%!important}
