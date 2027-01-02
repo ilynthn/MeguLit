@@ -204,14 +204,14 @@ test('bridge: not-configured without relay, cleans data, dictionary readings onl
  assert.ok(daily.canOpen('https://moepedia.net/n'));assert.ok(daily.canOpen('https://www3.nhk.or.jp/news/1'));assert.ok(!daily.canOpen('https://evil.example/'));
  const fail=await daily.view('',db,{env:{MEGULIT_RELAY_BASE:'https://relay.test'},fetch:async()=>{throw Error('x');}});assert.equal(fail.state,'error');
 });
-test('page: tab label, empty state, lookup on word click, ruby only with a reading, escaped text',async()=>{
- const view=await import(pathToFileURL(path.join(__dirname,'..','web','daily-view.js')).href);
- assert.deepEqual(view.dailyLabel,{zh:'日报',ja:'日報',en:'Daily'});
+test('今日页：旧的「日报」入口转到社区今日，连不上时有重试，点热词查词典，注音只给有读音的词，文字转义',async()=>{
+ const front=await import(pathToFileURL(path.join(__dirname,'..','web','community-front.js')).href);
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
- for(const locale of ['zh','ja','en']){const empty=view.pageHTML({state:'not-configured'},{locale,esc});assert.match(empty,/dl-empty/);assert.match(empty,/data-dl-refresh/);}
- const html=view.pageHTML({state:'ok',news:{items:[{title:'<b>見出し</b>',link:'https://moepedia.net/n',source:'Moepedia',summary:'s',date:''}]},words:{words:[{term:'文化祭',reading:'ぶんかさい'},{term:'ナゲット',reading:'ナゲット'}]}},{locale:'zh',esc});
- assert.match(html,/data-dl-lookup="文化祭"/);assert.match(html,/<ruby>文化祭<rt>ぶんかさい<\/rt><\/ruby>/);assert.doesNotMatch(html,/<ruby>ナゲット/);assert.doesNotMatch(html,/<b>見出し/);
+ const words=front.sideWordsHTML([{term:'文化祭',reading:'ぶんかさい'},{term:'ナゲット',reading:'ナゲット'}],{locale:'zh',esc});
+ const news=front.topHTML([{title:'<b>見出し</b>',link:'https://moepedia.net/n',source:'Moepedia',summary:'s',date:''}],{locale:'zh',esc});
+ assert.match(words,/data-dl-lookup="文化祭"/);assert.match(words,/<ruby>文化祭<rt>ぶんかさい<\/rt><\/ruby>/);assert.doesNotMatch(words,/<ruby>ナゲット/);assert.doesNotMatch(news,/<b>見出し/);
  const app=fs.readFileSync(path.join(__dirname,'..','web','app.js'),'utf8');assert.match(app,/navigate\('learning','dictionary'\)/);assert.match(app,/if\(pendingLookup\)/);
+ assert.match(app,/if\(next==='daily'\)\{setLeaderboardView\(\{tab:'front'\}\);next='leaderboard';tab='';\}/);assert.doesNotMatch(app,/日報|mountDaily/);
  assert.match(fs.readFileSync(path.join(__dirname,'..','web','index.html'),'utf8'),/daily\.css/);
  assert.match(fs.readFileSync(path.join(__dirname,'..','services','bridge.cjs'),'utf8'),/case 'daily_open':\{const url=String\(request\.url\|\|''\);if\(!require\('\.\/daily\.cjs'\)\.canOpen\(url\)\)/);
 });
@@ -310,7 +310,7 @@ test('hot word glosses: dictionary first (first senses, first reading), then the
  assert.deepEqual(g,{'上場廃止':['上市废止；退市','dict'],'中村晃':['棒球选手','ai'],'ナゲット':['鸡块','mt']});
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','daily-view.js')).href);
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
- const html=view.pageHTML({state:'ok',news:{items:[]},words:v.words},{locale:'zh',esc});
+ const html=view.wordsHTML(v.words.words,{esc,w:view.dailyWords('zh'),locale:'zh'});
  assert.match(html,/<small class="dl-gloss">上市废止；退市<\/small>/);assert.match(html,/<dt>释义<\/dt><dd>棒球选手<em>AI 注释<\/em><\/dd>/);
  const w={trWhy:{LOCAL_MODEL_MISSING:'本地模型还没下载',API_KEY_MISSING:'k',TRANSLATION_HTTP_429:'429',NETWORK:'net',TIMEOUT:'t',other:'o'}};
  assert.equal(view.trReason(Error('TRANSLATION_FAILED:LOCAL_MODEL_MISSING'),w),'本地模型还没下载');assert.equal(view.trReason(Error('fetch failed'),w),'net');
@@ -346,12 +346,13 @@ test('Microsoft hint: the reader learns which engine answered (also from cache);
  const fine={reviews:()=>({translate:async list=>list.map(t=>'引擎:'+t)})};assert.equal((await daily.translate(root,fine,['乙。'],'zh',{withEngine:true})).engine,'app');
  const view=fs.readFileSync(path.join(__dirname,'..','web','daily-view.js'),'utf8');
  assert.match(view,/当前为微软机器翻译，效果一般。想要更好的译文，可以在设置 › 翻译里接入自己的 AI API/);assert.match(view,/openSettings\?\.\('translation'\)/);assert.match(view,/data-rd-mt-x/);
- assert.match(require('./flat-source.cjs')(path.join(__dirname,'..','web','app.js')),/route==='daily'\)await mountDaily\(main,.*?openSettings:section=>\{settingsSection=section/);
+ assert.match(require('./flat-source.cjs')(path.join(__dirname,'..','web','app.js')),/route==='leaderboard'\)await mountLeaderboard\(main,.*?openSettings:section=>\{settingsSection=section/);
  const inject=fs.readFileSync(path.join(__dirname,'..','web','reader','modules','inject.js'),'utf8');assert.match(inject,/bridge\.mtNotice = \(\) => \{\s*if \(bridge\.mtNoticed\) return;/);
  assert.match(fs.readFileSync(path.join(__dirname,'..','services','reader.cjs'),'utf8'),/r\.source==='mt'&&!chain\.isMt\(options\.provider\)&&!this\.mtNoticed\)\{this\.mtNoticed=true;this\.emit\('reader-event',\{type:'call',method:'mtNotice'/,'said once when machine translation stood in for the chosen engine (services/translation-chain.cjs)');
- const page=await import(pathToFileURL(path.join(__dirname,'..','web','daily-view.js')).href);
- const esc=s=>String(s);const html=page.pageHTML({state:'ok',news:{items:[{title:'G',link:'https://a/1',source:'A',cat:'gal'},{title:'C',link:'https://a/2',source:'B',cat:'acg'}]},words:{words:[]}},{locale:'zh',esc,cat:'acg'});
- assert.match(html,/data-dl-cat="acg" aria-selected="true"/);assert.match(html,/<h2>C<\/h2>/);assert.doesNotMatch(html,/<h2>G<\/h2>/);
+ const page=await import(pathToFileURL(path.join(__dirname,'..','web','community-front.js')).href);
+ const list=page.arrange([{title:'G',link:'https://a/1',source:'A',cat:'gal'},{title:'C',link:'https://a/2',source:'B',cat:'acg'}],'anime');
+ const html=page.topHTML(list,{locale:'zh',esc:s=>String(s)});assert.match(html,/<h2 lang="ja">C<\/h2>/);assert.doesNotMatch(html,/>G</);
+ assert.match(page.frontSubRow('zh',String,{type:'anime'}),/data-cf-type="anime" aria-pressed="true"/);
 });
 
 test('refresh: once a day on its own, on the first request of a new Japan day, and on demand at most every 10 minutes',async()=>{
@@ -365,7 +366,7 @@ test('refresh: once a day on its own, on the first request of a new Japan day, a
   await d.hotWordsDailyGet(e,u('?refresh=1'),io,t('2026-11-11T10:08:00Z'));assert.equal(calls,2,'not twice within 10 minutes');
   await d.hotWordsDailyGet(e,u(''),io,t('2026-11-11T15:30:00Z'));assert.equal(calls,3,'a new Japan day (00:30 JST) fetches on open');
  }finally{globalThis.fetch=real;}
- const src=fs.readFileSync(path.join(__dirname,'..','web','daily-view.js'),'utf8');assert.match(src,/api\('daily_view',spin\?\{force:true\}:\{\}\)/);
+ const src=fs.readFileSync(path.join(__dirname,'..','web','community-front.js'),'utf8');assert.match(src,/api\('daily_view',\{lazy:true,\.\.\.\(force\?\{force:true\}:\{\}\)\}\)/);
 });
 
 test('relay glosses also read OpenAI-style answers; feeds keep old-but-listed stories',async()=>{
@@ -410,9 +411,9 @@ test('hot-word notes by type: proper nouns say who or what, names restated are r
  const v=await daily.view('',null,{env:{MEGULIT_RELAY_BASE:'https://relay.test'},fetch:f,translateFree:async t=>{mt.push(t);return t==='ナゲット'?'鸡块':t;}});
  assert.deepEqual(v.words.words.map(w=>[w.term,w.kind,w.gloss]),[['ゴリ','person','日本网红（YouTuber）'],['中村晃','person',''],['ナゲット','','鸡块']]);assert.ok(!mt.includes('中村晃'),'no machine translation for a name');
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','daily-view.js')).href);
- const esc=s=>String(s);const html=view.pageHTML({state:'ok',news:{items:[]},words:v.words},{locale:'zh',esc});
+ const esc=s=>String(s);const html=view.wordsHTML(v.words.words,{esc,w:view.dailyWords('zh'),locale:'zh'});
  assert.match(html,/<small class="dl-gloss"><b class="dl-kind" data-kind="person">人名<\/b>日本网红（YouTuber）<\/small>/);
- assert.match(html,/<dd>人名，日本网红（YouTuber）<em>/);assert.match(html,/<small class="dl-gloss"><b class="dl-kind" data-kind="person">人名<\/b><\/small>/);
+ assert.match(html,/<dd><span class="mini-facts"><span>人名<\/span> <span>日本网红（YouTuber）<\/span><\/span><em>/);assert.match(html,/<small class="dl-gloss"><b class="dl-kind" data-kind="person">人名<\/b><\/small>/);
 });
 
 test('hot-word notes read every related headline as context',async()=>{
@@ -463,7 +464,7 @@ test('daily reader and hot-word furigana keep okurigana and pure kana outside <r
  // CSS prevents selecting <rt> text during drag-to-lookup and copy-paste
  const css=fs.readFileSync(path.join(__dirname,'..','web','daily.css'),'utf8');
  assert.match(css,/\.rd-ja rt\{[^}]*user-select:none/);
- assert.match(css,/\.dl-term rt\{[^}]*user-select:none/);
+ assert.match(css,/:is\(\.dl-term,\.cf-term\) rt\{[^}]*user-select:none/);
  // 点词、拖选交给点读框的是这句话（web/lookup-host.js 按 。！？ 切），注音在浏览器测试里验证（daily-reader-retry.test.cjs）
  const lookups=await import(pathToFileURL(path.join(__dirname,'..','web','lookup-host.js')).href);
  assert.deepEqual(lookups.sentenceAt('新作を発表した。次の話は来週。',9),{text:'次の話は来週。',start:8,end:15});
@@ -477,14 +478,11 @@ test('新的一天第一次打开：中转先给昨天的新闻，去各站重�
  const news=await Promise.race([d.newsGet(e,{json:v=>v,ctx},new Date('2026-11-11T16:00:00Z')),new Promise((_,no)=>setTimeout(()=>no(Error('等各站抓完才回答')),1000))]);
  assert.ok(news.items.some(n=>n.sourceId==='4gamer'),'给昨天存下的新闻');assert.equal(later.length,1,'重新抓放到回答之后');
 });
-test('日报分栏：分类只有选中那栏下面一条红线，来源胶囊下面没有另画的金线',async()=>{
- const view=await import(pathToFileURL(path.join(__dirname,'..','web','daily-view.js')).href);
- const esc=s=>String(s);
- const html=view.pageHTML({state:'ok',news:{items:[]},words:{words:[]}},{locale:'zh',esc,cat:'ln'});
- assert.doesNotMatch(html,/dl-filter-ink/,'「全部」下面不再多一条金线');
- const css=fs.readFileSync(path.join(__dirname,'..','web','daily.css'),'utf8');
- const stub=[...css.matchAll(/([^{}]+)::before\{content:""[^}]*background:var\(--dl-red\)/g)].map(m=>m[1].trim()).filter(x=>x.includes('dl-head'));
- assert.deepEqual(stub,['.dl-rail .dl-head'],'新闻栏标题下不画固定在 GALGAME 下面的红线，只有右边「今日热词」标题下有');
+test('今日页的类型：一行直接点，没有第二层来源筛选，也没有红色下划线',async()=>{
+ const front=await import(pathToFileURL(path.join(__dirname,'..','web','community-front.js')).href);
+ const row=front.frontSubRow('zh',String,{type:'novel'});
+ assert.deepEqual([...row.matchAll(/data-cf-type="(\w+)"/g)].map(m=>m[1]),['all','game','novel','manga','anime','jdrama','usdrama','film']);assert.equal([...row.matchAll(/aria-pressed="true"/g)].length,1);
+ const css=fs.readFileSync(path.join(__dirname,'..','web','daily.css'),'utf8');assert.doesNotMatch(css,/\.dl-(?:filters|cats|head|strip)\b/,'旧日报的报头、分栏和来源胶囊不再留着');
 });
 
 /* 2026-12-18 (review of the after-the-answer refresh): the picture downloads ran before the stories were stored, so a slow

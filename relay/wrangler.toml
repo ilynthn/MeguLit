@@ -44,6 +44,8 @@ CARDINAL_MIN_LINES = "30"
 # E415 日报 sources whose full article text the relay may cache (only with the site's permission), comma separated
 # source ids: moepedia, 4gamer, denfami. Empty = the app fetches articles on the user's PC.
 NEWS_FULLTEXT_SOURCES = ""
+# 社区「今日」的新增来源（relay/src/daily.js EXTRA_FEEDS 的 id，逗号分开）；空着就一个都不取
+NEWS_EXTRA_SOURCES = ""
 # 2026-11-29 public host of the IMG bucket; items gain imageUrl only when this is set (empty = Worker only)
 NEWS_IMG_BASE = "https://img.megulit.com"
 # E415 one-line Chinese notes for the daily hot words
