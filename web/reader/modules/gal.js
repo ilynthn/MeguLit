@@ -701,12 +701,18 @@
   /* rows of the game's page (text-place.js rowsWait): how many of the characters told so far have their readings, or need none. whole: the sentence the
      script says it will be. ready() is called when more of them are known. Without the script a word is known once the characters after it say where it ends */
   const typedWords=[],endOfWords=chars=>{let end=0;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;return end;};
-  const typedOf=text=>typedWords.findLast(w=>w.text.startsWith(text))||typedWords.findLast(w=>text.startsWith(w.text));
+  /* 2027-01-02 (a LiveMaker game: 【name】 opens every sentence): the whole row waited for the reading of a name that had been read a sentence before. What stands
+     in the brackets is a word of its own, whatever follows */
+  const namesRead=new Map(),nameTag=text=>/^【[^【】]{1,16}】/.exec(text)?.[0]||'';
+  function rememberName(text,tokens){const tag=nameTag(text);if(!tag||!Array.isArray(tokens))return;let n=0,k=0;while(k<tokens.length&&n<tag.length)n+=String(tokens[k++]?.surface??'').length;
+    if(n!==tag.length)return;const key=rubyKey(tag);namesRead.delete(key);namesRead.set(key,{text:tag,tokens:tokens.slice(0,k),end:[...tag].length});if(namesRead.size>64)namesRead.delete(namesRead.keys().next().value);}
+  const nameRead=text=>{const tag=nameTag(text);return tag?namesRead.get(rubyKey(tag)):undefined;};
+  const typedOf=text=>{const all=typedWords.findLast(w=>w.text.startsWith(text));if(all)return all;const part=typedWords.findLast(w=>text.startsWith(w.text)),name=nameRead(text);return name&&!(part?.end>=name.end)?name:part;};
   /* a row drawn at once tells its characters one by one within a few ms, a row typed fast ends a word every frame or two: only the newest row is asked
      for, and never more than two questions at a time, or the queue of them would hold up the whole sentence's */
   let typedWant=null,typedTimer=0,typedBusy=0,typedLast='';
   function askTyped(now){ if(typedBusy>1||!typedWant||typedTimer&&!now)return; clearTimeout(typedTimer); const ask=()=>{ typedTimer=0; if(!typedWant)return; const {text,ready}=typedWant; typedWant=null; typedBusy++;
-    readingsDue('typed\0'+rubyKey(text),async()=>{const key=rubyKey(text),mine=rubyInflight.get(key)||tokenCache.get(key)||tokenize(text,key,false);if(!Array.isArray(mine)){typedAsked.set(key,mine);if(typedAsked.size>16)typedAsked.delete(typedAsked.keys().next().value);}const tokens=await mine;typedWords.push({text,tokens,end:endOfWords([...text])});if(typedWords.length>16)typedWords.shift();}).ready.then(()=>{typedBusy--;ready();askTyped();});
+    readingsDue('typed\0'+rubyKey(text),async()=>{const key=rubyKey(text),mine=rubyInflight.get(key)||tokenCache.get(key)||tokenize(text,key,false);if(!Array.isArray(mine)){typedAsked.set(key,mine);if(typedAsked.size>16)typedAsked.delete(typedAsked.keys().next().value);}const tokens=await mine;rememberName(text,tokens);typedWords.push({text,tokens,end:endOfWords([...text])});if(typedWords.length>16)typedWords.shift();}).ready.then(()=>{typedBusy--;ready();askTyped();});
   }; if(now)ask();else typedTimer=setTimeout(ask,6); }
   bridge.rowReadings = (text, whole, ready) => {
     const chars=[...text],firstHan=from=>{const i=chars.findIndex((c,i)=>i>=from&&HAN.test(c));return i<0?chars.length:i;};
@@ -732,6 +738,8 @@
       if(list.length<=sentence.querySelectorAll('.megulit-ruby-base').length)return false;
       sentence.__megulitPast=true;sentence.__megulitSettled=Math.max(sentence.__megulitSettled||0,list.at(-1).end);paintReadings(sentence,nodes,sourceText(sentence),list);return true;
     }
+    /* the name alone: the words after it are still being asked for */
+    if(told&&told===nameRead(text)&&!sentence.querySelector('.megulit-ruby-base')){const list=lineAnnotations(told.text,told.tokens,true);if(list.length){sentence.__megulitPast=true;sentence.__megulitSettled=Math.max(sentence.__megulitSettled||0,told.end);paintReadings(sentence,nodes,sourceText(sentence),list);return true;}}
     const due=comingFor(text);if(due){sentence.__megulitSettling=true;await arrival(due);sentence.__megulitSettling=false;return sentence.isConnected&&bridge.readSettled(sentence);}
     let end=-1;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!nodes[i].closest('.megulit-ruby-base')&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;
     if (end <= (sentence.__megulitSettled || 0)) return false;
@@ -774,7 +782,7 @@
       for (const [own, words] of off ? [[text, tokens], [line, tokens.slice(from).map(moved)]] : [[text, tokens]]) {
         ahead.set(own, words); if (ahead.size > 32) ahead.delete(ahead.keys().next().value);
         const read = window.MeguLitFurigana.contextual(own, words);
-        if (Array.isArray(read)) { typedWords.push({ text: own, tokens: read, end: Infinity }); if (typedWords.length > 16) typedWords.shift(); }
+        if (Array.isArray(read)) { rememberName(own, read); typedWords.push({ text: own, tokens: read, end: Infinity }); if (typedWords.length > 16) typedWords.shift(); }
       }
     }
     for (const asked of aheadAsked.get(text) || []) asked(tokens); aheadAsked.delete(text);
@@ -804,7 +812,7 @@
     if (!keep) return result;
     return keepTokens(cacheKey, result);
   }
-  function keepTokens(key, tokens) { tokenCache.set(key, tokens); if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value); return tokens; }
+  function keepTokens(key, tokens) { rememberName(key.slice(key.indexOf('\0') + 1), tokens); tokenCache.set(key, tokens); if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value); return tokens; }
   /* the line on screen with more text after it: its readings stay until those of the whole line are there (paint takes away the ones that changed).
      inject.js hands the text over without its spaces and breaks.
      A new line that happens to begin the same has characters of its own, without any */
