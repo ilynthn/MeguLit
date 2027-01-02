@@ -6,9 +6,9 @@
    画在 .hd 上的底色到槽前就停了，右边会露出一条缝（12-17 店主指出的那条）。
    字号 12/14/17/22 和 30（牌上的作品名），行高都是 4 的倍数，间距按 4。
    全页一套字阶（2026-12-18 店主：字体有点问题、上下不像一体）：
-     大标题 30/36 常规（主角牌、类型横幅的作品名）  区块标题 22/28 粗  作品名 17/24 粗（列表、横版卡、竖牌一样）
-     副标题 14/20 次要色（中文名）  正文 17/28（简介）  元信息 12/16 更淡（出品方、作者、日期、评分人数）  标签 12/24 小方块
-     分数 14 粗金色等宽数字  文字切换 14/20（上面的分区和区块里的榜、类型同一个样子）
+     大标题 30/40 粗（主角牌的作品名，长的 22/32）、30/36 常规（类型横幅的作品名）  区块标题 22/28 粗  作品名 17/24 粗（列表、横版卡、竖牌一样）
+     副标题 14/20 次要色（中文名）  正文 16/28（主角牌的简介）、17/28（横幅的简介）  元信息 12/16 更淡（出品方、作者、日期、评分人数）  标签 12/20 小方块（作品的具体类型）
+     分数 14 粗金色等宽数字（主角牌里 22）  文字切换 14/20（上面的分区和区块里的榜、类型同一个样子）
    粗细只用 400 和 700：grimoire-controls.css 把 b、h2 统一成 600，日文字体（Yu Gothic UI）落到半粗、中文（微软雅黑）没有半粗落到粗，
    同一行的中文名和日文名粗细不一样，所以这里都写死 400 或 700。
    竖向节奏：区块之间 48，区块标题行 40 高、下面 8（标题贴着自己的内容），区块里面 16；分区切换、搜索、主角牌、下面一手牌和各区块都在同一条内容栏（.hd-in）里，左右边线对齐；分区切换到主角牌隔 16。面板（新作与热门、今天的一句、类型横幅）和搜索胶囊同一种底、描边、圆角 */
@@ -39,6 +39,10 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd-band-row{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:40px}
 /* 分区切换和区块标题旁的切换是同一个组件、同一个字号，只是不跟在标题后面 */
 .hd .hd-parts{margin-left:0}
+/* 语言分区在搜索胶囊左边，和它隔 32；影视的类型跟在「精选推荐」后面 */
+.hd .hd-langs{flex:none;margin-left:auto;margin-right:8px}
+.hd .hd-parts{flex:0 1 auto}
+.hd .hd-feat .hd-forms .hd-sw{height:28px}.hd .hd-feat .hd-forms .hd-sw::after{bottom:0}
 .hd-search{display:flex;align-items:center;gap:8px;width:280px;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--hd-line);
  background:var(--hd-glass);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--hd-shadow);
  transition:width .24s var(--hd-ease),border-color .16s ease,box-shadow .16s ease}
@@ -76,7 +80,7 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 .hd-link:hover{color:var(--hd-ink)!important}
 .hd-sub{margin-top:4px!important;font-size:14px;line-height:20px;color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd-line{font-size:14px;line-height:20px;color:var(--hd-ink)}
-.hd-ok{font-size:12px;line-height:16px;color:var(--hd-gold);white-space:nowrap}
+.hd-ok{white-space:nowrap}
 .hd .hd-score{flex:none;font-size:14px;line-height:24px;font-weight:700;color:var(--hd-gold);font-variant-numeric:tabular-nums}
 .hd-state{margin-top:8px!important;font-size:12px;line-height:16px;color:var(--hd-gold)}
 .hd-acts{display:flex;align-items:center;gap:16px}
@@ -128,55 +132,76 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
    抽屉拉到一半时字不会露到框外。大图和小图条之间、文字各层之间按 4 / 16 的节奏留白 */
 .hc-clip{position:absolute;inset:8px;overflow:hidden;border-radius:8px;display:none}
 .hc-card.is-info .hc-clip{display:block}
-.hc-info{position:absolute;left:-8px;top:50%;width:var(--hc-ww);height:var(--hc-wh);translate:0 -50%;display:none;grid-template-columns:var(--hc-mw,60%) minmax(0,1fr);
+.hc-info{position:absolute;left:-8px;top:50%;width:var(--hc-ww);height:var(--hc-wh);translate:0 -50%;display:none;grid-template:minmax(0,1fr)/var(--hc-mw,60%) minmax(0,1fr);
  background:linear-gradient(180deg,color-mix(in srgb,var(--hd-plate-hi) 92%,#fff),var(--hd-plate-hi) 32%);color:var(--hd-ink);cursor:default}
 .hc-card.is-info .dtv-back{background:var(--hd-plate-hi)}
 .hc-card.is-info .dtv-back::after{content:"";position:absolute;z-index:1;inset:8px;border:1px solid color-mix(in srgb,var(--hd-gold) 24%,transparent);border-radius:8px;pointer-events:none}
 .hc-card.is-info .hc-info{display:grid}.hc-card.is-info .hc-backart{display:none}
 .hc-media{display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px 0 16px 16px}
 .hc-shots{position:relative;flex:none;aspect-ratio:16/9;border-radius:6px;background:var(--hd-ground);overflow:hidden;box-shadow:0 0 0 1px var(--hd-line)}
-.hc-shot{width:100%;height:100%;object-fit:cover}
-/* 小说和漫画：左边只有一张 3:4 的封面，从上到下占满 */
-.hc-table.is-book .hc-shots{flex:1;min-height:0;aspect-ratio:auto}
-.hc-table.is-book .hc-shot{position:absolute;inset:0}
-/* 小说和漫画的横牌比游戏矮、信息栏宽：简介一行最多约 36 字，不铺成一长条 */
-.hc-table.is-book .hc-syn{max-width:36em}
-.hc-thumbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.hc-thumb{aspect-ratio:16/9;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-ground);cursor:pointer;opacity:.6;transition:opacity .16s ease}
-.hc-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+/* 4:3 的旧作截图裁成横图时偏上，不切掉人的头 */
+.hc-shot{width:100%;height:100%;object-fit:cover;object-position:50% 16%}
+/* 左边按这部有什么放什么（home-cards.js 的 media）：大图加小图；封面加后几卷；封面加正在读的那一页；只有封面。封面都是 3:4，从上到下占满 */
+.hc-media:not(.is-shots){display:grid;grid-template:minmax(0,1fr)/auto minmax(0,1fr);min-height:0}
+.hc-media.is-cover{grid-template-columns:minmax(0,1fr)}
+.hc-media:not(.is-shots) .hc-shots{height:100%;min-height:0;aspect-ratio:3/4}
+.hc-media.is-solo .hc-shots{flex:1;aspect-ratio:auto}
+.hc-vols{display:grid;grid-template:repeat(2,minmax(0,1fr))/repeat(2,minmax(0,1fr));gap:8px;min-width:0;min-height:0}
+.hc-vols[data-n="2"]{grid-template-columns:minmax(0,1fr)}
+.hc-vols img{width:100%;height:100%;min-height:0;object-fit:cover;border-radius:4px;background:var(--hd-ground)}
+/* 正在读的那一页：米色纸、明朝体，日文和中文竖排；只露出整行 */
+.hc-page{display:flex;justify-content:center;min-width:0;min-height:0;box-sizing:border-box;padding:28px 20px;border-radius:6px;background:#f3ece0;color:#2c2320;overflow:hidden}
+.hc-page>div{width:100%;height:100%;overflow:hidden;font-size:17px;line-height:32px}
+.hc-page.is-vertical>div{writing-mode:vertical-rl;width:round(down,100%,32px)}
+.hd .hc-page,.hd .hc-page *{--g-zh:"Yu Mincho","Noto Serif JP",serif;font-family:"Yu Mincho","Noto Serif JP",serif!important;font-weight:400}
+.hd .hc-page p{margin:0;text-indent:1em}
+/* 大图下面剩多高就多高：四张正好是 16:9，不足四张时各张宽一些，高度不变 */
+.hc-thumbs{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/repeat(var(--n,4),minmax(0,1fr));gap:8px}
+.hc-thumb{min-height:0;padding:0;border:0;border-radius:4px;overflow:hidden;background:var(--hd-ground);cursor:pointer;opacity:.6;transition:opacity .16s ease}
+.hc-thumb img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 16%}
 .hc-thumb:hover,.hc-thumb[aria-current="true"]{opacity:1}
 .hc-thumb[aria-current="true"]{outline:2px solid var(--hd-gold);outline-offset:-2px}
-/* 信息栏的字和按钮随窗口宽度一起缩放（2026-12-18 店主：2560 下按钮太小）：1920 宽时正好是原来的字阶（标题 30、副标题 14、作者 12、简介 17/28、标签 12/24、按钮高 40），
-   2560 下放大约三分之一；比 1920 窄时字保持原来的字阶，只有按钮缩小，最矮 36。值都写在这里，下面各条只引用 */
-.hc-table{--hc-title:clamp(30px,1.5625vw,40px);--hc-sub:clamp(14px,.7292vw,19px);--hc-by:clamp(12px,.625vw,16px);
- --hc-syn:clamp(17px,.8854vw,22px);--hc-syn-lh:clamp(28px,1.4583vw,36px);--hc-tag:clamp(12px,.625vw,16px);--hc-tag-lh:clamp(24px,1.25vw,32px);--hc-tag-pad:clamp(8px,.4167vw,12px);
+/* 右栏（home-card-info.js）：标题一组、资料几行、简介从上往下排，进度和按钮钉在底部。字和按钮随窗口宽度一起缩放（2026-12-18 店主：2560 下按钮太小）：
+   1920 宽时是标题 30/40、副标题和资料 14/20、分数 22/24、简介 16/28、按钮高 40，2560 下放大约三分之一；窄窗口（1279 以下）标题 22/28、简介 14/24。
+   各块之间 --hc-gap、资料行之间另加 --hc-row，由 fitCard 按剩下的高度给，四种类型算法一样 */
+.hc-table{--hc-title:clamp(30px,1.5625vw,40px);--hc-title-lh:clamp(40px,2.0833vw,52px);--hc-long:clamp(22px,1.1458vw,30px);--hc-long-lh:clamp(32px,1.6667vw,40px);--hc-sub:clamp(14px,.7292vw,19px);--hc-sub-lh:clamp(20px,1.0417vw,28px);
+ --hc-score:clamp(22px,1.1458vw,30px);--hc-score-lh:clamp(24px,1.25vw,32px);--hc-syn:clamp(16px,.8333vw,22px);--hc-syn-lh:clamp(28px,1.4583vw,36px);--hc-gap-min:16px;--hc-facts:8px;
  --hc-btn-h:clamp(36px,2.0833vw,52px);--hc-btn-fs:clamp(13px,.7292vw,18px);--hc-btn-lh:clamp(20px,1.0417vw,24px);--hc-btn-pad:clamp(16px,1.0417vw,28px);--hc-btn-pad2:clamp(12px,.8333vw,20px);
  --hc-btn-gap:clamp(8px,.4167vw,12px);--hc-btn-icon:clamp(10px,.625vw,16px)}
-.hc-text{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 24px}
-/* 只有简介按剩下的高度伸缩，书名、作者、标签、按钮不被压扁 */
-.hc-text>:not(.hc-syn){flex:none}
-.hd .hc-title{font-size:var(--hc-title);line-height:1.2;font-weight:400;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.hc-sub{margin-top:4px!important;font-size:var(--hc-sub);line-height:1.4286;color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hc-by{margin-top:4px!important;font-size:var(--hc-by);line-height:1.3334;color:var(--hd-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hc-by:empty{display:none}
-/* 简介后面紧跟分数和标签；能放几行由 home-cards.js 按信息栏剩下的高度算（--hc-lines），最多 7 行；盒子按行数限高，放不下的最后一行渐隐（is-cut，home-cards.js 量过才加），不加省略号 */
-.hc-syn{flex:0 1 auto;min-height:var(--hc-syn-lh);max-height:calc(var(--hc-lines,5) * var(--hc-syn-lh));margin-top:16px!important;font-size:var(--hc-syn);line-height:var(--hc-syn-lh);color:color-mix(in srgb,var(--hd-ink) 86%,transparent);overflow:hidden}
-.hc-syn.is-cut{-webkit-mask-image:linear-gradient(#000 calc(100% - var(--hc-syn-lh)),transparent);mask-image:linear-gradient(#000 calc(100% - var(--hc-syn-lh)),transparent)}
+.hc-text{display:flex;flex-direction:column;gap:var(--hc-gap,var(--hc-gap-min));min-width:0;min-height:0;overflow:hidden;padding:20px 32px 16px 28px;font-family:var(--nav-sans)}
+.hc-text>*{flex:none}
+.hd .hc-title{font-size:var(--hc-title);line-height:var(--hc-title-lh);font-weight:700;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;text-wrap:balance}
+.hd .is-long .hc-title{font-size:var(--hc-long);line-height:var(--hc-long-lh)}
+.hc-sub,.hc-by{font-size:var(--hc-sub);line-height:var(--hc-sub-lh);color:var(--hd-ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-sub,.hc-by{margin-top:4px!important}
+.hd .hc-text dl,.hd .hc-text dd,.hd .hc-text dt{margin:0}
+.hc-facts{display:grid;gap:calc(var(--hc-facts) + var(--hc-row,0px))}
+:is(.hc-facts,.hc-now)>div{display:grid;grid-template-columns:3em minmax(0,1fr);gap:20px;align-items:baseline;font-size:var(--hc-sub);line-height:var(--hc-sub-lh)}
+:root[lang^=en] :is(.hc-facts,.hc-now)>div{grid-template-columns:4.5em minmax(0,1fr)}:root[lang^=ja] :is(.hc-facts,.hc-now)>div{grid-template-columns:5em minmax(0,1fr)}
+.hc-text dt{color:var(--hd-ink-2);white-space:nowrap}
+.hc-text dd{min-width:0;color:var(--hd-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hc-text dd strong{margin-right:12px;font-weight:700;color:var(--hc-gold);font-variant-numeric:tabular-nums}
+.hc-facts dd strong{font-size:var(--hc-score);line-height:var(--hc-score-lh)}
+.hc-table{--hc-gold:#edb56e}
+/* 封面那种牌右栏很宽：简介一行最多约 40 字 */
+.hc-syn{max-width:40em;font-size:var(--hc-syn);line-height:var(--hc-syn-lh);color:color-mix(in srgb,var(--hd-ink) 86%,transparent);text-wrap:pretty}
 .hc-syn:empty{display:none}
-.hc-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:16px!important;font-size:var(--hc-tag);line-height:var(--hc-tag-lh);color:var(--hd-ink-2)}
-.hc-kind{padding:0 var(--hc-tag-pad);border-radius:4px;background:color-mix(in srgb,var(--hd-ink) 8%,transparent);line-height:var(--hc-tag-lh)}
-.hd .hc-meta .hd-score{font-size:var(--hc-sub);line-height:var(--hc-tag-lh)}
-.hc-meta .hd-ok{font-size:var(--hc-tag)}
+.hc-foot{margin-top:auto!important}
+.hc-now{padding:12px 0;border-top:1px solid color-mix(in srgb,var(--hd-ink) 14%,transparent)}
+.hc-now dd{color:var(--hd-ink-2)}
+/* 没翻开的牌左下角写着具体类型；牌缩到三分之一大小，所以这里的字很大 */
+.hc-tag{position:absolute;left:22px;bottom:22px;z-index:2;padding:4px 20px;border-radius:12px;background:rgb(14 9 9 / .82);color:#fff;font:600 36px/52px var(--nav-sans)}
+/* 长的类型名（ドキュメンタリー）小一号，不被旁边的牌压住 */
+.hc-tag.is-long{padding:4px 8px;font-size:30px}
+.hd-kind{position:absolute;left:8px;bottom:8px;z-index:2;padding:0 8px;border-radius:4px;background:rgb(14 9 9 / .82);color:#fff;font:600 12px/20px var(--nav-sans)}
 /* 下载 / 开始游玩 / 详情这组按钮在任何宽度、三个分区、装没装都钉在信息栏右下角：右边对齐信息栏的内边距，底边和小图条底边齐（2026-12-18 店主）。
    下载状态那行出现时贴在按钮上面 */
-.hc-acts{display:flex;align-items:center;gap:var(--hc-btn-gap);margin-top:auto;padding-top:16px}
-.hc-text>.hd-state:not([hidden]){margin-top:auto!important}
-.hc-text>.hd-state:not([hidden])+.hc-acts{margin-top:0;padding-top:8px}
+.hc-acts{display:flex;align-items:center;gap:var(--hc-btn-gap)}
 .hd .hc-acts .dh-secondary{height:var(--hc-btn-h);padding:0 var(--hc-btn-pad2);font-size:var(--hc-btn-fs);line-height:var(--hc-btn-lh)}
 .hd .hc-acts .hd-mid{height:var(--hc-btn-h)}
 .hd .hc-acts .hd-mid .dh-primary{padding:0 var(--hc-btn-pad);gap:var(--hc-btn-gap);font-size:var(--hc-btn-fs);line-height:var(--hc-btn-lh)}
 .hd .hc-acts .dh-mark{width:var(--hc-btn-icon);height:var(--hc-btn-icon)}
-.hc-text .hd-state{padding-top:16px;font-size:12px;line-height:16px;color:var(--hd-gold)}
+.hc-text .hd-state{margin:0 0 8px!important;font-size:12px;line-height:16px;color:var(--hd-gold)}
 /* 首屏背景是翻开那张的截图，四边渐隐到用户背景里（不糊），只用渐变压暗；两张交替淡入。
    下沿在截图下四分之一之前就淡完：游戏截图的对话框都在那里，横牌下面不露对话框的字 */
 .hc-bg{position:absolute;inset:0;pointer-events:none}
@@ -184,8 +209,8 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
  -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent),linear-gradient(transparent,#000 24%,#000 48%,transparent 80%);-webkit-mask-composite:source-in;
  mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent),linear-gradient(transparent,#000 24%,#000 48%,transparent 80%);mask-composite:intersect}
 .hc-bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .45s ease}
-/* 小说和漫画的背景是竖版封面：等比裁成横的（不拉伸），取中间偏上的人物，不取顶上的书名和作者名（那些大字会透到分区切换那一行上） */
-.hc-bg.is-book img{object-position:50% 45%}
+/* 竖版封面当背景：等比裁成横的（不拉伸），取中间偏上的人物，不取顶上的书名和作者名（那些大字会透到分区切换那一行上） */
+.hc-bg img{object-position:50% 45%}
 .hd .hc-bg img.on{opacity:1}
 .hc-stage>.hc-bg::after{content:"";position:absolute;inset:0;background:linear-gradient(rgb(12 8 10 / .45),rgb(12 8 10 / .62))}
 
@@ -204,6 +229,17 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 /* 副标题一行；别处有规则把 small 的换行方式改回 normal（2026-12-18 实测竖牌的中文名折成两行），这里写死 */
 .hd .hd-pc small{display:block;font-size:14px;line-height:20px;color:var(--hd-ink-2);white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis}
 
+/* 接着上次的：前两部横图，其余竖图，一样高；作品少时不拉宽 */
+.hd-go-row{display:flex;gap:24px 16px}
+.hd .hd-go-card{flex:none;width:calc((100% - 64px) * .1221);min-width:0;padding:0;border:0;background:none;text-align:left;cursor:pointer;color:var(--hd-ink)!important;transition:translate .24s var(--hd-ease)}
+.hd .hd-go-card.is-wide{width:calc((100% - 64px) * .3168)}
+.hd-go-card:is(:hover,:focus-visible){translate:0 -4px}
+.hd-go-img{display:block;height:clamp(160px,10.8334vw,276px);border-radius:8px;overflow:hidden;background:var(--hd-plate-hi);box-shadow:var(--hd-shadow),0 0 0 1px var(--hd-line)}
+.hd-go-card:focus-visible{outline:none}.hd-go-card:focus-visible .hd-go-img{box-shadow:0 0 0 2px var(--hd-gold)}
+.hd-go-img img{width:100%;height:100%;object-fit:cover}
+.hd .hd-go-card b{display:block;margin-top:12px;font-size:14px;line-height:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 8px rgb(0 0 0 / .5)}
+.hd .hd-go-card small{display:block;margin-top:4px;font-size:14px;line-height:20px;color:var(--hd-ink-2);white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 8px rgb(0 0 0 / .5)}
+
 /* 文字切换（上面的分区，区块标题旁的榜和类型）：没选中的是次要色（写在背景图上也要看得清），选中的字亮起来，下面一条细金线 */
 .hd-switch{display:flex;align-items:center;gap:24px;min-width:0;margin-left:8px;overflow:hidden}
 .hd .hd-sw{position:relative;flex:none;height:40px;padding:0;border:0;background:none;font-size:14px;line-height:20px;font-weight:400;color:var(--hd-ink-2)!important;cursor:pointer;
@@ -216,13 +252,15 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 /* 新作与热门：一块玻璃板，两列紧凑列表（先排满左列） */
 .hd-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(var(--rows,5),auto);grid-auto-flow:column;gap:8px 16px;padding:12px;border-radius:12px;
  border:1px solid var(--hd-line);background:var(--hd-glass);-webkit-backdrop-filter:blur(18px) saturate(1.4);backdrop-filter:blur(18px) saturate(1.4);box-shadow:var(--hd-shadow)}
-.hd-item{display:grid;grid-template-columns:184px minmax(0,1fr) auto;align-items:center;gap:16px;height:104px;padding:0 16px 0 0;border-radius:6px;overflow:hidden;
+.hd-item{display:grid;grid-template-columns:78px minmax(0,1fr) auto;align-items:center;gap:16px;height:104px;padding:0 16px 0 0;border-radius:6px;overflow:hidden;
  background:color-mix(in srgb,var(--hd-ground) 45%,transparent);transition:background-color .16s ease}
 .hd-item:hover,.hd-item:focus-within{background:color-mix(in srgb,var(--hd-plate-hi) 90%,transparent)}
 .hd-cap-img{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;background:var(--hd-ground)}
 .hd-cap-img img{width:100%;height:100%;object-fit:cover}
 .hd-item .hd-cap-img{height:104px;aspect-ratio:auto}
-.hd-item.is-book{grid-template-columns:78px minmax(0,1fr) auto}
+.hd-item .hd-prog{padding:16px 4px 4px}
+/* 横图位置上写作品名的封面：字号不跟着宽度放大 */
+.hd :is(.hd-go-card.is-wide,.hd-cap) .nv-spine>span{font-size:22px;line-height:32px}
 .hd-item-text{display:grid;min-width:0}
 .hd :is(.hd-item-text,.hd-cap-body) b{font-size:17px;line-height:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* 横版卡片的副标题不用 small：house-style.css 给旧首页 .tv-face small 钉了 12px!important，压不过 */
@@ -308,6 +346,8 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
 
 /* 浅色主题：板子是浅色的；背景图上的字（区块标题、文字切换）垫一层淡白，亮的截图背景上也看得清 */
 :root[data-theme=light] .hd :is(.hd-h,.hd-sw,.hd-foot){text-shadow:0 1px 8px rgb(255 255 255 / .7)}
+:root[data-theme=light] .hc-table{--hc-gold:#8a5a0c}
+:root[data-theme=light] .hd .hd-go-card :is(b,small){text-shadow:0 1px 8px rgb(255 255 255 / .7)}
 :root[data-theme=light] .hd .hd-search{background:color-mix(in srgb,var(--mgc-plate,#fff) 72%,transparent);box-shadow:0 12px 32px -16px rgb(60 30 30 / .35)}
 :root[data-theme=light] .hc-stage>.hc-bg::after{background:linear-gradient(rgb(250 244 238 / .35),rgb(250 244 238 / .6))}
 :root[data-theme=light] .hd{--hd-gold:#8a5a0c;--hd-shadow:0 12px 24px -16px rgb(60 30 30 / .35);--hd-lift:0 16px 28px -12px rgb(60 30 30 / .4),0 0 24px -8px color-mix(in srgb,var(--hd-red) 35%,transparent)}
@@ -320,12 +360,14 @@ html .hd.hd [lang]{--g-zh:var(--nav-sans)}
  .hd-caps{grid-template-columns:repeat(3,minmax(0,1fr))}.hd-because .hd-caps>:nth-child(4){display:none}
  .hd-row{grid-template-columns:repeat(5,minmax(0,1fr))}.hd-row>:nth-child(n+6){display:none}
  .hd-spot-text{width:52%}
+ .hc-table{--hc-title:22px;--hc-title-lh:28px;--hc-long:17px;--hc-long-lh:24px;--hc-syn:14px;--hc-syn-lh:24px;--hc-gap-min:12px;--hc-facts:4px}.hc-text{padding:16px 24px 16px 20px}
+ .hc-page{padding:20px 12px}
+ .hd-band-row,.hd-switch{gap:16px}.hd .hd-langs{margin-right:0}
  .hd-search{width:240px}.hd-search:focus-within,.hd.is-searching .hd-search{width:320px}}
-@media (prefers-reduced-motion:reduce){.hd-pop{animation:none}.hc-card{transition:none}.hc-card.is-fan:hover{translate:none}.hd :is(.hd-pc-card,.hd-cap,.hd-search,img),.hd .hd-sw::after{transition:none}.hd :is(.hd-pc-card,.hd-cap):hover{translate:none}}
+@media (prefers-reduced-motion:reduce){.hd-pop{animation:none}.hc-card{transition:none}.hc-card.is-fan:hover{translate:none}.hd :is(.hd-pc-card,.hd-cap,.hd-search,.hd-go-card,img),.hd .hd-sw::after{transition:none}.hd :is(.hd-pc-card,.hd-cap):hover{translate:none}}
 
 /* Featured panel: clear media / details split on a continuous plate. */
 .hc-card.is-info .dtv-back{background:var(--hd-glass-hi)}
 .hc-card.is-info .dtv-back::after{content:none}
-.hc-text{padding-inline:24px 32px}
 .hc-card.is-fan:hover{translate:0 -5px}
 .hd :is(.tv-foil,.tv-glare){display:none!important}

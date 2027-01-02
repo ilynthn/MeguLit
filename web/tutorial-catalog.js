@@ -44,10 +44,12 @@ const L = (zh, en, ja) => ({ zh, en, ja });
 const SET = section => ({ route: 'settings', section, at: [`[data-section="${section}"]`] });
 const LEARN = tab => ({ route: 'learning', tab, at: [`main [data-tab="${tab}"]`] });
 
-/* 旧版工具栏直接点按钮，新版先点左下角的「添加」再点菜单项。两次点击仍属同一步。 */
-const ADD_MENU = '.lm-statusbar [data-add]';
+/* 「添加」：旧版库在工具栏上，新版在左下角，点了都直接开同一个窗口 */
+const ADD = { route: 'library', at: ['.lm-statusbar [data-add]', '#add-game'], act: 'click' };
+/* 旧版工具栏直接点按钮，新版先点左下角的「更多」再点菜单项。两次点击仍属同一步。 */
+const MORE_MENU = '.lm-statusbar [data-more]';
 const libraryAction = (button, item) => ({
-  route: 'library', at: [button, `.lm-menu [data-menu="${item}"]`, ADD_MENU], via: ADD_MENU, act: 'click'
+  route: 'library', at: [button, `.lm-menu [data-menu="${item}"]`, MORE_MENU], via: MORE_MENU, act: 'click'
 });
 
 /* topic(id, group, meta, steps, text): steps[i] goes with text.*[2][i] */
@@ -56,71 +58,67 @@ const topic = (id, group, meta, steps, text) => ({ id, group, ...meta, steps, te
 export const TOPICS = [
   /* ---------- 第一次使用 ---------- */
   topic('add-local', 'start', { seconds: 30, keys: '添加 加游戏 导入游戏 导人游戏 游戏没显示 入库 exe 扫描 add game import scan library 追加 登録 スキャン' }, [
-    { ...libraryAction('#add-game', 'game'), demo: { scene: 'main', page: 'library', focus: 'add' } },
-    { at: ['dialog[open] #pick-exe'], act: 'click', demo: { scene: 'main', page: 'add', focus: 'exe' } },
-    { at: ['dialog[open] #game-title'], demo: { scene: 'main', page: 'add', focus: 'name', state: 'filled' } },
-    { at: ['dialog[open] .dialog-actions .primary'], demo: { scene: 'main', page: 'add', focus: 'save', state: 'filled' } },
+    { ...ADD, demo: { scene: 'main', page: 'library', focus: 'add' } },
+    { at: ['.rs-dialog [data-pick-files]', 'dialog[open]'], demo: { scene: 'main', page: 'resources', focus: 'files' } },
+    { at: ['.rs-dialog [data-locals]:not([hidden])', '.rs-dialog .rs-line', 'dialog[open]'], demo: { scene: 'main', page: 'resources', focus: 'result', state: 'local' } },
     { ...SET('library'), demo: { scene: 'main', page: 'settings', section: 'library', focus: 'row' } },
   ], {
     zh: ['添加本地游戏', '把电脑里的游戏放进库，之后都从 MeguLit 启动。', [
-      '打开「库」，点左下角「＋ 添加」，选择「添加游戏」。旧版库点工具栏右侧的「＋」。',
-      '点「选择游戏程序」，选游戏文件夹里双击就能开游戏的那个 .exe。不要选安装程序（setup）或卸载程序。',
-      '游戏名会自动填上。核对一下，最好是完整的日文原名，封面和资料按名字自动找。',
-      '点「保存」，游戏就出现在库里了。',
-      '游戏很多：到「设置 → 库」选放游戏的文件夹，点「开始扫描」一次全加进来。']],
+      '打开「库」，点左下角「＋ 添加」。旧版库点工具栏右侧的「＋」。',
+      '点「选文件」，选双击就能开游戏的那个 .exe；或者点「选文件夹」，选整个游戏文件夹，启动程序会自己找。直接拖进来也行，选好就加进库了。',
+      '加好的排在这里，名字和封面会自动找。名字不对点「改名」，点「打开」去看这部游戏。',
+      '游戏很多：点「选文件夹」选放游戏的那个大文件夹，会全部列出来一起加。想让它以后自己扫，到「设置 → 库」加上这个文件夹。']],
     en: ['Add a game from this PC', 'Put a game on this computer into the library and start it from MeguLit from then on.', [
-      'Open Library and choose + Add → Add a game at the bottom left. In the old library, click + on the right of the toolbar.',
-      'Click Choose the game program and pick the .exe in the game folder that starts the game when double-clicked. Not the installer (setup) or the uninstaller.',
-      'The name fills in by itself. Check it; the full original Japanese title works best, because the cover and details are found by name.',
-      'Click Save and the game is in the library.',
-      'Many games: in Settings → Library pick the folder that holds them and click Start scan to add them all at once.']],
+      'Open Library and click + Add at the bottom left. In the old library, click + on the right of the toolbar.',
+      'Click Files and pick the .exe that starts the game when double-clicked, or click Folder and pick the whole game folder; the program is found for you. You can also drag either one in. It is added as soon as you pick it.',
+      'What you added is listed here, and its name and cover are found by themselves. Click Rename if the name is wrong, or Open to see the game.',
+      'Many games: click Folder and pick the folder that holds them all, and they are listed to add together. To have it scanned from now on, add that folder in Settings → Library.']],
     ja: ['PC のゲームを追加', 'この PC にあるゲームをライブラリに入れ、以後は MeguLit から起動します。', [
-      '「ライブラリ」の左下で「＋ 追加」→「ゲームを追加」を選びます。旧版ではツールバー右の「＋」を押します。',
-      '「ゲームのプログラムを選ぶ」で、ゲームフォルダー内のダブルクリックで起動する .exe を選びます。インストーラー（setup）やアンインストーラーは選ばないでください。',
-      'ゲーム名は自動で入ります。確認してください。表紙や情報は名前で探すので、正式な日本語タイトルがいちばんです。',
-      '「保存」を押すと、ライブラリにゲームが並びます。',
-      'ゲームが多いときは「設定 → ライブラリ」でゲームを置いたフォルダーを選び、「スキャン開始」でまとめて追加できます。']],
+      '「ライブラリ」の左下で「＋ 追加」を押します。旧版ではツールバー右の「＋」を押します。',
+      '「ファイル」でダブルクリックすると起動する .exe を選ぶか、「フォルダー」でゲームのフォルダーごと選びます。起動するプログラムは自動で見つけます。ドラッグして入れてもかまいません。選ぶとすぐ追加されます。',
+      '追加したものはここに並び、名前と表紙は自動で探します。名前が違うときは「名前を変更」、ゲームを見るには「開く」を押します。',
+      'ゲームが多いときは「フォルダー」でまとめて置いてあるフォルダーを選ぶと、全部並べて一度に追加できます。今後も自動で探すには「設定 → ライブラリ」でそのフォルダーを追加します。']],
   }),
   topic('add-remote', 'start', { seconds: 40, keys: '网盘 NAS 外部网站 网站 AList OpenList WebDAV SMB 远程 云 cloud drive website remote クラウド サイト' }, [
-    { ...libraryAction('#remote-storage', 'remote'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
-    { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'paste' } },
-    { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'connections', state: 'browse' } },
+    { ...ADD, demo: { scene: 'main', page: 'library', focus: 'add' } },
+    { at: ['.rs-dialog .rs-form', 'dialog[open]'], demo: { scene: 'main', page: 'resources', focus: 'paste' } },
+    { at: ['.rs-dialog .rs-body', 'dialog[open]'], demo: { scene: 'main', page: 'resources', focus: 'connections', state: 'added' } },
     { demo: { scene: 'main', page: 'library', focus: 'card', state: 'added' } },
   ], {
     zh: ['连接自己的文件库', '用个人连接浏览自己保存在 NAS 或网盘里的文件。', [
-      '在「库」左下角点「＋ 添加」，选择「外部网站 / NAS / 网盘」。旧版库点工具栏的云朵图标。',
-      '点「添加连接」，把网址、网盘分享链接或 NAS 地址粘贴进去，点「测试连接」，通过后点「添加连接」。要登录的填用户名和密码。',
-      '打开刚添加的连接，检查能否看到自己的文件夹。',
+      '在「库」左下角点「＋ 添加」。',
+      '粘贴网址或 NAS 地址，选好里面有什么，点「添加」。要登录的点「要登录」，填上账号。',
+      '加好的都在下面这张列表里，点名字就能打开，看看能不能看到自己的文件夹。',
       '回到库，点作品封面打开详情。']],
     en: ['Connect your storage', 'Use a personal connection to browse your own files on a NAS or cloud drive.', [
-      'In Library, choose + Add → Websites / NAS / Cloud drive at the bottom left. In the old library, click the cloud icon on the toolbar.',
-      'Click Add connection, paste the address, the share link or the NAS address, click Test connection and, once it passes, Add connection. Fill in user name and password if it asks you to sign in.',
-      'Open the new connection and check that you can see your folders.',
+      'In Library, click + Add at the bottom left.',
+      'Paste a web or NAS address, pick what is inside and click Add. If it needs a login, fill in your account there too.',
+      'Everything you added is in the list below. Click a name to open it and check that you can see your folders.',
       'Return to the library and select a cover to see its details.']],
     ja: ['自分のストレージに接続', '自分の接続を設定して、NAS やクラウドに保存したファイルを確認します。', [
-      '「ライブラリ」の左下で「＋ 追加」→「外部サイト / NAS / クラウド」を選びます。旧版ではツールバーの雲のアイコンを押します。',
-      '「接続を追加」でアドレス、共有リンク、NAS のアドレスを貼り付け、「接続テスト」が通ったら「接続を追加」。ログインが必要ならユーザー名とパスワードを入れます。',
-      '追加した接続を開き、自分のフォルダーが表示されるか確認します。',
+      '「ライブラリ」の左下で「＋ 追加」を押します。',
+      'URL か NAS のアドレスを貼り付け、中身の種類を選んで「追加」。ログインが必要なら、そこでアカウントも入れます。',
+      '追加したものは下の一覧に並びます。名前を押すと開くので、自分のフォルダーが見えるか確認します。',
       'ライブラリに戻り、表紙を選んで作品の詳細を開きます。']],
   }),
   topic('add-sites', 'start', { seconds: 30, keys: '正版商店 购买 网站 official stores store links 公式ストア 購入' }, [
-    { ...libraryAction('#remote-storage', 'remote'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
+    { ...libraryAction('#remote-storage', 'remote-storage'), demo: { scene: 'main', page: 'library', focus: 'remote' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'sites' } },
     { at: ['dialog[open]', '.remote-games'], demo: { scene: 'main', page: 'remote', focus: 'sites' } },
     { demo: { scene: 'main', page: 'detail', focus: 'japanese' } },
   ], {
     zh: ['浏览正版商店', '在库里打开商店。', [
-      '在「库」左下角点「＋ 添加」，打开「外部网站 / NAS / 网盘」。',
+      '在「库」左下角点「更多」，打开「外部网站 / NAS / 网盘」。旧版库点工具栏的云朵图标。',
       '在「正版商店」里选择商店，第一次打开时请先阅读提示。',
       '确认商店地址后，在商店里搜索作品，查看支持的语言和发行版本。',
       '安装后将本机游戏添加到库，在详情页检查启动程序。']],
     en: ['Browse official stores', 'Open a store from your library.', [
-      'Select + Add in Library, then Websites / NAS / Cloud drive.',
+      'Select More at the bottom left of Library, then Websites / NAS / Cloud drive. In the old library, click the cloud icon on the toolbar.',
       'Choose a store under Official stores and review the notice on first use.',
       'Check the store address, search for the title and confirm the available languages and editions.',
       'After installation, add the local game to your library and check the executable on its details page.']],
     ja: ['公式ストアを見る', 'ライブラリからストアを開きます。', [
-      '「ライブラリ」左下の「＋ 追加」から「外部サイト / NAS / クラウド」を開きます。',
+      '「ライブラリ」左下の「その他」から「外部サイト / NAS / クラウド」を開きます。旧版ではツールバーの雲のアイコンを押します。',
       '「公式ストア」からストアを選び、初回は案内を確認します。',
       'ストアのアドレスを確認して作品を検索し、対応言語とエディションを確認します。',
       'インストール後に PC のゲームを追加し、作品ページで起動プログラムを確認します。']],
@@ -455,15 +453,15 @@ export const TOPICS = [
     zh: ['什么是 Anki', '免费的记忆卡片软件：快忘的时候再给你看一遍。', [
       'Anki 按遗忘规律安排复习：记得牢的隔很久才出现，快忘的很快再出现，每天只刷到期的卡。',
       'MeguLit 把游戏里查过的词做成卡片：正面是词和那句台词，背面是读音、释义，还能带截图和配音。',
-      '不用 Anki 也行：MeguLit 自带「学习 → 复习」。想在手机上复习、和别的卡组一起管，就用 Anki。']],
+      '不用 Anki 也行：MeguLit 自带「学习 → 背词」。想在手机上复习、和别的卡组一起管，就用 Anki。']],
     en: ['What is Anki?', 'A free flashcard program that shows you a card again just before you would forget it.', [
       'Anki spaces reviews by how well you remember: cards you know come back much later, shaky ones soon, and each day you only see the cards that are due.',
       'MeguLit turns words you looked up in a game into cards: the word and its line on the front, reading and meaning on the back, with a screenshot and the voice if there is one.',
-      'You can do without it: MeguLit has its own Learn → Review. Use Anki to review on your phone or next to your other decks.']],
+      'You can do without it: MeguLit has its own Learn → Flashcards. Use Anki to review on your phone or next to your other decks.']],
     ja: ['Anki とは', '忘れかけたころにもう一度見せてくれる、無料の暗記カードソフトです。', [
       'Anki は覚え具合に合わせて復習の間隔を決めます。よく覚えたカードはしばらく出ず、怪しいカードはすぐまた出て、毎日は期限のカードだけを見ます。',
       'MeguLit はゲームで引いた単語をカードにします。表は単語と台詞、裏は読みと意味。スクショやボイスも付けられます。',
-      'Anki がなくても、MeguLit には「学習 → 復習」があります。スマホで復習したい、ほかのデッキと一緒に管理したいなら Anki を。']],
+      'Anki がなくても、MeguLit には「学習 → 暗記」があります。スマホで復習したい、ほかのデッキと一緒に管理したいなら Anki を。']],
   }),
   topic('anki-install', 'anki', { seconds: 40, keys: 'Anki 安装 下载 AnkiConnect 插件 2055492159 install add-on download インストール アドオン' }, [
     { demo: { scene: 'main', page: 'anki', focus: 'download' } },
@@ -531,27 +529,27 @@ export const TOPICS = [
       '一文ごとカードにするなら、文をドラッグしてから「Anki」。',
       '追加できないときは「Anki とつなぐ」を見て、Anki にエラーが出ていないか確認します。']],
   }),
-  topic('anki-review', 'anki', { seconds: 20, keys: '复习 刷卡 到期 每天 review due daily 復習 期限' }, [
+  topic('anki-review', 'anki', { seconds: 20, keys: '背词 复习 刷卡 到期 每天 review flashcards due daily 暗記 復習 期限' }, [
     { ...LEARN('review'), act: 'click', demo: { scene: 'main', page: 'learning', tab: 'review', focus: 'card' } },
     { ...LEARN('review'), demo: { scene: 'main', page: 'learning', tab: 'review', focus: 'settings' } },
     { demo: { scene: 'main', page: 'anki', focus: 'study' } },
     { demo: { scene: 'main', page: 'learning', tab: 'review', focus: 'count' } },
   ], {
-    zh: ['复习', '每天刷一会儿到期的卡，比一次加很多新卡有用。', [
-      '主界面「学习 → 复习」刷今天到期的卡；不开 Anki 也能复习。',
-      '右上角「Anki 设置」打开翻面自动播放，听着复习更快。',
+    zh: ['背词', '每天刷一会儿到期的卡，比一次加很多新词有用。', [
+      '主界面「学习 → 背词」刷今天到期的卡；不开 Anki 也能复习。',
+      '选好「翻面后播放」什么，听着背更快。',
       '在 Anki 里复习：点卡组的「学习」，按记得的程度点「重来 / 困难 / 良好 / 简单」。',
-      '每天 10 分钟就够，别一次加太多新卡。']],
-    en: ['Review', 'A few minutes on the due cards every day beats adding lots of new ones at once.', [
-      'Learn → Review in the main window goes through today’s due cards, with or without Anki.',
-      'Anki settings at the top right turns on audio when a card flips: reviewing by ear is quicker.',
+      '每天 10 分钟就够，别一次加太多新词。']],
+    en: ['Flashcards', 'A few minutes on the due cards every day beats adding lots of new words at once.', [
+      'Learn → Flashcards in the main window goes through today’s due cards, with or without Anki.',
+      '“Play after turning” picks what plays when a card flips: reviewing by ear is quicker.',
       'Reviewing in Anki: click Study on the deck and answer Again / Hard / Good / Easy by how well you knew it.',
-      'Ten minutes a day is plenty; do not add too many new cards at once.']],
-    ja: ['復習', '新しいカードを一度に増やすより、毎日少しずつ期限のカードを。', [
-      'メイン画面の「学習 → 復習」で今日のカードを復習します。Anki がなくても大丈夫です。',
-      '右上の「Anki 設定」で裏返したとき自動再生をオンにすると、耳で速く復習できます。',
+      'Ten minutes a day is plenty; do not add too many new words at once.']],
+    ja: ['暗記', '新しいカードを一度に増やすより、毎日少しずつ期限のカードを。', [
+      'メイン画面の「学習 → 暗記」で今日のカードを復習します。Anki がなくても大丈夫です。',
+      '「裏面で再生」するものを選ぶと、耳で速く復習できます。',
       'Anki で復習するなら、デッキの「勉強する」を押し、覚え具合で「もう一度 / 難しい / 正解 / 簡単」を選びます。',
-      '1 日 10 分で十分。新しいカードを一度に入れすぎないこと。']],
+      '1 日 10 分で十分。新しい単語を一度に入れすぎないこと。']],
   }),
 
   /* ---------- 学习 ---------- */

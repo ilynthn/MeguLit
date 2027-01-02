@@ -61,7 +61,7 @@ function source(db, id, episode, time) {
   const store = require('./store.cjs');
   try {
     const work = store.row(db, id), one = store.episode(db, work.id, episode), at = (work.ref.seasons || []).findIndex(season => season.id === work.ref.item);
-    return { kind: 'video', workId: work.id, title: work.title, season: require('./names.cjs').parse(work.title).season ?? (at >= 0 ? at + 1 : null), episode: one.number, episodeTitle: one.title, time: Number.isFinite(time) && time >= 0 ? Math.round(time * 100) / 100 : null };
+    return { kind: 'video', workId: work.id, title: work.title, season: require('./names.cjs').parse(work.title).season ?? (at >= 0 ? at + 1 : null), episode: one.number, episodeTitle: (work.info && JSON.parse(work.info).titles?.rows[one.episode_id]?.own) || one.title, time: Number.isFinite(time) && time >= 0 ? Math.round(time * 100) / 100 : null };
   } catch { return null; }
 }
 async function stop(root) { const host = hosts.get(root); hosts.delete(root); await host?.stop(); }

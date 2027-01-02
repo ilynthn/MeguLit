@@ -10,15 +10,17 @@ const native = require('./native.cjs');
 const library = require('../library.cjs');
 const pictures = require('../picture-pages.cjs');
 const storage = require('../source/storage.cjs');
+const names = require('../../resources/search.cjs');
 const { error } = conn;
 
-const adapters = { opds: opds.browse, komga: native.komga, lanraragi: native.lanraragi };
+const fileServer = require('./files.cjs');
+const adapters = { files: fileServer.browse, opds: opds.browse, komga: native.komga, lanraragi: native.lanraragi };
 const hash = value => createHash('sha256').update(value).digest('hex');
 const stores = new WeakMap();
 const transfers = new Set();
 function state(ctx) {
   const owner = ctx.runtime || ctx.db;
-  if (!stores.has(owner)) stores.set(owner, { links: new Map(), streams: new Map(), busy: new Map() });
+  if (!stores.has(owner)) stores.set(owner, { links: new Map(), streams: new Map(), busy: new Map(), catalogs: new Map() });
   return stores.get(owner);
 }
 function requireLibrary(root, source) {
@@ -29,6 +31,13 @@ function cancelTransfers(root, source, reason) {
     if (transfer.root === root && (source === null || transfer.source === source)) transfer.controller.abort(error(reason));
   }
 }
+/* 这个书库删了、停用了或者换了地址：停下正在传的，忘掉以前给出去的链接 */
+function release(ctx, source) {
+  cancelTransfers(ctx.root, source, 'LIBRARY');
+  state(ctx).catalogs.delete(source);
+  for (const [id, session] of state(ctx).streams) if (session.source === source) state(ctx).streams.delete(id);
+  for (const [id, ref] of state(ctx).links) if (ref.libraryId === source) state(ctx).links.delete(id);
+}
 function bookClient(ctx, source) {
   const { root } = ctx, owner = ctx.runtime || ctx.db, session = state(ctx);
   function checkConnection() {
@@ -37,6 +46,7 @@ function bookClient(ctx, source) {
   }
   checkConnection();
   const config = conn.load(root, source, ctx.crypt);
+  if (conn.files.includes(config.protocol) || config.protocol === 'video-dav') return fileServer.open(root, source, config, checkConnection);
   if (!conn.books.includes(config.protocol)) throw error('LIBRARY');
   const net = conn.client(config);
   async function transfer(options, send) {
@@ -70,12 +80,34 @@ function link(ctx, libraryId, ref) {
   return entry.value;
 }
 
+/* 目录没有搜索接口：把它一页一页翻一遍，书名留在内存里搜。翻到时限就先用已经翻到的，下次搜接着翻 */
+const SWEEP = { feeds: 400, books: 20000, time: 15000, fresh: 3600000 };
+async function sweep(ctx, libraryId, net, query) {
+  const { catalogs } = state(ctx), until = Date.now() + SWEEP.time, words = names.wordsOf(query);
+  let book = catalogs.get(libraryId);
+  if (!book || Date.now() - book.at > SWEEP.fresh) catalogs.set(libraryId, book = { at: Date.now(), pending: [{}], seen: new Set(), items: new Map(), busy: Promise.resolve() });
+  const walk = async () => {
+    while (book.pending.length && book.seen.size < SWEEP.feeds && book.items.size < SWEEP.books && Date.now() < until) {
+      const target = book.pending[0], page = await adapters[net.protocol](net, target, '');
+      net.checkConnection();
+      book.pending.shift();
+      for (const item of page.items) if (item.kind === 'book') book.items.set(item.key, item);
+      for (const next of [page.next, ...page.items.filter(item => item.kind === 'folder').map(item => item.target)]) if (next?.url && !book.seen.has(next.url)) { book.seen.add(next.url); book.pending.push(next); }
+    }
+  };
+  book.busy = book.busy.catch(() => {}).then(walk);
+  await book.busy;
+  return { items: [...book.items.values()].filter(item => words.every(word => names.fold(item.title + item.author).includes(word))).slice(0, 60) };
+}
 async function browse(ctx, libraryId, net, query, ref) {
   const cursor = ref ? link(ctx, libraryId, ref) : { target: {} };
   const target = cursor.target;
   if (!target) throw error('EXPIRED');
   query = cursor.query ?? query;
-  const result = await adapters[net.protocol](net, target, query);
+  const result = await adapters[net.protocol](net, target, query).catch(reason => {
+    if (reason.message !== 'HOSTED_SEARCH' || cursor.query !== undefined) throw reason;
+    return sweep(ctx, libraryId, net, query);
+  });
   net.checkConnection();
   const items = result.items.filter(item => item.title).map(item => ({
     kind: item.kind, ...(item.stream || item.file?.ext === 'cbz' ? { bookKind: 'comic' } : {}),
@@ -123,6 +155,7 @@ function resolveItem(protocol, net, item, save = false) {
 }
 
 async function offlineFile(net, item, onProgress) {
+  if (item.file?.path) return { ext: item.file.ext, bytes: await fileServer.download(net, item, library.limitOf('.' + item.file.ext), onProgress) };
   if (item.file) {
     const { bytes } = await net.request(item.file.href, { max: library.limitOf('.' + item.file.ext), onProgress });
     return { ext: item.file.ext, bytes };
@@ -203,12 +236,12 @@ async function dispatch(request, ctx) {
     requireLibrary(root, source);
     if (op === 'remove') {
       conn.remove(root, source);
-      cancelTransfers(root, source, 'LIBRARY');
-    } else conn.allowHttp(root, source, request.origin, crypt);
+      release(ctx, source);
+      return { removed: true };
+    }
+    conn.allowHttp(root, source, request.origin, crypt);
     for (const [id, session] of state(ctx).streams) if (session.source === source) state(ctx).streams.delete(id);
-    if (op === 'allowHttp') return { allowed: true };
-    for (const [id, ref] of state(ctx).links) if (ref.libraryId === source) state(ctx).links.delete(id);
-    return { removed: true };
+    return { allowed: true };
   }
   const net = bookClient(ctx, source);
   if (op === 'httpOrigin') return { origin: new URL(net.address).origin };
@@ -235,4 +268,4 @@ function invalidate(runtime, root) {
   stores.delete(runtime);
   cancelTransfers(root, null, 'EXPIRED');
 }
-module.exports = { dispatch: controlled(dispatch), readPage: controlled(readPage), invalidate };
+module.exports = { dispatch: controlled(dispatch), readPage: controlled(readPage), invalidate, release };

@@ -10,15 +10,15 @@ import {fxPref} from './fx-prefs.js';
 const W={
  zh:{xp:'经验',today:'今日',sectionToday:'本页今日',full:'今日已到上限',growth:'成长',toNext:n=>`离 Lv.${n} 还差`,levelUp:'升级',classUp:'可以转职了',classGo:'去转职',close:'继续',gain:n=>`+${n} 经验`,streak:n=>`连对 +${n}`,
   ctx:{reviewed:n=>`今日复习 ${n} 张`,kana:(h,k,of)=>`平假名 ${h} / ${of} · 片假名 ${k} / ${of}`,learned:n=>`已掌握 ${n} 课`,mastered:n=>`已掌握 ${n} 词`,steps:n=>`今日升级 ${n} 档`,collected:n=>`从阅读收录 ${n} 词`,sentences:n=>`已收藏 ${n} 句`,lookups:n=>`今日查词 ${n}`,trash:'恢复的词不会重复计经验'},
-  sec:{read:'阅读',review:'复习',kana:'五十音',grammar:'语法',words:'单词',insights:'读过的词',sentences:'句子',dictionary:'词典',bonus:'奖励'},
+  sec:{read:'阅读',review:'背词',kana:'五十音',grammar:'语法',words:'单词',insights:'读过的词',sentences:'句子',dictionary:'词典',bonus:'奖励'},
   moment:{reached:n=>`到达 Lv.${n}`,next:(n,x)=>`下一级 Lv.${n} · 还差 ${x} 经验`}},
  ja:{xp:'経験値',today:'今日',sectionToday:'このページ 今日',full:'今日の上限に到達',growth:'成長',toNext:n=>`Lv.${n} まで`,levelUp:'レベルアップ',classUp:'転職できます',classGo:'転職する',close:'続ける',gain:n=>`+${n} 経験値`,streak:n=>`連続正解 +${n}`,
   ctx:{reviewed:n=>`今日の復習 ${n} 枚`,kana:(h,k,of)=>`ひらがな ${h} / ${of} · カタカナ ${k} / ${of}`,learned:n=>`習得 ${n} 課`,mastered:n=>`習得 ${n} 語`,steps:n=>`今日のランクアップ ${n}`,collected:n=>`読書から登録 ${n} 語`,sentences:n=>`保存 ${n} 文`,lookups:n=>`今日の検索 ${n}`,trash:'復元した語に経験値は重複して付きません'},
-  sec:{read:'読書',review:'復習',kana:'五十音',grammar:'文法',words:'単語',insights:'読んだ語彙',sentences:'文',dictionary:'辞書',bonus:'ボーナス'},
+  sec:{read:'読書',review:'暗記',kana:'五十音',grammar:'文法',words:'単語',insights:'読んだ語彙',sentences:'文',dictionary:'辞書',bonus:'ボーナス'},
   moment:{reached:n=>`Lv.${n} に到達`,next:(n,x)=>`次は Lv.${n} · あと ${x} 経験値`}},
  en:{xp:'XP',today:'Today',sectionToday:'Here today',full:'Daily limit reached',growth:'Growth',toNext:n=>`to Lv.${n}`,levelUp:'Level up',classUp:'Class change unlocked',classGo:'Change class',close:'Continue',gain:n=>`+${n} XP`,streak:n=>`streak +${n}`,
   ctx:{reviewed:n=>`${n} cards today`,kana:(h,k,of)=>`Hiragana ${h} / ${of} · Katakana ${k} / ${of}`,learned:n=>`${n} lessons mastered`,mastered:n=>`${n} words mastered`,steps:n=>`${n} steps up today`,collected:n=>`${n} words from reading`,sentences:n=>`${n} sentences saved`,lookups:n=>`${n} lookups today`,trash:'Restored words do not earn XP again'},
-  sec:{read:'Reading',review:'Review',kana:'Kana',grammar:'Grammar',words:'Words',insights:'From reading',sentences:'Sentences',dictionary:'Dictionary',bonus:'Bonus'},
+  sec:{read:'Reading',review:'Flashcards',kana:'Kana',grammar:'Grammar',words:'Words',insights:'From reading',sentences:'Sentences',dictionary:'Dictionary',bonus:'Bonus'},
   moment:{reached:n=>`Lv.${n} reached`,next:(n,x)=>`Next: Lv.${n} · ${x} XP to go`}}};
 const lang=l=>l==='ja'||l==='en'?l:'zh';
 export const xpWords=locale=>W[lang(locale)];

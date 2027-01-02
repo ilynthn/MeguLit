@@ -72,14 +72,13 @@ test('ln-news network failure: a dead relay shows the error card, a dead site gi
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 
-test('daily page: 轻小说 tab in all three languages, source name beside every story',async()=>{
- const v=await import(pathToFileURL(path.join(__dirname,'..','web','daily-view.js')).href);
+test('今日页：三种界面语言都能点「小说」，每条新闻旁边有来源名',async()=>{
+ const v=await import(pathToFileURL(path.join(__dirname,'..','web','community-front.js')).href);
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
- const data={state:'ok',news:{items:[{title:'姫騎士様のヒモ',link:LINK,source:'ln-news.com',cat:'ln',summary:'',image:'',date:''},{title:'ギャルゲ',link:'https://x/y',source:'4Gamer.net',cat:'gal',summary:'',image:'',date:''}]},words:{words:[]}};
- for(const [locale,label] of [['zh','轻小说'],['ja','ライトノベル'],['en','Light novels']]){
-  const html=v.pageHTML(data,{locale,esc,cat:'ln'});
-  assert.match(html,new RegExp('data-dl-cat="ln"[^>]*>'+label+'<'));
+ const items=[{title:'姫騎士様のヒモ',link:LINK,source:'ln-news.com',cat:'ln',summary:'',image:'',date:''},{title:'ギャルゲ',link:'https://x/y',source:'4Gamer.net',cat:'gal',summary:'',image:'',date:''}];
+ for(const [locale,label] of [['zh','小说'],['ja','小説'],['en','Novels']]){
+  assert.match(v.frontSubRow(locale,esc,{type:'novel'}),new RegExp('data-cf-type="novel"[^>]*>'+label+'<'));
+  const html=v.topHTML(v.arrange(items,'novel',{locale}),{locale,esc});
   assert.match(html,/<b>ln-news\.com<\/b>/);assert.doesNotMatch(html,/4Gamer/);
  }
- assert.ok(v.pageHTML(data,{locale:'zh',esc,cat:'ln'}).indexOf('data-dl-cat="acg"')<v.pageHTML(data,{locale:'zh',esc,cat:'ln'}).indexOf('data-dl-cat="ln"'));
 });

@@ -87,6 +87,20 @@ test('plan finds only what MeguLit placed, and only shortcuts, registry values a
  fs.rmSync(f.base,{recursive:true,force:true});
 });
 
+test('the memory curve add-on is removed from Anki, other add-ons and a folder of the same name that is not ours stay',()=>{
+ const f=fixture(),ours=dir=>w(path.join(dir,'manifest.json'),'{"package":"megulit_curve"}');
+ const usual=path.join(f.e.appData,'Anki2','addons21'),moved=path.join(f.base,'My Anki','addons21'),foreign=path.join(f.base,'Third','addons21'),{DatabaseSync}=require('node:sqlite');
+ ours(path.join(usual,'megulit_curve'));w(path.join(usual,'2055492159','__init__.py'),'AnkiConnect');ours(path.join(moved,'megulit_curve'));w(path.join(foreign,'megulit_curve','__init__.py'),'not ours');
+ const file=path.join(f.root,'data','megulit.sqlite');fs.rmSync(file,{force:true});const db=new DatabaseSync(file);db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT)');
+ db.prepare('INSERT INTO meta VALUES (?,?)').run('anki-curve',JSON.stringify({places:[path.join(moved,'megulit_curve'),path.join(foreign,'megulit_curve'),path.join(moved,'2055492159'),f.untouched]}));db.close();
+ const p=U.plan({...opts(f),keepData:true});
+ assert.deepEqual(p.external.filter(x=>x.what==='anki-addon').map(x=>x.path).sort(),[path.join(usual,'megulit_curve'),path.join(moved,'megulit_curve')].sort());
+ U.execute({...p,games:[]},{registry:f.reg});
+ assert.deepEqual([has(path.join(usual,'megulit_curve')),has(path.join(moved,'megulit_curve'))],[false,false]);
+ assert.ok(has(path.join(usual,'2055492159','__init__.py'))&&has(path.join(foreign,'megulit_curve','__init__.py'))&&has(path.join(f.e.appData,'Anki2','collection.anki2')));
+ fs.rmSync(f.base,{recursive:true,force:true});
+});
+
 test('execute restores the games exactly, keeps user changes, and removes the rest (keep data)',()=>{
  const f=fixture();swap.toJapanese(f.root,'b',f.b,path.join(f.b,'clannad_sc.exe'));assert.equal(r(path.join(f.b,'seen.txt')),'jp-script');
  const calls=[];const p=U.plan({...opts(f),keepData:true});

@@ -170,26 +170,62 @@ test('轻小说 · AniList: the Worker request is refused, and the direct app ro
  urls.length=0;await charts.view(root,db,{board:'gal',source:'vndb'},{env:ENV,fetch:app});assert.ok(urls.every(u=>u.startsWith('https://relay.test/')));
 });
 
-test('page: three category tabs, a source switch, rows, and the credit line in all three languages',async()=>{
+test('page: every kind of work in one row, a source switch, rows, and the credit line in all three languages',async()=>{
  const view=await import(pathToFileURL(path.join(ROOT,'web','leaderboard-view.js')).href),cv=await import(pathToFileURL(path.join(ROOT,'web','charts-view.js')).href);
  const items=[{rank:1,id:'v2016',title:'装甲悪鬼村正',zh:'装甲恶鬼村正',score:9.02,votes:6444,year:2009,cover:'',url:'https://vndb.org/v2016',gameId:'g1'},{rank:2,id:'v2002',title:'STEINS;GATE',zh:'命运石之门',score:9.02,votes:17270,year:2009,cover:'data:image/jpeg;base64,AAAA',url:'https://vndb.org/v2002'},{rank:3,id:'v1',title:'CLANNAD',zh:'CLANNAD',score:8.9,votes:10,cover:'',url:'https://vndb.org/v1'}];
- view.setView({tab:'gal',sources:{gal:'vndb',ln:'bangumi',otome:'vndb'}});
+ view.setView({tab:'gal',sources:{gal:'vndb',ln:'bangumi',otome:'vndb'}});/* an old link to one list opens it under 作品榜 */
  const zh=view.leaderboardHTML({state:'ok',items,updatedAt:'2026-11-28T20:40:00.000Z'},'zh',esc);
- for(const tab of ['gal','ln','otome'])assert.match(zh,new RegExp(`data-lb-tab="${tab}"`));
- assert.match(zh,/data-lb-tab="gal" aria-pressed="true"[^>]*>Gal</);assert.match(zh,/>轻小说</);assert.match(zh,/>乙游</);
+ assert.match(zh,/data-lb-tab="works" aria-pressed="true"/);
+ assert.deepEqual([...zh.matchAll(/data-lb-chart="(\w+)"/g)].map(m=>m[1]),['gal','otome','ln','manga','anime','jdrama','usdrama','film']);
+ assert.match(zh,/data-lb-chart="gal" aria-pressed="true"/);for(const name of ['轻小说','乙游','漫画','番剧','日剧','美剧','电影'])assert.ok(zh.includes('>'+name+'<'),name);
  assert.match(zh,/data-lb-source="vndb" aria-pressed="true">VNDB/);assert.match(zh,/data-lb-source="bangumi" aria-pressed="false">Bangumi/);
  assert.match(zh,/装甲悪鬼村正（装甲恶鬼村正）/,'原名（中文名）');assert.match(zh,/>CLANNAD</,'no brackets when the names are the same');
  assert.match(zh,/data-lb-game-id="g1"/,'in the library: opens its detail page');assert.match(zh,/data-lb-open="https:\/\/vndb\.org\/v2002"/,'otherwise the source');
  assert.match(zh,/9\.02/);assert.match(zh,/17,270 人评价/);assert.match(zh,/<img src="data:image\/jpeg;base64,AAAA"/);
- const credit={zh:/排名数据来自 <button[^>]*data-lb-open="https:\/\/vndb\.org"[^>]*>VNDB<\/button>，按其公开数据整理，与 MeguLit 无关，排名不代表 MeguLit 的立场/,
-  ja:/ランキングのデータは <button[^>]*>VNDB<\/button> の公開データをもとに整理したもので、MeguLit とは関係がなく、MeguLit の見解を示すものではありません/,
-  en:/Ranking data comes from <button[^>]*>VNDB<\/button> and is compiled from its public data\. It has nothing to do with MeguLit, and the ranking does not reflect MeguLit&#39;s views/};
- for(const [loc,re] of Object.entries(credit)){for(const state of ['ok','stale','error','pending']){const html=view.leaderboardHTML({state,items:state==='ok'||state==='stale'?items:[],updatedAt:'2026-11-28T20:40:00.000Z'},loc,esc);assert.match(html,re,`${loc}/${state}: credit line`);}}
+ const credit={zh:/data-lb-open="https:\/\/vndb\.org" title="排名数据来自 VNDB，按其公开数据整理，与 MeguLit 无关，排名不代表 MeguLit 的立场/,
+  ja:/ランキングのデータは VNDB の公開データをもとに整理したもので、MeguLit とは関係がなく、MeguLit の見解を示すものではありません/,
+  en:/Ranking data comes from VNDB and is compiled from its public data\. It has nothing to do with MeguLit, and the ranking does not reflect MeguLit&#39;s views/};
+ for(const [loc,re] of Object.entries(credit)){for(const state of ['ok','stale','error','pending']){const html=view.leaderboardHTML({state,items:state==='ok'||state==='stale'?items:[],updatedAt:'2026-11-28T20:40:00.000Z'},loc,esc);assert.match(html,re,`${loc}/${state}: credit line`);assert.equal((html.match(/VNDB/g)||[]).length-(html.match(/title="[^"]* · [^"]*VNDB[^"]*"/g)||[]).length,2,'the source is named once: in the switch, and in the hover text beside it');}}
  /* the credit names the source being shown */
  view.setView({tab:'ln',sources:{gal:'vndb',ln:'anilist',otome:'vndb'}});
- const ln=view.leaderboardHTML({state:'ok',items},'zh',esc);assert.match(ln,/排名数据来自 <button[^>]*data-lb-open="https:\/\/anilist\.co"[^>]*>AniList/);assert.doesNotMatch(ln,/轻小说排行/,'2026-12-16 no heading repeats the 轻小说 tab; the source is in the switch and the credit');
+ const ln=view.leaderboardHTML({state:'ok',items},'zh',esc);assert.match(ln,/data-lb-open="https:\/\/anilist\.co" title="排名数据来自 AniList/);assert.doesNotMatch(ln,/轻小说排行/,'2026-12-16 no heading repeats the 轻小说 tab; the source is in the switch and the credit');
  assert.match(view.leaderboardHTML({state:'stale',items,updatedAt:'2026-11-27T20:40:00.000Z'},'zh',esc),/显示的是上次保存的排名（2026-11-27）/);
  assert.match(view.leaderboardHTML(null,'zh',esc),/lb-loading/,'loading keeps the tab and source rows');
  assert.equal(cv.workName({title:'恋物語',zh:''}),'恋物語');
  view.setView({tab:'board'});
+});
+
+/* 2027-01-02 番剧、日剧、美剧、电影、漫画: the app reads these public rankings itself */
+const bgm=(id,name,more={})=>({id,name,name_cn:'',platform:'TV',date:'2011-04-06',meta_tags:['日本','TV'],tags:[],rating:{score:8.5,total:900},collection:{collect:10},images:{common:'https://lain.bgm.tv/pic/cover/c/'+id+'.jpg'},eps:24,...more});
+function video(t,{items=[bgm(1,'作品甲'),bgm(2,'作品乙',{eps:1})],down={}}={}){
+ const {root,db}=client(t),asked=[];
+ const fetcher=async(url,opt={})=>{const u=new URL(url);if(!/^(lain|s4)\./.test(u.host))asked.push(u.host+' '+(opt.body||''));
+  if(down[u.host])throw Error('NETWORK');
+  if(u.host==='api.bgm.tv')return reply({data:Number(u.searchParams.get('offset'))?[]:items});
+  if(u.host==='graphql.anilist.co')return reply({data:{Page:{media:[{id:7,title:{native:'作品丙'},averageScore:90,episodes:12,startDate:{year:2020},coverImage:{},stats:{scoreDistribution:[{amount:5}]}}]}}});
+  return {ok:true,status:200,headers:{get:()=>'image/jpeg'},arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer};};
+ const view=(board,source)=>require('../services/charts.cjs').view(root,db,{board,source},{env:{MEGULIT_RELAY_BASE:'https://relay.test'},fetch:fetcher});
+ return {root,db,asked,down,view};
+}
+test('直接读的榜单：一天只问一次，一家打不开只影响它自己，过期了又连不上就显示上次的',async t=>{
+ const v=video(t),{cacheFile}=require('../services/charts.cjs');
+ const first=await v.view('anime','bangumi');assert.equal(first.state,'ok');assert.deepEqual(first.items.map(x=>[x.rank,x.title,x.eps]),[[1,'作品甲',24],[2,'作品乙',1]]);
+ const n=v.asked.length;await v.view('anime','bangumi');assert.equal(v.asked.length,n,'同一天不再问');
+ v.down['api.bgm.tv']=true;
+ assert.equal((await v.view('jdrama','bangumi')).state,'error');assert.equal((await v.view('anime','anilist')).items[0].title,'作品丙','另一家照常');
+ const file=cacheFile(v.root,'anime','bangumi'),saved=JSON.parse(fs.readFileSync(file,'utf8'));saved.updatedAt='2026-12-01T00:00:00.000Z';fs.writeFileSync(file,JSON.stringify(saved));
+ const old=await v.view('anime','bangumi');assert.equal(old.state,'stale');assert.equal(old.items.length,2);assert.match(old.updatedAt,/^2026-12-01/);
+});
+test('直接读的榜单：不带库里的任何东西；没开成人向时不列成人条目，名次接着排',async t=>{
+ const v=video(t,{items:[bgm(1,'作品甲',{nsfw:true}),bgm(2,'作品乙')]}),r=await v.view('anime','bangumi');
+ assert.deepEqual(r.items.map(x=>[x.rank,x.title]),[[1,'作品乙']]);
+ for(const row of v.db.prepare('SELECT title FROM games').all())assert.ok(!v.asked.join().includes(row.title));
+});
+test('作品榜的行：年份、集数或卷数、电影的国家地区、在不在库里；不每行重复来源，悬停说明去哪',async()=>{
+ const {chartsHTML}=await import(pathToFileURL(path.join(ROOT,'web','charts-view.js')).href),one=(board,x,l='zh')=>chartsHTML({board,source:'bangumi',state:'ok',items:[{rank:1,title:'作品',score:8,votes:5,url:'https://bgm.tv/subject/1',...x}]},l,esc);
+ const small=html=>/<small>(.*?)<\/small>/.exec(html)[1].replace(/<[^>]*>/g,'');
+ assert.equal(small(one('anime',{year:2011,eps:24})),'2011 24 话');assert.equal(small(one('anime',{year:2011,eps:24},'en')),'2011 24 episodes');
+ assert.equal(small(one('manga',{year:1997,volumes:110})),'1997 110 卷');assert.equal(small(one('film',{year:2001,regions:['JP']})),'2001 日本');
+ assert.equal(small(one('anime',{year:2011,eps:24,mine:{kind:'video',id:'v1'}})),'2011 24 话 在库里');
+ const html=one('anime',{year:2011});assert.match(html,/title="作品 · [^"]*Bangumi/);assert.doesNotMatch(html.replace(/title="[^"]*"/g,''),/Bangumi/);
 });

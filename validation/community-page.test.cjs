@@ -30,7 +30,8 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
  await browser.send('Page.addScriptToEvaluateOnNewDocument',{source:`const STUB=${JSON.stringify(STUB)},VIEWS=${JSON.stringify(VIEWS)},CHART=${JSON.stringify(CHART)};window.__calls=[];
   window.__MEGULIT_TEST_TRANSPORT__=async(c,a)=>{if(c!=='service')return {};const q=a?.request||{};window.__calls.push(q.action);
    if(q.action==='forum_status'&&window.delayForum)return new Promise(resolve=>{window.finishForum=resolve;});
-   if(q.action==='leaderboard_view')return structuredClone(VIEWS[q.tab]||VIEWS.board);if(q.action==='charts_view')return structuredClone(CHART);
+   if(q.action==='leaderboard_view')return structuredClone(VIEWS[q.tab]||VIEWS.board);if(q.action==='charts_view')return {...structuredClone(CHART),board:q.board,source:q.source||CHART.source,items:q.board==='manga'?[{rank:1,id:'bgm:5',sid:'5',title:'漫画一',zh:'',score:8,votes:9,year:2020,cover:'',url:'https://bgm.tv/subject/5'}]:structuredClone(CHART.items)};
+   if(q.action==='home_subject')return {title:'漫画一'};if(q.action==='novel_wish_add'){window.wish=q;return {bookId:'b9'};}
    return q.action in STUB?structuredClone(STUB[q.action]):{};};`});
  await openAppPage(browser,'home','http://127.0.0.1:'+server.address().port+'/');
  const ev=expr=>browser.evaluate(expr);
@@ -41,15 +42,18 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
 
  /* every tab: the label only in the tab capsule; no title, eyebrow or plain text that is just the tab name; no profile chip */
  let hotWidths;
- for(const tab of ['board','hot','gal','ln','otome','forum','follow']){
+ for(const tab of ['front','forum','follow','board','works','hot']){
   await ev(`document.querySelector('.leaderboard-page [data-lb-tab="${tab}"]').click()`);
-  await until(`document.querySelector('#main')?.dataset.lbTab===${JSON.stringify(tab)}&&(b=>b&&b.children.length&&!b.querySelector('.lb-loading,.spinner')&&!b.classList.contains('is-loading'))(document.querySelector('.leaderboard-page .lb-body'))`,tab);
+  await until(`document.querySelector('#main')?.dataset.lbTab===${JSON.stringify(tab==='works'?'gal':tab)}&&(b=>b&&b.children.length&&!b.querySelector('.lb-loading,.spinner')&&!b.classList.contains('is-loading'))(document.querySelector('.leaderboard-page .lb-body'))`,tab);
   const r=JSON.parse(await ev(`JSON.stringify((()=>{const page=document.querySelector('.leaderboard-page'),track=page.querySelector('[data-lb-group="tab"]');
    const label=track.querySelector('[data-lb-tab="${tab}"]').textContent.trim();const pressed=track.querySelector('[aria-pressed="true"]')?.dataset.lbTab;
    const repeats=[...page.querySelectorAll('*')].filter(e=>!track.contains(e)&&e.tagName!=='BUTTON'&&!e.closest('button')&&e.offsetParent!==null&&e.textContent.trim().replace(/\\s*·.*$/,'')===label).map(e=>e.tagName+'.'+e.className);
    const chip=[...page.querySelectorAll('.lb-mychip,[data-lb-me],[data-lb-login]')].length+(/我的主页|注册 \\/ 登录/.test(page.innerText)?1:0);
    return {label,pressed,repeats,chip,end:page.querySelector('.lb-toprow-end')?.innerText.trim()||''};})())`));
   if(tab==='hot'){
+   /* 热词 opens on 今日 (the words of the day); the weekly list is a click away */
+   assert.equal(await ev("document.querySelector('[data-lb-category][aria-pressed=\"true\"]').dataset.lbCategory"),'today');
+   await ev("document.querySelector('[data-lb-category=\"word\"]').click()");await until("!!document.querySelector('.cm-trend-mini')",'the weekly list');
    const widths=JSON.parse(await ev("JSON.stringify([...document.querySelectorAll('.cm-trend-mini')].map(b=>[b.clientWidth,b.parentElement.clientWidth,b.scrollWidth]))"));
    assert.equal(widths.length,4);
    hotWidths=widths;
@@ -61,17 +65,26 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
   else assert.equal(r.end,'',`${tab}: the 交流 tools do not stay on other tabs`);
  }
 
+ /* 作品榜: the kind and the list you picked are remembered; 加入库 adds the book and the row then says so */
+ await ev("document.querySelector('[data-lb-tab=works]').click()");await until("!!document.querySelector('[data-lb-chart=manga]')",'作品榜');
+ await ev("document.querySelector('[data-lb-chart=manga]').click()");await until("!!document.querySelector('[data-lb-add]')",'漫画榜');
+ await ev("document.querySelector('[data-lb-add]').click()");await until("!document.querySelector('[data-lb-add]')&&!!document.querySelector('[data-lb-own=\"book:b9\"]')",'加入库');
+ assert.deepEqual(await ev('[window.wish.id,window.wish.bookKind]'),['5','comic']);
+ await ev("document.querySelector('[data-lb-source=anilist]').click()");await until("document.querySelector('[data-lb-source=anilist]')?.getAttribute('aria-pressed')==='true'",'换成 AniList');
+ await ev("document.querySelector('[data-lb-tab=follow]').click()");await until("document.querySelector('#main').dataset.lbTab==='follow'",'离开');
+ await ev("document.querySelector('[data-lb-tab=works]').click()");await until("document.querySelector('[data-lb-chart=manga]')?.getAttribute('aria-pressed')==='true'&&document.querySelector('[data-lb-source=anilist]')?.getAttribute('aria-pressed')==='true'",'回来还是上次选的');
+
  /* signed out, 发帖 and 我的帖子 open the login popup on top of the list */
  await ev(`document.querySelector('.leaderboard-page [data-lb-tab="forum"]').click()`);
  await until("!!document.querySelector('.leaderboard-page .lb-body .forum-list,.leaderboard-page .lb-body .lb-empty-state')&&!!document.querySelector('[data-forum-new]')",'交流 list');
  for(const [button,name] of [['[data-forum-new]','发帖'],['[data-forum-mine]','我的帖子']]){
   await ev(`document.querySelector('.leaderboard-page ${button}').click()`);
-  await until("!!document.querySelector('dialog.mg-login-dialog[open] [data-login-email]')",name+' opens the login popup');
-  const s=JSON.parse(await ev(`JSON.stringify({compose:!!document.querySelector('.leaderboard-page .cm-compose'),mine:document.querySelector('[data-forum-mine]').getAttribute('aria-pressed'),title:document.querySelector('dialog.mg-login-dialog h2').textContent})`));
+  await until("!!document.querySelector('dialog.mg-account-dialog[open] [data-ac]')",name+' opens the login popup');
+  const s=JSON.parse(await ev(`JSON.stringify({compose:!!document.querySelector('.leaderboard-page .cm-compose'),mine:document.querySelector('[data-forum-mine]').getAttribute('aria-pressed'),title:document.querySelector('dialog.mg-account-dialog .ac-tabs').textContent})`));
   assert.equal(s.compose,false,name+': still on the list behind the popup');assert.equal(s.mine,'false',name+': my posts not switched on while signed out');
   assert.match(s.title,/登录/,name+': the popup is the login');
-  await ev("document.querySelector('dialog.mg-login-dialog [data-login-close]').click()");
-  await until("!document.querySelector('dialog.mg-login-dialog')",name+' popup closes');
+  await ev("document.querySelector('dialog.mg-account-dialog [data-ac-close]').click()");
+  await until("!document.querySelector('dialog.mg-account-dialog')",name+' popup closes');
  }
  const stale=[];
  for(const signedIn of [true,false]){
@@ -82,8 +95,8 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
   await ev("document.querySelector('[data-lb-tab=hot]').click()");
   await until("!!document.querySelector('.cm-trend-mini')",'back to the weekly list');
   await ev("window.delayForum=false;window.finishForum({signedIn:"+signedIn+"});new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))");
-  stale.push(await ev("!!document.querySelector('dialog.mg-login-dialog,.cm-compose,[data-forum-new]')||!document.querySelector('.cm-trend-mini')"));
-  await ev("document.querySelector('dialog.mg-login-dialog [data-login-close]')?.click()");
+  stale.push(await ev("!!document.querySelector('dialog.mg-account-dialog,.cm-compose,[data-forum-new]')||!document.querySelector('.cm-trend-mini')"));
+  await ev("document.querySelector('dialog.mg-account-dialog [data-ac-close]')?.click()");
  }
  assert.deepEqual({stale,fullWidth:hotWidths.every(([w,p,s])=>w>150&&p-w<=16&&s<=w+1)},{stale:[false,false],fullWidth:true},JSON.stringify({stale,hotWidths}));
  assert.ok(!(await ev('window.__calls.includes("forum_post")')),'nothing is posted');

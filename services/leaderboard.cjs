@@ -534,7 +534,7 @@ async function view(root,db,request={},options={}){
  if(tab==='hot'){result.hot=await hotWords(root,{week:request.week||'',category:CATEGORIES.includes(request.category)?request.category:'word'},options);return result;}
  result.board=await fetchBoard(period,metric,{...options,root,now,game:request.game});
  /* 2026-11-28 按游戏 cards: library game, cover and Chinese name for each title, from what is already on this PC */
- if(result.board.state==='ok'&&Array.isArray(result.board.games)){const info=require('./charts.cjs').titleInfo(root,db,result.board.games.map(g=>g.title));result.board={...result.board,games:result.board.games.map((g,i)=>({...g,...info[i]}))};}
+ if(result.board.state==='ok'&&Array.isArray(result.board.games)){const info=require('./charts.cjs').titleInfo(root,db,result.board.games.map(g=>g.title));result.board={...result.board,games:await require('./reading-works.cjs').fill(root,result.board.games.map((g,i)=>({...g,...info[i]})),{fetch:options.fetch||fetch,env:options.env||process.env})};}
  if(result.board.state==='ok'&&result.board.feature)result.board.feature.cover=await featureCover(root,db,result.board.feature.title,options);
  /* E420 新收录单词: the week's top hot word, shown as a word you can look up */
  if(result.board.state==='ok'&&metric==='words'){try{const h=await hotWords(root,{category:'word'},options);const top=h.state==='ok'?await featuredWord(h.awards,learning):null;if(top)result.board.word={term:top.term,users:top.users};}catch{}}

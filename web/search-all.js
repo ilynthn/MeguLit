@@ -46,6 +46,25 @@ registerSearchProvider({ id:'site-index', kind:'games', name:null, search:async 
   }
 } });
 
+/* 「添加资源」里能直接搜、或者有文件名单的（services/resources/）：每条各搜各的，先到先给，慢的不拖快的。
+   小说漫画由小说那边的搜索管，这里给游戏和 media（影视、有声书）；没有名单的第一次边列边给。 */
+registerSearchProvider({ id:'resources', kind:'games', name:{ zh:'我的资源', en:'My resources', ja:'自分のリソース' }, search:async (query, { api, signal, emit }) => {
+  const call = (operation, values) => api('resource_library', { operation, ...values });
+  const { sources } = await call('sources');
+  await Promise.all(sources.map(async source => {
+    const seen = new Set();
+    try {
+      for (let cursor = 0; cursor !== null && !signal.aborted && seen.size < 60;) {
+        const page = await call('search', { id:source.id, query, cursor });
+        const items = page.items.filter(item => { const key = item.video || item.path; return !seen.has(key) && seen.add(key); })
+          .map(item => ({ name:item.name, title:item.name, resource:{ id:source.id, kind:item.kind, path:item.path, video:item.video } }));
+        for (const media of [false, true]) { const own = items.filter(item => (item.resource.kind !== 'game') === media); if (own.length) emit([{ name:source.name, tags:[], items:own, media }]); }
+        cursor = page.next;
+      }
+    } catch (error) { emit([{ name:source.name, tags:[], items:[], error:String(error?.message || error) }]); }
+  }));
+} });
+
 /* A runner for one search box. query(text) on every change: too short clears; otherwise onStart at once (the caller shows
    "searching" under its local results), then after `delay` ms every provider of `kinds` starts at the same time.
    Callbacks: onStart(words, count), onGroups(groups, provider), onProgress(done, total, provider), onFail(error, provider),

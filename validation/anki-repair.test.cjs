@@ -129,7 +129,7 @@ test('review page shows localized messages for ANKI_CLOSE_REQUIRED',async t=>{
   const connectBtn={setAttribute:noop};
   const elements={'[data-connect]':connectBtn,'[data-launch]':{},'[data-reconnect]':{},'[data-install-ask]':null};
   const querySelector=s=>elements[s]||null;
-  const landing={matches:()=>true,classList:{add:noop,remove:noop},removeAttribute:noop,querySelector};
+  const landing={matches:()=>true,classList:{add:noop,remove:noop},removeAttribute:noop,querySelector,querySelectorAll:()=>[]};
   const target={firstElementChild:landing,querySelector,querySelectorAll:()=>[connectBtn]};
   landing.parentElement=target;
   const toasts=[];

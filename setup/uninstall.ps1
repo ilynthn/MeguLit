@@ -150,21 +150,21 @@ $X = @{
  zh = @{ chipFiles='程序文件'; chipGames='要还原的游戏'; chipShortcuts='快捷方式'; chipReg='注册表项'
   cardProgram='删除程序'; cardProgramSub='{0} 里的程序、运行组件、缓存和日志'
   cardGames='还原游戏'; cardGamesSub='只把 MeguLit 改过的文件改回去，存档和其他文件不动'; more='还有 {0} 个游戏…'
-  cardTraces='清理痕迹'; tr_shortcuts='快捷方式 {0} 个'; tr_entry='「应用和功能」卸载项'; tr_paths='Windows 的程序路径记录 {0} 项'; tr_webview='WebView 用户数据'; tr_temp='临时文件 {0} 项'
+  cardTraces='清理痕迹'; tr_shortcuts='快捷方式 {0} 个'; tr_entry='「应用和功能」卸载项'; tr_paths='Windows 的程序路径记录 {0} 项'; tr_webview='WebView 用户数据'; tr_addon='Anki 里的记忆曲线插件'; tr_temp='临时文件 {0} 项'
   keepShort='账户登录、游戏库与阅读记录、生词本、设置、自定义封面和 Anki 程序会留在 {0}，以后把 MeguLit 装回这里就能接着用'
   details='查看完整清单'; detailsTitle='完整清单'; close='关闭'
   k_cfg='账户登录与设置'; k_db='游戏库、阅读记录、生词本'; k_assets='自定义封面'; k_secrets='中继密钥'; k_anki='Anki 程序'; ankiRunning='Anki 仍在运行。退出后可删除这个文件夹。'; failCard='这些没能处理'; sep='、'; okShort='MeguLit 已卸载'; keptHead='你的数据保留在这里'; openFolder='打开文件夹' }
  en = @{ chipFiles='program items'; chipGames='games to restore'; chipShortcuts='shortcuts'; chipReg='registry entries'
   cardProgram='Remove the program'; cardProgramSub='Program, runtime, caches and logs in {0}'
   cardGames='Restore games'; cardGamesSub='Only files MeguLit changed are put back; saves and other files stay'; more='{0} more…'
-  cardTraces='Clean up traces'; tr_shortcuts='{0} shortcut(s)'; tr_entry='Apps & features entry'; tr_paths='{0} program path record(s)'; tr_webview='WebView user data'; tr_temp='{0} temp item(s)'
+  cardTraces='Clean up traces'; tr_shortcuts='{0} shortcut(s)'; tr_entry='Apps & features entry'; tr_paths='{0} program path record(s)'; tr_webview='WebView user data'; tr_addon='Memory curve add-on in Anki'; tr_temp='{0} temp item(s)'
   keepShort='Sign-in, library, reading history, vocabulary, settings, custom covers and the Anki program stay in {0}; install MeguLit here again to continue'
   details='Show full list'; detailsTitle='Full list'; close='Close'
   k_cfg='Sign-in and settings'; k_db='Library, reading history, vocabulary'; k_assets='Custom covers'; k_secrets='Relay secrets'; k_anki='Anki program'; ankiRunning='Anki is still running. Close it before deleting this folder.'; failCard='Not handled'; sep=', '; okShort='MeguLit is uninstalled'; keptHead='Your data is kept here'; openFolder='Open folder' }
  ja = @{ chipFiles='プログラム項目'; chipGames='戻すゲーム'; chipShortcuts='ショートカット'; chipReg='レジストリ項目'
   cardProgram='プログラムを削除'; cardProgramSub='{0} のプログラム・実行コンポーネント・キャッシュ・ログ'
   cardGames='ゲームを元に戻す'; cardGamesSub='MeguLit が変更したファイルだけを戻します。セーブなどはそのまま'; more='ほか {0} 件…'
-  cardTraces='痕跡を整理'; tr_shortcuts='ショートカット {0} 個'; tr_entry='「アプリと機能」の項目'; tr_paths='プログラムパスの記録 {0} 件'; tr_webview='WebView ユーザーデータ'; tr_temp='一時ファイル {0} 件'
+  cardTraces='痕跡を整理'; tr_shortcuts='ショートカット {0} 個'; tr_entry='「アプリと機能」の項目'; tr_paths='プログラムパスの記録 {0} 件'; tr_webview='WebView ユーザーデータ'; tr_addon='Anki の記憶曲線アドオン'; tr_temp='一時ファイル {0} 件'
   keepShort='ログイン情報・ライブラリ・読書履歴・単語帳・設定・カスタムカバー・Anki プログラムは {0} に残ります。ここに入れ直せば続きから使えます'
   details='すべての項目を表示'; detailsTitle='すべての項目'; close='閉じる'
   k_cfg='ログイン情報と設定'; k_db='ライブラリ・読書履歴・単語帳'; k_assets='カスタムカバー'; k_secrets='リレーの鍵'; k_anki='Anki プログラム'; ankiRunning='Anki は実行中です。終了後にフォルダーを削除できます。'; failCard='処理できなかった項目'; sep='・'; okShort='アンインストールしました'; keptHead='データはここに残っています'; openFolder='フォルダーを開く' }
@@ -313,7 +313,8 @@ function Plan-Text {
   if ($sc.Count) { $parts += ($t.tr_shortcuts -f $sc.Count) }
   if (@($reg | Where-Object { $_.op -eq 'deleteKey' }).Count) { $parts += $t.tr_entry }
   $vals = @($reg | Where-Object { $_.op -ne 'deleteKey' }).Count; if ($vals) { $parts += ($t.tr_paths -f $vals) }
-  if (@($ext | Where-Object { $_.what -ne 'temp' }).Count) { $parts += $t.tr_webview }
+  if (@($ext | Where-Object { $_.what -notin 'temp', 'anki-addon' }).Count) { $parts += $t.tr_webview }
+  if (@($ext | Where-Object { $_.what -eq 'anki-addon' }).Count) { $parts += $t.tr_addon }
   $tmpN = @($ext | Where-Object { $_.what -eq 'temp' }).Count; if ($tmpN) { $parts += ($t.tr_temp -f $tmpN) }
   $cards += @{ accent = $C.muted; head = $t.cardTraces; sub = $(if ($parts.Count) { $parts -join '  ·  ' } else { $t.none.Trim('（','）','(',')') }); rows = @() }
   $script:model = @{ chips = $chips; cards = $cards }; $script:mode = 'plan'; $script:detail = Detail-Text

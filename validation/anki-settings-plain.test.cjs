@@ -46,7 +46,7 @@ test('with Anki not reachable the word book and template pickers say so and offe
  assert.equal(page.introFirst,true,'the note on what Anki is comes before the settings');
  assert.equal(page.guideAfterIntro,true,'the 连上 Anki guide follows it');
  assert.equal(page.text,false,'no 制卡牌组 / 笔记类型 jargon on the page');
- assert.equal(page.gold,'存进单词本「MeguLit › 游戏」');
+ assert.equal(page.gold,'存进单词本「MeguLit › 游戏 › 作品名」');
  /* 检查 Anki 连接 answers in plain words */
  await evaluate(`(()=>{[...document.querySelectorAll('.anki-tools button')].find(b=>/检查 Anki 连接/.test(b.textContent)).click();return 1;})()`);
  const said=await until('the check result',`document.querySelector('.anki-check-result[data-state=bad]')?.textContent||''`);
@@ -55,9 +55,9 @@ test('with Anki not reachable the word book and template pickers say so and offe
 
 test('with Anki running the word book and template pickers list what Anki has',async t=>{
  /* a stand-in AnkiConnect on a local port: the decks and note types the pickers should offer */
- const http=require('node:http');const asked=[];let back=require('../core/anki.cjs').BACK;
- const anki=http.createServer((req,res)=>{let body='';req.on('data',d=>body+=d).on('end',()=>{const {action}=JSON.parse(body||'{}');asked.push(action);
-  const result={version:6,deckNames:['MeguLit','日本語::N2'],modelNames:['MeguLit','Basic'],modelTemplates:{'日本語':{Front:'',Back:back}}}[action]??null;res.setHeader('content-type','application/json');res.end(JSON.stringify({result,error:null}));});});
+ const http=require('node:http');const asked=[];let profiles=['Anna'],open='Anna',back=require('../core/anki.cjs').BACK;
+ const anki=http.createServer((req,res)=>{let body='';req.on('data',d=>body+=d).on('end',()=>{const {action,params}=JSON.parse(body||'{}');asked.push(action);if(action==='loadProfile')open=params.name;
+  const result={version:6,deckNames:open==='Ben'?['Ben の単語']:['MeguLit','日本語::N2'],getProfiles:profiles,getActiveProfile:open,getMediaDirPath:path.join(temp,open,'collection.media'),modelNames:['MeguLit','Basic'],modelTemplates:{'日本語':{Front:'',Back:back}}}[action]??null;res.setHeader('content-type','application/json');res.end(JSON.stringify({result,error:null}));});});
  await new Promise(r=>anki.listen(0,'127.0.0.1',r));
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megu-anki-plain-on-'));const root=path.join(temp,'root');fs.mkdirSync(root);
  const service=startService(root);let web,edge;
@@ -86,4 +86,15 @@ test('with Anki running the word book and template pickers list what Anki has',a
  const said=await until('the note is shown',`(()=>{const v=${note};return v?.seen&&v;})()`,15000);
  assert.match(said.text,/改过这个卡片模板的背面。MeguLit 会原样保留/);
  if(SHOTS){fs.mkdirSync(SHOTS,{recursive:true});await edge.send('Emulation.setFocusEmulationEnabled',{enabled:true});await evaluate(`document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});document.querySelector('.main .anki-edited-back').scrollIntoView({block:'center'})`);await sleep(1500);const r=await edge.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(SHOTS,'anki-edited-back.png'),Buffer.from(r.data,'base64'));}
+ /* 2027-01-02: choosing between Anki's own profiles is here and nowhere else, and only when there is something to choose */
+ assert.equal(await evaluate(`!!document.querySelector('.main [data-anki-user]')`),false,'one profile: nothing about profiles');
+ profiles=['Anna','Ben'];
+ await evaluate(`document.querySelector('.settings-nav [data-section=study]').click()`);await sleep(300);
+ await until('Anki 制卡 again',`(()=>{const b=document.querySelector('.settings-nav [data-section=anki]');if(!b)return false;b.click();return true;})()`);
+ assert.deepEqual(await until('the profile select',`(()=>{const s=document.querySelector('.main [data-anki-user]');return s&&{names:[...s.options].map(o=>o.textContent),now:s.value};})()`),{names:['Anna','Ben'],now:'Anna'});
+ if(SHOTS){await sleep(800);const r=await edge.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(SHOTS,'anki-user.png'),Buffer.from(r.data,'base64'));}
+ const tall=await evaluate(`(c=>c.scrollHeight-c.clientHeight)(document.querySelector('.main .settings-content'))`);console.log('# scroll',tall);
+ await evaluate(`(()=>{const s=document.querySelector('.main [data-anki-user]');s.value='Ben';s.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
+ await until('the word books of the other profile',`/已切换到「Ben」/.test(document.querySelector('.main .anki-user-said')?.textContent)&&[...document.querySelectorAll('.main select[data-anki-pick=ankiDeck] option')].some(o=>o.value==='Ben の単語')`);
+ assert.equal(open,'Ben');
 });

@@ -7,9 +7,10 @@ test('switching back to translation retries an incomplete article without reopen
  const profile=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-daily-reader-'));
  let browser;t.after(async()=>{try{await browser?.stop();}finally{await fs.promises.rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:150});}});
  browser=await startEdge(profile);
- /* the page has no server here: the module and the one it imports go in as data: URLs */
+ /* the page has no server here: the module and the two it imports go in as data: URLs */
  const lookupHost=fs.readFileSync(path.join(__dirname,'../web/lookup-host.js'),'base64');
- const source=Buffer.from(fs.readFileSync(path.join(__dirname,'../web/daily-view.js'),'utf8').replace("from './lookup-host.js'","from 'data:text/javascript;base64,"+lookupHost+"'")).toString('base64');
+ const miniFacts=fs.readFileSync(path.join(__dirname,'../web/mini-facts.js'),'base64');
+ const source=Buffer.from(fs.readFileSync(path.join(__dirname,'../web/daily-view.js'),'utf8').replace("from './lookup-host.js'","from 'data:text/javascript;base64,"+lookupHost+"'").replace("from './mini-facts.js'","from 'data:text/javascript;base64,"+miniFacts+"'")).toString('base64');
  const result=await browser.evaluate(`(async()=>{
   const {openReader}=await import('data:text/javascript;base64,${source}'),notices=[];
   let calls=0,loaded;
