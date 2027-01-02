@@ -45,11 +45,11 @@ test('the tag is looked for under every line, not only in the first picture of i
  placement.forgetDrawn();
 });
 function looker(browser,t,way='no name',profile=Profiles.profileFor({engine:'bgi',exe:'D:/g/Unknown.exe'})){
- const look=async(named,TEXT=LINE)=>{
+ const look=async(named,TEXT=LINE,{cell=CELL,tag=NAME}={})=>{
   const sent=[],placement=new OverlayPlacement({send:m=>{if(/^textPlace/.test(m.type))sent.push(m);}});
   placement.profile=profile;placement.configure({},{bound:true,clientWidth:1280,clientHeight:720});placement.on=placement.hiding=true;
-  placement.hook({type:'hookCharRects',engine:'bgi',line:1,hidden:true,sw:1280,sh:720,viewport:[0,0,0,0],text:TEXT,rects:[...TEXT].map((c,i)=>i<9?[60+i*CELL,TOP,CELL,CELL]:[60+(i-9)*CELL,TOP+48,CELL,CELL])});
-  const after=!named?null:way==='drawn by MeguLit'?{type:'textPlaceExtra',items:[{kind:'n',text:'水上由',rects:[0,1,2].map(i=>[NAME[0]+i*30,NAME[1],30,NAME[3]])}],client:[1280,720]}:way===TAG?(({boxes,tags})=>({type:'textPlaceDrawn',rects:boxes,tags,plain:720,frame:0,client:[1280,720]}))(require('../core/drawn-text.cjs').around(tagPicture(),firstRow)):way==='known before its own picture'?{type:'textPlaceDrawn',rects:null,over:[NAME],client:[1280,720]}:{type:'textPlaceDrawn',rects:[way===FRAME?[0,NAME[1],36,26]:way!=='read off the picture under a shorter name'?NAME:[4,NAME[1],46,NAME[3]]],plain:720,frame:0,client:[1280,720]};
+  placement.hook({type:'hookCharRects',engine:'bgi',line:1,hidden:true,sw:1280,sh:720,viewport:[0,0,0,0],text:TEXT,rects:[...TEXT].map((c,i)=>i<9?[60+i*cell,TOP,cell,cell]:[60+(i-9)*cell,TOP+48,cell,cell])});
+  const after=!named?null:way==='drawn by MeguLit'?{type:'textPlaceExtra',items:[{kind:'n',text:'水上由',rects:[0,1,2].map(i=>[tag[0]+i*30,tag[1],30,tag[3]])}],client:[1280,720]}:way===TAG?(({boxes,tags})=>({type:'textPlaceDrawn',rects:boxes,tags,plain:720,frame:0,client:[1280,720]}))(require('../core/drawn-text.cjs').around(tagPicture(),firstRow)):way==='known before its own picture'?{type:'textPlaceDrawn',rects:null,over:[tag],client:[1280,720]}:{type:'textPlaceDrawn',rects:[way===FRAME?[0,tag[1],36,26]:way!=='read off the picture under a shorter name'?tag:[4,tag[1],46,tag[3]]],plain:720,frame:0,client:[1280,720]};
   const page=await readerPage(browser);
   const seen=await page.evaluate(async({profile,sent,after,gone,TEXT,WORDS})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
    const cut=new RegExp(Object.keys(WORDS).join('|')+'|.','gsu');
@@ -84,7 +84,7 @@ for(const way of ['drawn by MeguLit','read off the picture','read off the pictur
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
  t.after(()=>browser.close());
  const look=looker(browser,t,way,profile);
- const plain=await look(false),seen=await look(true),told=JSON.stringify({plain,seen});t.diagnostic(told);const over=way===TAG?RIM:NAME[1]+NAME[3];
+ const plain=await look(false),seen=await look(true),told=JSON.stringify({plain,seen});t.diagnostic(told);const over=way===TAG?RIM:tag[1]+tag[3];
  assert.deepEqual(Object.keys(seen),['行','誰','知'],told);
  /* 2027-01-02 (S17): the name was read off the picture 0.3 s after the line, and the reading shrank from 12.7 to 8.6 px under the player's eyes */
  for(const w of ['行','誰','知'])assert.equal(seen[w].em,look.at[w],'a reading keeps its size while its sentence stands '+told);
@@ -94,12 +94,15 @@ for(const way of ['drawn by MeguLit','read off the picture','read off the pictur
  for(const w of ['行','誰','知']){assert.equal(seen[w].glyph,plain[w].glyph,'the Japanese stays '+told);assert.equal(seen[w].cell,plain[w].cell,told);}
  for(const w of ['誰','知'])assert.equal(seen[w].top,plain[w].top,'the second row is as it was '+told);
 });
-/* 2027-01-02 (S01, S34): half a character is left for the name over a spoken line while nobody has told where it is. That guess made the readings of the line
-   3 % smaller than those of every other one */
-test('the readings of a spoken line are as large as any other while its name is not known',{timeout:90000},async t=>{
+/* 2027-01-02: the size of the cloud's games, 23 px characters. S17: the name was read off the picture 0.3 s after the line, close over it, and the reading shrank
+   from 12.7 to 8.6 px under the player's eyes. S01, S34: half a character is left for the name over a spoken line while nobody has told where it is, and that
+   guess made the readings of the line 3 % smaller than those of every other one */
+const SMALL={cell:23,tag:[60,TOP-32,90,28]};
+for(const [name,named,text] of [['keep their size when its name is read off the picture later',true,LINE],['are as large as any other while its name is not known',false,'「'+LINE]])test('the readings of a spoken line in small characters '+name,{timeout:90000},async t=>{
  let chromium=null;try{({chromium}=require('./helpers/playwright.cjs'));}catch{return t.skip('playwright-core unavailable');}
  const browser=await chromium.launch({channel:'msedge',headless:true,args:['--window-position=-32000,-32000']});
  t.after(()=>browser.close());
- const seen=await looker(browser,t)(false,'「'+LINE);t.diagnostic(JSON.stringify(seen));
- assert.equal(seen.行.em,seen.誰.em);assert.ok(seen.行.size<seen.誰.size,'set flatter, or it would stand on the name');
+ const look=looker(browser,t,'read off the picture'),seen=await look(named,text,SMALL),told=JSON.stringify({at:look.at,seen});t.diagnostic(told);
+ assert.equal(seen.行.em,look.at.行,told);assert.equal(seen.行.em,seen.誰.em,told);assert.ok(seen.行.size<seen.誰.size,'set flatter, or it would stand on the name '+told);
+ assert.ok(seen.行.size>=seen.行.em*.45-.01,'and no flatter than can be read '+told);
 });
