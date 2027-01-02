@@ -9,7 +9,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {EventEmitter}=require('node:events'),{PassThrough}=require('node:stream');
 const {Matcher}=require('../services/original-text.cjs');
-const {SentencePieces,unfinished,continues}=require('../core/sentence-pieces.cjs');
+const {SentencePieces,joinRuns,unfinished,continues}=require('../core/sentence-pieces.cjs');
 const JA=["打","か","変","　街の喧噪の中に立っている時とは打って変わって、ここはとても静かだ……。","　こんな時間にこんな場所で過ごしている人間がいたとしたら……、","　それは間違いなく、サボりか、ニートか……、私だ。","yuki_000001","由岐","「ふぅ……」","yuki_000002_a","由岐","「やっぱり……いい女には、","ev0001_l","yuki_000002_b","たばこと","ev0001_l","yuki_000002_c","屋上と","yuki_000002_d","……そして\n","ev0001_l","ヒラヒラ服だわね……」","ev0001_l","　たばこの銘柄はマイナーなもの……誰も吸ってない様なものが好ましい。","bgm017","ev0001"];
 const ZH=["打","  ","变","  跟站在街上的喧嚣中时截然不同，这里非常安静……。","  如果说有什么人会在这种时间在这种地方闲晃的话……","  那肯定要么是逃课的，要么是NEET……要不然，就是我。 ","yuki_000001","由岐","「呼……」","yuki_000002_a","由岐","「果然……好女人要有的是， ","ev0001_l","yuki_000002_b","烟、 ","ev0001_l","yuki_000002_c","楼顶 ","yuki_000002_d","……还有\n ","ev0001_l","轻飘飘的衣服呀……」","ev0001_l","  烟的品牌是小众向的……但我很喜爱这种不会有人抽的烟。 ","bgm017","ev0001"];
 const flat=s=>String(s||'').replace(/\s+/g,'');
@@ -21,12 +21,12 @@ function rig(ja=JA,zh=ZH){
  const native=tmp('n-'),hook=tmp('h-');fs.writeFileSync(path.join(native,'HookBridge.exe'),'');for(const n of ['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(hook,n),'');
  const h=new HookNative({native,hook,logs:tmp('l-')},e=>events.push(e),()=>child,()=>clock);clearInterval(h.timer);
  h.start({pid:process.pid,hwnd:'1',name:'BGI',started:'1234567890123'});h.process=child;h.send=()=>{};
- const m=new Matcher(ja,zh);h.originalText={kind:'patch',resolve:text=>{const r=m.match(text);return r.japanese===undefined?r:{...r,translation:r.japanese,japanese:undefined};},near:()=>-1};
- const shown=[],translations=new Map();const notify=h.notify.bind(h);h.notify=s=>{if(typeof s.hookSource==='string'&&s.hookSource)shown.push(s.hookSource);return notify(s);};
- const emit=h.emit?.bind(h);h.emit=e=>{if(e?.type==='hookPatchTranslation')translations.set(flat(e.japanese),flat(e.chinese));return emit?.(e);};
+ const m=new Matcher(ja,zh);h.originalText={kind:'patch',resolve:(text,options)=>{const r=m.match(text,options);return r.japanese===undefined?r:{...r,translation:r.japanese,japanese:undefined};},near:()=>-1};
+ const shown=[],translations=new Map(),raw=new Map();const notify=h.notify.bind(h);h.notify=s=>{if(typeof s.hookSource==='string'&&s.hookSource)shown.push(s.hookSource);return notify(s);};
+ const emit=h.emit?.bind(h);h.emit=e=>{if(e?.type==='hookPatchTranslation'){translations.set(flat(e.japanese),flat(e.chinese));raw.set(flat(e.japanese),e.chinese);}return emit?.(e);};
  const feed=(text,gap=1500)=>{clock+=gap;h.source({type:'hookSource',text,sourceCode:'HS-1C@43B350:BGI.exe',sourceName:'EmbedBGI'},'EmbedBGI');};
  const hookName=(text,gap)=>{clock+=gap;out.write(JSON.stringify({type:'hookName',text})+'\n');};
- return {h,shown,translations,feed,hookName};
+ return {h,shown,translations,raw,feed,hookName};
 }
 
 test('the four pieces grow one line; the narration line after it is a new line; every stage has its translation',()=>{
@@ -167,4 +167,13 @@ test('the pieces grow one line also where the script holds each of them as a lin
  h.originalText=null;h.scriptSync=new ScriptLineSync([{records:script.map((text,index)=>({index,kind:/^　/.test(text)?'narration':'dialogue',text,voice:'yuki_'+index})),choices:[]}]);
  for(const t of script)feed(t);
  assert.deepEqual(shown.map(flat),[script[0],script[1],script[1]+'たばこと',script[1]+'たばこと屋上と',script[1]+'たばこと屋上と……そして',script[1]+'たばこと屋上と……そしてヒラヒラ服だわね……」',script[6],script[7],script[8]].map(flat));
+});
+
+test('the translation of a sentence that came in pieces is one running text, not one row per piece',()=>{
+ const {raw,feed}=rig();
+ for(const piece of ['「やっぱり……いい女には、','たばこと','屋上と','……そして\nヒラヒラ服だわね……」'])feed(piece);
+ assert.equal(raw.get('「やっぱり……いい女には、たばこと屋上と……そしてヒラヒラ服だわね……」'),'「果然……好女人要有的是，烟、楼顶……还有轻飘飘的衣服呀……」');
+ assert.equal(joinRuns(['"A good woman needs ','a smoke,','the rooftop…','and frills."']),'"A good woman needs a smoke, the rooftop… and frills."','words written with spaces keep them');
+ let t=0;const p=new SentencePieces(()=>t);p.take('s','「あのね、');t+=400;p.take('s','明日は','',Infinity,false,true);
+ assert.equal(p.inline('「あのね、\n明日は'),false,'pieces the engine puts on rows of their own keep the rows');
 });

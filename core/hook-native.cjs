@@ -99,7 +99,7 @@ function scriptSource(text){
  return marker?text.slice(0,marker.index).trimEnd():text;
 }
 const IslandSource=require('./island-source.js');
-const LineOnce=require('./line-once.js');const {PageText}=require('./page-text.cjs');const {SentencePieces}=require('./sentence-pieces.cjs');
+const LineOnce=require('./line-once.js');const {PageText}=require('./page-text.cjs');const {SentencePieces,PART,joinRuns}=require('./sentence-pieces.cjs');
 // Engines whose MeguLit DLL reports each sentence of a full-screen page (hookEngineLine): KiriKiri (E300), Ren'Py (E301),
 // and every other engine through the OCR page locator (E306, GalWindowBridge PageLocator.cs).
 const PAGE_ENGINES=new Set(['krkr','renpy','ocr']);
@@ -983,6 +983,8 @@ class HookNative{
    at the new position (a line the same everywhere is kept as before; a line found once is kept while it is near the reading position) */if(this.sourceCache.has(key)&&this.sourceCache.get(key).provider===provider){const c=this.sourceCache.get(key).r,at=typeof provider.position==='function'?provider.position():null;if(at==null||c.method==='same-text'||!Array.isArray(c.indices)||c.indices.at(-1)===at||c.method==='unique'&&near(c))return c;}
    const resolve=value=>{
     const separator=provider.kind==='patch'?Profiles.loadEngine(this.profile?.engine)?.patchSeparator?.(value,this.profile.source):undefined;
+    /* the parts of one sentence that came piece by piece read as one line, not one row per piece (core/sentence-pieces.cjs) */
+    if(separator===undefined&&provider.kind==='patch'&&this.sentencePieces?.inline?.(text)){const r=provider.resolve(value,{separator:PART});return typeof r?.translation==='string'?{...r,translation:joinRuns(r.translation.split(PART))}:r;}
     return separator===undefined?provider.resolve(value):provider.resolve(value,{separator});
    };
    const before=provider.save?.();let r=resolve(text);/* 2026-11-21 (千恋＊万花 中文版 r34: 「？？？　例のイベントって？」 missed the patch while the lines around it paired): the hook line can carry the
