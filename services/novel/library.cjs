@@ -802,7 +802,7 @@ function shelf(db, root, locale) {
 
 /* 库里「翻开的书」那一页：读到的那一段原文，只读，不改上次打开时间（chapter() 会改）。
    段落偏移和阅读器一致：只数非空段落的字符（novel-reader.js 的 data-off）。注音照缓存里的 ruby 区间一并给出。
-   正文没缓存（网文按需取）时 paragraphs 为空，页面只排这一话的标题。 */
+   正文没缓存时 paragraphs 为空：网文由 webnovel.excerpt 接着取（index.cjs），别的只排这一话的标题。 */
 const EXCERPT_CHARS = 240;
 function progressExcerpt(db, root, id) {
   const row = db.prepare('SELECT id FROM novels WHERE id=?').get(String(id || ''));

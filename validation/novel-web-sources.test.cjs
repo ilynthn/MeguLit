@@ -223,3 +223,30 @@ test('credits: the projects this feature learned from are in THIRD-PARTY.md and 
   assert.match(md, /auto-novel[^\n]*GPL-3\.0[^\n]*54bad223/);
   assert.match(md, /linovelib2epub[^\n]*AGPL-3\.0[^\n]*no code taken/);
 });
+
+test('库的大卡：网文显示读到的那几段原文（带作者注音），记下的那一块找不到就从这一话开头，取不到才只剩章名', async t => {
+  let db;
+  /* 先关库再删临时目录：清理按登记的先后走 */
+  t.after(() => db?.close());
+  const root = tempRoot(t), { dispatch } = require('../services/novel/index.cjs');
+  db = require('../services/store.cjs').openStore(root);
+  const chapters = [{ id: '1', title: 'プロローグ' }, { id: '2', title: '二話' }], log = [];
+  const id = require('../services/novel/library.cjs').addRemote(db, { source: 'syosetu', id: 'n4830bu', title: '本', language: 'ja', url: '', chapters });
+  const web = { proxy: '', fetcher: createFetcher({ root, transport: siteTransport(log), sleep: async () => {} }) };
+  const ask = place => dispatch({ action: 'novel_progress_excerpt', id, ...(place ? { place } : {}) }, { db, root, runtime: null, web });
+  const lines = syosetu.parseChapter(read('syosetu-chapter-1.html')).blocks.filter(block => block.t === 'p');
+  const first = await ask();
+  assert.equal(first.paragraphs[0].text, lines[0].text);
+  const at = await ask({ text: lines[2].text, nth: 0 });
+  assert.equal(at.paragraphs[0].text, lines[2].text, '从停下的那一段开始');
+  assert.equal((await ask({ text: '別の話の一文', nth: 0 })).paragraphs[0].text, lines[0].text);
+  const noted = lines.find(block => block.ruby?.some(part => part.rt)), part = noted.ruby.find(one => one.rt);
+  const [start, end, reading] = (await ask({ text: noted.text, nth: 0 })).paragraphs[0].ruby[0];
+  assert.deepEqual([noted.text.slice(start, end), reading], [part.text, part.rt]);
+  assert.equal(log.length, 1, '同一话只取一次，之后读缓存');
+  db.prepare('UPDATE novels SET last_opened_at=NULL WHERE id=?').run(id);
+  db.prepare('INSERT INTO novel_progress(novel_id,chapter_idx,char_offset,page,percent,updated_at) VALUES(?,1,0,0,1,1)').run(id);
+  const missing = await ask();
+  assert.deepEqual([missing.chapterTitle, missing.paragraphs], ['二話', []], '取不到：只有章名，不报错');
+  assert.equal(db.prepare('SELECT last_opened_at FROM novels WHERE id=?').get(id).last_opened_at, null, '只读，不算打开过');
+});

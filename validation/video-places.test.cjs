@@ -20,6 +20,9 @@ function film(req, res, data = MP4) {
 }
 const every = folder => fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter(one => one.isFile()).map(one => fs.readFileSync(path.join(one.parentPath, one.name), 'latin1')).join('\n');
 
+/* 显示出来的某种语言的那条轨 */
+const track = (data, tag) => data.lines?.find(one => !one.auto && !one.hidden && one.language.split('-')[0] === tag) || null;
+
 test('一堆文件按片名和季归成几部，各集按集数排', () => {
   const made = names.together(['Show S01E02.mkv', 'Show S01E10.mkv', 'Show S01E01.mkv', 'Show S02E01.mkv', '別の映画 1080p.mkv'].map(name => ({ id: name, name })), 'Anime');
   assert.deepEqual(made.map(one => [names.titled(one, 'zh'), one.files.map(file => file.number)]), [['Show', [1, 2, 10]], ['Show 第 2 季', [1]], ['別の映画', [null]]]);
@@ -56,7 +59,7 @@ test('WebDAV：翻文件夹、一季归成一部、同名字幕；转去别的�
   const { id } = await ask('video_add', { connection, id: inside[2].id }), { episodes, work } = await ask('video_detail', { id });
   assert.deepEqual([work.title, episodes.map(one => one.number)], ['Show', [1, 2]]);
   const play = await ask('video_play', { id, episode: episodes[0].id });
-  assert.deepEqual([play.tracks.study.cues.map(one => one.text), play.tracks.assist.cues.length], [LINES.map(one => one.text), 2]);
+  assert.deepEqual([track(play, 'ja').cues.map(one => one.text), track(play, 'zh').cues.length], [LINES.map(one => one.text), 2]);
   assert.equal((await (await fetch(play.source.url)).arrayBuffer()).byteLength, MP4.length); assert.ok(elsewhere.length && elsewhere.every(one => !one), '别的主机拿不到密码');
   const second = await ask('video_play', { id, episode: episodes[1].id }); assert.equal((await (await fetch(second.source.url)).arrayBuffer()).byteLength, MP4.length);
   assert.equal(/hanako|p%41|127\.0\.0\.1/.test(JSON.stringify([play, second, inside, top, work, episodes].map(one => ({ ...one, source: 0 })))), false);
@@ -136,9 +139,9 @@ test('旁边的字幕慢：先开播，到了自己补上；用户这时去选�
   });
   const { id: connection } = await ask('video_servers', { operation: 'connect', protocol: 'video-dav', address: home });
   const watch = async name => { const { id } = await ask('video_add', { connection, id: name }); return ask('video_play', { id, episode: (await ask('video_detail', { id })).episodes[0].id }); };
-  const from = Date.now(), play = await watch('a.mp4'); assert.ok(Date.now() - from < 850, `开播等了 ${Date.now() - from} 毫秒`); assert.equal(play.tracks.study?.cues?.length || 0, 0);
-  let later; for (let at = 0; at < 40 && !later?.tracks?.study?.cues?.length; at++) { await new Promise(done => setTimeout(done, 50)); later = await ask('video_cues', { session: play.session, version: play.version }); }
-  assert.deepEqual(later.tracks.study.cues.map(one => one.text), LINES.map(one => one.text));
-  await ask('video_subtitle', { session: play.session, role: 'study', subtitle: 'x0' }); assert.equal(wanted, 1);
-  const bad = await watch('b.mp4'); assert.equal(broken, 1); await assert.rejects(ask('video_subtitle', { session: bad.session, role: 'study', subtitle: 'x0' }), /VIDEO_/); assert.equal(broken, 2, '手动选时再试一次');
+  const from = Date.now(), play = await watch('a.mp4'); assert.ok(Date.now() - from < 850, `开播等了 ${Date.now() - from} 毫秒`); assert.equal(track(play, 'ja')?.cues?.length || 0, 0);
+  let later; for (let at = 0; at < 40 && !(later && track(later, 'ja')?.cues.length); at++) { await new Promise(done => setTimeout(done, 50)); later = await ask('video_cues', { session: play.session, version: play.version }); }
+  assert.deepEqual(track(later, 'ja').cues.map(one => one.text), LINES.map(one => one.text));
+  await ask('video_lines', { session: play.session, lines: [{ key: 'x0' }] }); assert.equal(wanted, 1);
+  const bad = await watch('b.mp4'); assert.equal(broken, 1); await assert.rejects(ask('video_lines', { session: bad.session, lines: [{ key: 'x0' }] }), /VIDEO_/); assert.equal(broken, 2, '手动选时再试一次');
 });

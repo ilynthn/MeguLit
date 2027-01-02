@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-/* 影视：库里只筛出影视时右栏的样子（library-theme-standard.js 的 kindViews），「原创」主题下是单独一页，画的是同一块。
+/* 影视：在库的影视分区里（video-library.js）是切换旁边那一排入口，「原创」主题下是单独一页，画的是同一块。
+   分区里接着看和片单由库来画（ctx.compact），这里只留贴链接、打开文件、各种来源、提示和组件。
    上面一个框贴链接就播，旁边打开文件、文件夹、连服务器；下面是接着看（上次停下的画面，点一下从那里继续）和片单。
    各种来源在这里翻目录、搜索：一页一页取，滚远了的海报卸掉，翻走就取消；点开看介绍不进库，加入或真的看过才进。
    这一块在库重画时原样搬过去（正在打的字、翻到哪里都还在），真的离开了才收掉。 */
 import { openPlayer, onDrop } from './video-player.js';
 import { videoWords, videoError, clock } from './video-i18n.js';
 import { VIDEO_PREFIX, itemKey, videoItem } from './library-items.js';
+import { episodeTitle } from './episode-title.js';
 import { pageNav } from './page-nav.js';
 
 if (typeof document !== 'undefined' && !document.querySelector('link[data-video]')) { const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = new URL('./video.css', import.meta.url).href; link.dataset.video = ''; document.head.append(link); }
@@ -128,7 +130,7 @@ class Watch {
   async load() {
     const { api } = this.ctx, [list, component] = await Promise.all([api('video_servers').catch(() => ({ servers: [] })), api('video_component').catch(() => null)]);
     if (this.dead) return;
-    this.servers = list.servers; this.component = component; this.paint();
+    this.servers = list.servers; this.component = component; this.paint(); void this.names();
     if (!this.servers.length) return;
     this.resume = (await api('video_resume', { view: 'resume' }).catch(() => ({ items: [] }))).items;
     if (!this.dead) this.paint();
@@ -151,16 +153,19 @@ class Watch {
     if (this.form !== 'all' && !kinds.includes(this.form)) this.form = 'all';
     const mine = this.form === 'all' ? all : all.filter(one => one.form === this.form);
     const share = one => one.seconds && one.left ? one.seconds / (one.seconds + one.left) : 0;
-    const now = recent.slice(0, RECENT).map(one => `<div class="vh-still"><button type="button" class="vh-card" data-play="${esc(one.id)}">${this.picture(one.still || one.cover, one.title)}<i class="vh-meter"><i style="width:${(share(one) * 100).toFixed(1)}%"></i></i><b>${esc(one.title)}</b><small>${esc([Number.isFinite(one.number) ? w.episodeNumber(one.number) : one.episodes > 1 && one.episodeTitle !== one.title ? one.episodeTitle : '', one.left ? w.left(clock(one.left)) : ''].filter(Boolean).join(' · ') || w.watched)}</small></button>${one.source === 'link' ? `<button type="button" class="vh-drop" data-drop="${esc(one.id)}" aria-label="${esc(w.remove)}" title="${esc(w.remove)}">${CLOSE}</button>` : ''}</div>`);
-    const remote = this.resume.slice(0, Math.max(0, RECENT - now.length)).map((one, at) => `<div class="vh-still"><button type="button" class="vh-card" data-resume="${at}"${one.image ? ` data-poster="${esc(one.image)}" data-connection="${esc(one.connection)}"` : ''}>${this.picture('', one.title)}<i class="vh-meter"><i style="width:${one.duration ? (one.seconds / one.duration * 100).toFixed(1) : 0}%"></i></i><b>${esc(one.title)}</b><small>${esc([Number.isFinite(one.number) ? w.episodeNumber(one.number) : one.episode, w.fromServer(one.server)].filter(Boolean).join(' · '))}</small></button></div>`);
+    /* 卡片窄，只放原文那一行 */
+    const { locale } = this.ctx, line = text => text ? `<small class="vh-part">${esc(text)}</small>` : '', named = one => one.episodes > 1 || Number.isFinite(one.number) ? episodeTitle({ id: one.episode, number: one.number, title: one.episodeTitle }, { source: one.source, info: { titles: one.titles } }, locale).main || (Number.isFinite(one.number) || one.episodeTitle === one.title ? '' : one.episodeTitle) : '';
+    const now = recent.slice(0, RECENT).map(one => `<div class="vh-still"><button type="button" class="vh-card" data-play="${esc(one.id)}">${this.picture(one.still || one.cover, one.title)}<i class="vh-meter"><i style="width:${(share(one) * 100).toFixed(1)}%"></i></i><b>${esc(one.title)}</b>${line(named(one))}<small>${esc([Number.isFinite(one.number) ? w.episodeNumber(one.number) : '', one.left ? w.left(clock(one.left)) : ''].filter(Boolean).join(' · ') || w.watched)}</small></button>${one.source === 'link' ? `<button type="button" class="vh-drop" data-drop="${esc(one.id)}" aria-label="${esc(w.remove)}" title="${esc(w.remove)}">${CLOSE}</button>` : ''}</div>`);
+    const remote = this.resume.slice(0, Math.max(0, RECENT - now.length)).map((one, at) => `<div class="vh-still"><button type="button" class="vh-card" data-resume="${at}"${one.image ? ` data-poster="${esc(one.image)}" data-connection="${esc(one.connection)}"` : ''}>${this.picture('', one.title)}<i class="vh-meter"><i style="width:${one.duration ? (one.seconds / one.duration * 100).toFixed(1) : 0}%"></i></i><b>${esc(one.title)}</b>${line(episodeTitle({ id: one.id, number: one.number, title: one.episode }, { source: 'server', info: null }, locale).main)}<small>${esc([Number.isFinite(one.number) ? w.episodeNumber(one.number) : '', w.fromServer(one.server)].filter(Boolean).join(' · '))}</small></button></div>`);
     const state = one => one.started ? one.episodes > 1 ? w.atEpisode(one.at) : one.left ? w.left(clock(one.left)) : w.watched : one.episodes > 1 ? w.episodeCount(one.episodes) : w.unwatched;
-    const hint = this.ctx.hint?.();
+    const hint = this.ctx.hint?.(), compact = !!this.ctx.compact;
     const html = (hint ? `<p class="vh-hint"><span>${esc(w.sameShow(hint.title, hint.intoTitle))}</span>${button(`data-join="${esc(hint.id)}" data-into="${esc(hint.into)}"`, w.group)}${button(`data-apart="${esc(hint.id)}"`, w.apart)}</p>` : '')
-      + (now.length || remote.length ? `<section><h3>${esc(w.keepWatching)}</h3><div class="vh-stills">${now.join('')}${remote.join('')}</div></section>` : '')
-      + (all.length ? `<section><h3>${esc(w.mine)}${kinds.length > 1 ? `<span class="mg-seg" role="radiogroup" aria-label="${esc(w.mine)}">${['all', ...kinds].map(kind => `<button type="button" role="radio" data-form="${kind}" aria-checked="${kind === this.form}">${esc(w.forms[kind])}</button>`).join('')}</span>` : ''}</h3>
+      + (!compact && now.length || remote.length ? `<section><h3>${esc(w.keepWatching)}</h3><div class="vh-stills">${compact ? '' : now.join('')}${remote.join('')}</div></section>` : '')
+      + (!compact && all.length ? `<section><h3>${esc(w.mine)}${kinds.length > 1 ? `<span class="mg-seg" role="radiogroup" aria-label="${esc(w.mine)}">${['all', ...kinds].map(kind => `<button type="button" role="radio" data-form="${kind}" aria-checked="${kind === this.form}">${esc(w.forms[kind])}</button>`).join('')}</span>` : ''}</h3>
         <div class="vh-mine">${mine.map(one => `<button type="button" class="vh-card" data-open-book="${esc(one.bookId)}" draggable="true" data-drag="${esc(one.key)}" aria-label="${esc(one.title)}">${this.picture(one.cover || one.still, one.title)}<b>${esc(one.title)}</b><small>${esc(state(one))}</small></button>`).join('')}</div></section>` : '')
       + (this.component?.installed ? `<p class="vh-foot"><span>${esc(w.component + ' ' + this.component.version)}</span><button type="button" data-component="install">${esc(w.update)}</button><button type="button" data-component="remove">${esc(w.uninstall)}</button></p>` : '');
-    this.root.classList.toggle('is-empty', !all.length && !remote.length);
+    this.root.classList.toggle('is-compact', compact);
+    this.root.classList.toggle('is-empty', !compact && !all.length && !remote.length);
     if (this.drawn === html) return;
     this.drawn = html; this.lists.innerHTML = html;
     for (const card of this.lists.querySelectorAll('[data-poster]')) this.near.observe(card);
@@ -174,7 +179,9 @@ class Watch {
     this.player = openPlayer({ api, invoke, locale, toast, id, episode, onClose: () => { this.player = null; this.ctx.refresh(); } });
   }
   /* 新加进来的本地文件和链接：认出了片名就去查一次资料，查到了刷新 */
-  learn(id) { void this.ctx.api('video_lookup', { id, auto: true, locale: this.ctx.locale }).then(({ matched }) => { if (matched) { this.ctx.refresh(); this.player?.renamed(); } }).catch(() => {}); }
+  /* 各集的标题在后面慢慢补：最近动过的几部，补到了才重画 */
+  async names(id = '') { const { changed } = await this.ctx.api('video_titles', { ...(id ? { id } : {}), locale: this.ctx.locale }).catch(() => ({})); if (changed && !this.dead) this.ctx.refresh(); }
+  learn(id) { void this.ctx.api('video_lookup', { id, auto: true, locale: this.ctx.locale }).then(({ matched }) => { if (matched) { this.ctx.refresh(); this.player?.renamed(); } return this.names(id); }).catch(() => {}); }
   async link(url) {
     const form = this.root.querySelector('.vh-paste'), button = form.querySelector('button'), error = this.root.querySelector('.vh-error');
     if (!url.trim() || button.disabled) return;
@@ -219,13 +226,15 @@ class Watch {
   walk(trail, query = '') { this.trail = trail; this.query = query; pageNav.push({ video: { from: this.from, trail, query } }); this.draw(); }
   /* 前进后退走到这里：目录里的哪一层，或者回到上面 */
   go(state) { if (state) { this.from = state.from; this.trail = state.trail; this.query = state.query; this.draw(); } else if (this.from) this.leave(); }
-  leave() { this.stop(); this.from = null; this.shop.hidden = true; this.shop.replaceChildren(); this.home.hidden = false; }
+  leave() { this.stop(); this.from = null; this.shop.hidden = true; this.shop.replaceChildren(); this.home.hidden = false; this.cover(); }
+  /* 在库的影视分区里翻目录：别的几块先收起来 */
+  cover() { this.root.closest('.lm-main')?.classList.toggle('is-browsing', !!this.from); }
   stop() { this.turn++; if (this.view) void this.ctx.api('video_cancel', { of: this.view }).catch(() => {}); this.view = ''; this.queue = []; this.pages = []; }
   draw(retry = false) {
     this.stop();
     const { esc } = this.ctx, { w } = this;
     this.view = `browse-${Date.now()}-${++this.serial}`; this.cursor = ''; this.ended = false; this.busy = false;
-    this.home.hidden = true; this.shop.hidden = false;
+    this.home.hidden = true; this.shop.hidden = false; this.cover();
     const find = this.from.protocol === 'video-dav' ? w.searchHere : w.search;
     this.shop.innerHTML = `<header class="vh-head"><nav class="vh-trail"><button type="button" data-crumb="-1">${esc(w.kind)}</button><i aria-hidden="true">/</i>${this.trail.map((one, at) => at < this.trail.length - 1 ? `<button type="button" data-crumb="${at}">${esc(one.name)}</button><i aria-hidden="true">/</i>` : `<b>${esc(one.name)}</b>`).join('')}</nav>
       <form class="vh-find"><input type="search" value="${esc(this.query)}" placeholder="${esc(find)}" aria-label="${esc(find)}"></form><button type="button" class="mg-btn" data-off>${esc(w.disconnect)}</button></header>
@@ -345,15 +354,15 @@ class Watch {
 
 let watch = null;
 /* 换了语言就重做一块；其余时候一直是同一块 */
-function place(slot, items, ctx) {
+export function place(slot, items, ctx) {
   if (!watch || watch.dead || watch.ctx.locale !== ctx.locale) { watch?.close(); watch = new Watch({ ...ctx }); }
   const mine = watch, typing = mine.root.contains(document.activeElement) ? document.activeElement : null;
-  slot.replaceChildren(mine.root); mine.update(items, ctx); typing?.focus({ preventScroll: true });
+  slot.replaceChildren(mine.root); mine.update(items, ctx); mine.cover(); typing?.focus({ preventScroll: true });
   /* 重画会马上再放回来；过了这一拍还没人放就是离开了。正在播的时候留到播完 */
   return () => { const gone = () => { if (mine.dead || mine.root.isConnected) return; if (mine.player || mine.page) setTimeout(gone, 1000); else mine.close(); }; setTimeout(gone, 0); };
 }
-/* 库的「按类型的视图」：一部都没有时也用它，只有那几个入口 */
-export const videoView = { kind: 'video', always: true, html: () => '<div class="vh-slot"></div>', mount: (root, ctx) => place(root.querySelector('.vh-slot'), ctx.items, ctx.watch) };
+/* 库里那张「接着看」的大卡 */
+export const watchPlay = id => watch?.play(id);
 /* 库的前进后退先问这里；目录里走了一层就返回 true */
 export function watchState(state) { if (!watch || watch.dead || !watch.root.isConnected) return false; if (state?.video) { watch.go(state.video); return true; } watch.go(null); return false; }
 
@@ -382,3 +391,5 @@ export function watchDrop(paths) {
 /* 添加菜单里的「视频链接」：光标放进贴链接的框 */
 export function watchPaste(url = '') { if (!watch || watch.dead) return; if (watch.from) watch.leave(); if (url) void watch.link(url); else watch.root.querySelector('.vh-paste input').focus(); }
 export const watchOpen = path => watch?.path(path);
+/* 从「添加资源」的列表点进来：直接翻这个服务器 */
+export const watchFrom = (connection, name, protocol) => watch?.browse({ connection, protocol }, name);

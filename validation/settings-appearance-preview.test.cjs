@@ -37,7 +37,7 @@ test('界面与常规: the preview is the real home page and follows the form',{
    tabs:JSON.stringify([...d.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent))===JSON.stringify([...document.querySelectorAll('.titlebar .top-tab')].map(b=>b.textContent)),
    search:d.querySelector('[data-hd-search]')?.placeholder||'',drawn:/游戏库|晚上好|开始阅读/.test(box.textContent+[...box.querySelectorAll('*')].map(e=>e.className).join(' '))||!!box.querySelector('.ap-panel,.ap-bar,.ap-title'),
    inert:box.querySelector('iframe').inert};})()`);
- assert.deepEqual(seen,{home:true,tab:'home',tabs:true,search:'搜游戏',drawn:false,inert:true},'the box shows the real home page under this window\'s top bar, nothing hand-drawn');
+ assert.deepEqual(seen,{home:true,tab:'home',tabs:true,search:'搜作品',drawn:false,inert:true},'the box shows the real home page under this window\'s top bar, nothing hand-drawn');
  /* 明暗模式, 强调色, 界面字体 reach the page in the box */
  const follow=await ev(`(async()=>{const form=document.querySelector('[data-ap-preview]').closest('form'),set=(name,value)=>{const el=form.elements[name];el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));};
   set('themeMode','light');set('accent','#2e7d6b');set('fontFamily','Meiryo');
