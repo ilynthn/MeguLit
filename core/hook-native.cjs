@@ -2452,6 +2452,9 @@ class HookNative{
  }
  /* the graphics layer knows from an earlier start where this exe's text stands: nothing is to be learned first (core/gpu-known.cjs) */
  gpuKnown(){return GpuKnown.known(this);}
+ /* cloud test only: the engine's report of its characters is left out, as in a game no layer knows */
+ set emit(fn){this._emit=fn;}
+ get emit(){return m=>{if(m?.type==='hookCharRects'&&m.engine!=='layout'&&this.profile?.placement?.calibrateThenHide===true)return;return this._emit?.(m);};}
  layoutFor(){
   /* a page the engine itself reports; what the screen locator took a page or a line for (ocr) is no place to draw at */
   const page=this.pageMode?.mode==='nvl'&&this.pageMode.engine!=='ocr'||this.profile?.page?.flowPage===true
@@ -2616,7 +2619,7 @@ class HookNative{
   if(this.state?.hookGameDraws===true)this.layoutHold(true);
   this.layoutSync(before);
  }
- layoutNotNeeded(layer){
+ layoutNotNeeded(layer){if(this.profile?.placement?.calibrateThenHide===true)return;/* cloud test only */
   if(require('./engine-body.cjs').ENGINES.has(layer))this.layoutFound(layer);
   /* layoutFound may have given the game a profile that does not calibrate any more: the learning under way ends all the same, or the line it
      held is drawn a second later over the engine's (Dark Blue: three characters of the line in place of the whole one) */
