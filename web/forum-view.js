@@ -6,7 +6,7 @@
    work (这部作品的讨论). Data: bridge forum_* (services/forum.cjs → relay/src/forum.js). */
 import {facts} from './mini-facts.js';
 import {busyText,isRateLimited,retrySeconds,autoRetry} from './rate-limit.js';
-import {openLoginDialog} from './account-ui.js';
+import {openAccountDialog} from './account-dialog.js';
 import {trayHTML,mountTray,galleryHTML,bindGallery,pictureWords} from './forum-pictures.js';
 
 const W={
@@ -186,21 +186,23 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
  const paintSub=()=>{sub.innerHTML=forumSubRow(locale,esc);
   sub.querySelectorAll('[data-forum-tag]').forEach(b=>b.onclick=()=>{filter.tag=b.dataset.forumTag;filter.mine=false;go('list');});
   sub.querySelectorAll('[data-forum-clear]').forEach(b=>b.onclick=()=>{filter[b.dataset.forumClear]='';go('list');});
-  /* 我的帖子 and 发帖 sit at the right of the top row; signed out they open the login dialog (account-ui.js) */
+  /* 我的帖子 and 发帖 sit at the right of the top row; signed out they open the login dialog (account-dialog.js) */
   const tools=page.querySelector('.lb-toprow-end');if(tools){tools.innerHTML=forumTools(locale);
-   tools.querySelector('[data-forum-mine]').onclick=()=>{if(filter.mine){filter.mine=false;go('list');return;}needLogin(()=>{filter.mine=true;go('list');});};
+   tools.querySelector('[data-forum-mine]').onclick=()=>{if(filter.mine){filter.mine=false;go('list');return;}needLogin(()=>{filter.mine=true;go('list');},'mine');};
    tools.querySelector('[data-forum-new]').onclick=()=>needLogin(()=>go('compose'));}};
  /* forum_status is a local check of the saved sign-in (services/forum.cjs); an error lets the click through and the relay answers UNAUTHORIZED */
  const signedIn=async()=>{try{return (await api('forum_status')).signedIn!==false;}catch{return true;}};
- const needLogin=async next=>{
+ const needLogin=async(next,reason='post')=>{
   const mine=seq,active=()=>mine===seq&&isCurrent();
   const ready=await signedIn();
   if(!active())return;
   if(ready){next();return;}
-  openLoginDialog({api,locale,esc,toast,onDone:()=>{if(active())next();}});
+  openAccountDialog({api,locale,esc,toast,reason,onDone:({left})=>{if(active()&&!left)next();}});
  };
  const go=(name,id='',kind)=>{const prev=screen;nav={kind:kind||(name==='thread'&&prev.name==='list'?'open':name==='list'&&prev.name==='thread'?'back':name==='list'&&prev.name==='list'?'tab':'enter'),id:name==='list'?prev.id:id};screen={name,id};paintSub();show();};
- const login=()=>{body.querySelectorAll('[data-forum-signin]').forEach(b=>b.onclick=()=>openLoginDialog({api,locale,esc,toast,onDone:()=>{if(isCurrent())show();}}));};
+ /* 写到一半登录过期：在写着的页面上登录，草稿原样留着，登录完接着发 */
+ const relogin=(error,reason,resend)=>{if(!/UNAUTHORIZED/.test(String(error?.message||error)))return false;openAccountDialog({api,locale,esc,toast,reason,onDone:({left})=>{if(!left&&resend.isConnected)resend.click();}});return true;};
+ const login=()=>{body.querySelectorAll('[data-forum-signin]').forEach(b=>b.onclick=()=>openAccountDialog({api,locale,esc,toast,reason:'reply',onDone:()=>{if(isCurrent())show();}}));};
  const common=()=>{
   body.querySelectorAll('[data-forum-open]').forEach(b=>b.onclick=()=>go('thread',b.dataset.forumOpen));
   body.querySelectorAll('[data-forum-game]').forEach(b=>b.onclick=()=>{filter.game=b.dataset.forumGame;filter.mine=false;go('list');});
@@ -237,7 +239,7 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
   const send=body.querySelector('[data-forum-send]');if(!send)return;const tray=mountTray(body.querySelector('.forum-compose'),{api,locale,toast,esc});
   send.onclick=async()=>{const text=body.querySelector('[data-forum-reply-body]').value,box=body.querySelector('[data-forum-error]');box.hidden=true;
    if(!text.trim()){showError('BODY_REQUIRED');return;}if(tray.busy()){box.textContent=tray.busyText;box.hidden=false;return;}send.disabled=true;send.textContent=w.sending;
-   try{await api('forum_reply',{id:data.post.id,body:text,images:tray.ids()});toast(w.replied);nav={kind:'reply'};show();}catch(error){send.disabled=false;send.textContent=w.send;showError(error);}};
+   try{await api('forum_reply',{id:data.post.id,body:text,images:tray.ids()});toast(w.replied);nav={kind:'reply'};show();}catch(error){send.disabled=false;send.textContent=w.send;if(!relogin(error,'reply',send))showError(error);}};
  };
  const bindCompose=()=>{
   let tag=filter.tag||'question';
@@ -248,7 +250,7 @@ export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,a
    if([...title].length<2){showError(title?'TITLE_LENGTH':'TITLE_REQUIRED');return;}if(!text.trim()){showError('BODY_REQUIRED');return;}
    if(tray.busy()){box.textContent=tray.busyText;box.hidden=false;return;}publish.disabled=true;publish.textContent=w.sending;
    try{const r=await api('forum_post',{title,body:text,tag,game:val('[data-forum-game-input]').trim(),engine:val('[data-forum-engine-input]').trim(),images:tray.ids()});toast(w.posted);if(r?.id)go('thread',r.id);else go('list');}
-   catch(error){publish.disabled=false;publish.textContent=w.publish;showError(error);}};
+   catch(error){publish.disabled=false;publish.textContent=w.publish;if(!relogin(error,'post',publish))showError(error);}};
  };
  paintSub();await show();
 }

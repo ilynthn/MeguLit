@@ -64,11 +64,11 @@ export function hostedShelf(host, { api, locale, esc, toast, onRead, onAdded }) 
   }
   async function manage() {
     try {
-      const { openConnections } = await import('./remote-connections.js');
-      await openConnections('books', () => {
+      const { openResources } = await import('./resources.js');
+      openResources({ api, locale, esc, toast, kinds: ['novel'], onChange: () => {
         if (screen === 'browse') void browse();
         else if (screen === 'hub-search') search(hubQuery, true);
-      }, { api, locale });
+      } });
     } catch (e) { toast(msg(e)); }
   }
   function enter(target) {

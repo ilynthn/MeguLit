@@ -33,7 +33,7 @@ const calendar=j=>(Array.isArray(j)?j:[]).flatMap(d=>(Array.isArray(d?.items)?d.
 
 async function ask(root,kind,now,fetcher){
  const {routedFetch}=require('./novel/bangumi-network.cjs');
- const json=async(url,init)=>{const r=await routedFetch(root,fetcher,url,init,init?{wait:15000}:{});if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);return r.json();};
+ const json=async(url,init)=>{const r=await routedFetch(root,fetcher,url,init,init?{timeout:15000}:{});if(!r.ok)throw Error('BANGUMI_HTTP_'+r.status);return r.json();};
  if(kind==='anime')return calendar(await json('https://api.bgm.tv/calendar'));
  const q=SEARCH[kind],body=JSON.stringify({keyword:'',sort:'heat',filter:{type:[q.type],...(q.tag?{tag:q.tag}:{meta_tags:q.meta_tags}),air_date:['>='+day(now-(q.back||BACK)*DAY),'<='+day(now+AHEAD*DAY)],nsfw:false}});
  const list=(await json('https://api.bgm.tv/v0/search/subjects?limit=40',{method:'POST',headers:{'content-type':'application/json'},body})).data;

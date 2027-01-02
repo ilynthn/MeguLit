@@ -38,7 +38,7 @@ async function bangumi(root,board,recent,{fetcher,now}){
  const {routedFetch}=require('./novel/bangumi-network.cjs'),q=BANGUMI[board],day=ms=>new Date(ms+9*36e5).toISOString().slice(0,10),out=new Map();
  const filter={type:[q.type],meta_tags:q.meta,...(recent?{air_date:['>='+day(now-365*DAY),'<='+day(now)]}:{rank:['>0']})};
  const page=async offset=>{
-  const r=await routedFetch(root,fetcher,`https://api.bgm.tv/v0/search/subjects?limit=${PAGE}&offset=${offset}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({keyword:'',sort:recent?'heat':'rank',filter})},{wait:25000});
+  const r=await routedFetch(root,fetcher,`https://api.bgm.tv/v0/search/subjects?limit=${PAGE}&offset=${offset}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({keyword:'',sort:recent?'heat':'rank',filter})},{timeout:25000});
   if(!r.ok)throw Error('HTTP_'+r.status);
   const list=(await r.json())?.data;if(!Array.isArray(list))throw Error('SOURCE_ERROR');
   return list;

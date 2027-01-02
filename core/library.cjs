@@ -47,18 +47,30 @@ function emulatorTarget(dir){
   const text=b[0]===0xff&&b[1]===0xfe?b.toString('utf16le'):b.toString('utf8'),m=/^\s*Target\s*=\s*(.+?)\s*$/mi.exec(text);if(!m)continue;
   const name=path.basename(m[1].replace(/\\/g,'/'));const file=path.join(dir,name);try{if(/\.exe$/i.test(name)&&!launcher.isVersionedUpdater(name)&&fs.statSync(file).isFile())return file;}catch{}}
  return '';}
+// The game's own program: the engine's usual name or the folder's name first, translation-patch and variant
+// launchers (BGI-CHS.exe, euphoria_sc.exe, BGI_patch.exe) last, the larger file among equals. Best first.
+function rankPrograms(dir){
+ const variant=/([-_ .](chs|cht|cn|sc|tc|zh|chinese|patch|\d{6,8})|中文|汉化|漢化|简体|繁體|补丁|パッチ)/i,folder=path.basename(dir).toLowerCase();
+ const names=listing(dir).names,bits=steamBits(names),found=[],small=[];
+ for(const n of names){if(!launcher.isLauncher(n)||SKIP_EXE.test(n)||SKIP_EXE_ANY.test(n)||isTranslated(n))continue;let s;try{s=fs.statSync(path.join(dir,n));}catch{continue;}if(!s.isFile())continue;
+  if(s.size>=20000&&!/^(python|pythonw|zsync|zsyncmake)\.exe$/i.test(n))small.push({name:n,score:0,size:s.size});
+  if(s.size<200000)continue;if(bits){const b=peBits(path.join(dir,n));if(b&&b!==bits)continue;}
+  const base=n.replace(/\.exe$/i,'').toLowerCase();found.push({name:n,score:(ENGINE_EXE.test(n)?3:0)+(base===folder?2:0)+(variant.test(base)?0:1),size:s.size});}
+ return (found.length?found:small).sort((a,b)=>b.score-a.score||b.size-a.size);
+}
+/* 「添加」里选了一个文件夹：{dir,exe,choices}。choices 只在几个程序一样像启动文件时才有（排名相同、大小也差不多）。
+   用户点名要加的文件夹，改过语言的版本也照收 */
+function folderProgram(dir){
+ const engine=engineOf(dir),exe=mainExe(dir)||mainExe(dir,true),at=name=>path.join(dir,name);
+ if(!exe){const names=listing(dir).names.filter(n=>launcher.isLauncher(n)&&!SKIP_EXE.test(n)&&!SKIP_EXE_ANY.test(n)&&fs.statSync(at(n),{throwIfNoEntry:false})?.size>=20000);
+  return names.length?{dir,engine,exe:at(names[0]),choices:names.length>1?names.map(at):[]}:null;}
+ const ranked=rankPrograms(dir),best=ranked[0],even=best&&at(best.name)===exe?ranked.filter(one=>one.score===best.score&&one.size*2>=best.size):[];
+ return {dir,engine,exe,choices:even.length>1&&best.score<3?even.map(one=>at(one.name)):[]};
+}
 function mainExe(dir,translatedDir=false){
  if(!translatedDir&&isTranslated(dir))return ''; 
  { const t=emulatorTarget(dir);if(t)return t; }
- // The game's own program: the engine's usual name or the folder's name first, translation-patch and variant
- // launchers (BGI-CHS.exe, euphoria_sc.exe, BGI_patch.exe) last, the larger file among equals.
- const variant=/([-_ .](chs|cht|cn|sc|tc|zh|chinese|patch|\d{6,8})|中文|汉化|漢化|简体|繁體|补丁|パッチ)/i,folder=path.basename(dir).toLowerCase();
- let best='',score=-1,size=0;
-  const names=listing(dir).names,bits=steamBits(names);
- for(const n of names){if(!launcher.isLauncher(n)||SKIP_EXE.test(n)||SKIP_EXE_ANY.test(n)||isTranslated(n))continue;let s;try{s=fs.statSync(path.join(dir,n));}catch{continue;}if(!s.isFile()||s.size<200000)continue;if(bits){const b=peBits(path.join(dir,n));if(b&&b!==bits)continue;}
-  const base=n.replace(/\.exe$/i,'').toLowerCase(),sc=(ENGINE_EXE.test(n)?3:0)+(base===folder?2:0)+(variant.test(base)?0:1);
-  if(sc>score||(sc===score&&s.size>size)){best=n;score=sc;size=s.size;}}
- if(!best)for(const n of listing(dir).names){if(!launcher.isLauncher(n)||SKIP_EXE.test(n)||SKIP_EXE_ANY.test(n)||isTranslated(n)||/^(python|pythonw|zsync|zsyncmake)\.exe$/i.test(n))continue;let st;try{st=fs.statSync(path.join(dir,n));}catch{continue;}if(st.isFile()&&st.size>=20000&&st.size>size){best=n;size=st.size;}}
+ const best=rankPrograms(dir)[0]?.name||'';
  if(!best)return '';
  /* E-DRM: never the DRM wrapper (SdWrap *_srp.exe, or a starter that runs it) and, when a cracked engine program of about
     the same size is there, not the protected one either (core/drm-wrap.cjs). The launcher that starts a protected program
@@ -515,4 +527,4 @@ class Synopses{
   return out;
  }
 }
-module.exports={steamArtFiles,_vndb:vndb,_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame};
+module.exports={steamArtFiles,folderProgram,label,_vndb:vndb,_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame};

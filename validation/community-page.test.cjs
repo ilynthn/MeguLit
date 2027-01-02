@@ -79,12 +79,12 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
  await until("!!document.querySelector('.leaderboard-page .lb-body .forum-list,.leaderboard-page .lb-body .lb-empty-state')&&!!document.querySelector('[data-forum-new]')",'交流 list');
  for(const [button,name] of [['[data-forum-new]','发帖'],['[data-forum-mine]','我的帖子']]){
   await ev(`document.querySelector('.leaderboard-page ${button}').click()`);
-  await until("!!document.querySelector('dialog.mg-login-dialog[open] [data-login-email]')",name+' opens the login popup');
-  const s=JSON.parse(await ev(`JSON.stringify({compose:!!document.querySelector('.leaderboard-page .cm-compose'),mine:document.querySelector('[data-forum-mine]').getAttribute('aria-pressed'),title:document.querySelector('dialog.mg-login-dialog h2').textContent})`));
+  await until("!!document.querySelector('dialog.mg-account-dialog[open] [data-ac]')",name+' opens the login popup');
+  const s=JSON.parse(await ev(`JSON.stringify({compose:!!document.querySelector('.leaderboard-page .cm-compose'),mine:document.querySelector('[data-forum-mine]').getAttribute('aria-pressed'),title:document.querySelector('dialog.mg-account-dialog .ac-tabs').textContent})`));
   assert.equal(s.compose,false,name+': still on the list behind the popup');assert.equal(s.mine,'false',name+': my posts not switched on while signed out');
   assert.match(s.title,/登录/,name+': the popup is the login');
-  await ev("document.querySelector('dialog.mg-login-dialog [data-login-close]').click()");
-  await until("!document.querySelector('dialog.mg-login-dialog')",name+' popup closes');
+  await ev("document.querySelector('dialog.mg-account-dialog [data-ac-close]').click()");
+  await until("!document.querySelector('dialog.mg-account-dialog')",name+' popup closes');
  }
  const stale=[];
  for(const signedIn of [true,false]){
@@ -95,8 +95,8 @@ test('社区: no tab name repeated on its page, no profile chip, and signed out 
   await ev("document.querySelector('[data-lb-tab=hot]').click()");
   await until("!!document.querySelector('.cm-trend-mini')",'back to the weekly list');
   await ev("window.delayForum=false;window.finishForum({signedIn:"+signedIn+"});new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))");
-  stale.push(await ev("!!document.querySelector('dialog.mg-login-dialog,.cm-compose,[data-forum-new]')||!document.querySelector('.cm-trend-mini')"));
-  await ev("document.querySelector('dialog.mg-login-dialog [data-login-close]')?.click()");
+  stale.push(await ev("!!document.querySelector('dialog.mg-account-dialog,.cm-compose,[data-forum-new]')||!document.querySelector('.cm-trend-mini')"));
+  await ev("document.querySelector('dialog.mg-account-dialog [data-ac-close]')?.click()");
  }
  assert.deepEqual({stale,fullWidth:hotWidths.every(([w,p,s])=>w>150&&p-w<=16&&s<=w+1)},{stale:[false,false],fullWidth:true},JSON.stringify({stale,hotWidths}));
  assert.ok(!(await ev('window.__calls.includes("forum_post")')),'nothing is posted');

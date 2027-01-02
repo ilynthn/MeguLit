@@ -633,12 +633,19 @@ async function dispatch(request,runtime=null) {
     return compareSiteUpdates(rows,[request.cachedHead,request.cachedRelease].filter(Boolean))<0?[]:rows;
   }
   if(String(request.action).startsWith('disc_'))return await require('./disc-install.cjs').handle(root,request,runtime,values=>dispatch({action:'save_game',...values},runtime));
-  if(request.action==='remote_game_library'||request.action==='remote_game_open_directory'){
+  if(request.action==='resource_library'||request.action==='remote_game_library'||request.action==='remote_game_open_directory'){
     if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
     runtime.remoteGames??=new(require('./remote-games/index.cjs').RemoteGames)(root,{onAdded:id=>{
       runtime.emit('library-updated',{id});runtime.metadata().enqueue([id]);
       require('./torch-receive.cjs').enqueue(root,[id],{force:true,priority:'user'});
     }});
+    /* 「添加资源」：几边共用的一份列表（services/resources/） */
+    if(request.action==='resource_library'){
+      const games=runtime.remoteGames;
+      if(runtime.resources?.games!==games)runtime.resources=new(require('./resources/index.cjs').Resources)(root,{games,novel:()=>({runtime}),
+        video:values=>dispatch(values,runtime)});
+      return await runtime.resources.handle(request);
+    }
     if(request.action==='remote_game_open_directory'){
       if(request.path!=null||request.directory!=null)throw Error('HOSTED_PATH');
       return runtime.remoteGames.downloads.openDirectory(request.id);
@@ -716,7 +723,7 @@ async function dispatch(request,runtime=null) {
       /* one scope for the home request: refreshInBackground's check and the model judge each game's work once (core/request-cache.cjs) */
       case 'home': return require('../core/request-cache.cjs').within(()=>{try{require('./import-source.cjs').backfill(db);}catch{}try{require('./game-metadata.cjs').refreshInBackground(db,root,()=>runtime?.emit('library-updated',{}));}catch{}return {...store.home(db,root),launchDefaults:require('./launch-options.cjs').defaults(root)};});
       /* 看视频（services/video/）：库里的视频、三种来源、播放和字幕 */
-      case 'video_shelf':case 'video_open_local':case 'video_servers':case 'video_browse':case 'video_resume':case 'video_picture':case 'video_poster':case 'video_cancel':case 'video_add':case 'video_keep':case 'video_detail':case 'video_open_link':case 'video_component':case 'video_join':case 'video_apart':case 'video_lookup':case 'video_match':case 'video_form':case 'video_rename':case 'video_play':case 'video_switch':case 'video_cues':case 'video_stop':case 'video_problem':case 'video_subtitle':case 'video_progress':case 'video_offset':case 'video_layout':case 'video_still':case 'video_cover':case 'video_clip':case 'video_remove':
+      case 'video_shelf':case 'video_open_local':case 'video_servers':case 'video_browse':case 'video_resume':case 'video_picture':case 'video_poster':case 'video_cancel':case 'video_add':case 'video_keep':case 'video_detail':case 'video_open_link':case 'video_component':case 'video_join':case 'video_apart':case 'video_lookup':case 'video_match':case 'video_titles':case 'video_form':case 'video_rename':case 'video_play':case 'video_switch':case 'video_cues':case 'video_stop':case 'video_problem':case 'video_subtitle':case 'video_progress':case 'video_offset':case 'video_layout':case 'video_lines':case 'video_still':case 'video_recommend':case 'video_cover':case 'video_clip':case 'video_remove':
         if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');{const video=runtime.videoHost??=require('./video/index.cjs');if(request.action==='video_play')video.wake?.(db,request.id,()=>runtime.learning());const done=await video.dispatch(request,{db,root});/* 看完一集：Bangumi 那边的进度跟着走 */if(request.action==='video_progress'&&done?.finished)runtime.bangumi?.().poke();return done;}
       case 'novel_edition_candidates':case 'novel_edition_pair':case 'novel_language_link':
       case 'novel_presets':
@@ -733,7 +740,7 @@ async function dispatch(request,runtime=null) {
       case 'review_full':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().full(String(request.platform),String(request.url||''));
       case 'game_reviews':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().page(String(request.id),String(request.platform),request.page,request.size,String(request.lang||'all'));
       case 'reviews_translate':if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');return runtime.reviews().translate(request.texts,String(request.target),String(request.source||'auto'));
-      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','next.bgm.tv','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','visual-arts.jp','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
+      case 'open_source':{const url=new URL(String(request.url));if(url.protocol!=='https:'||!['vndb.org','store.steampowered.com','steamcommunity.com','bgm.tv','next.bgm.tv','www.tvmaze.com','www.wikidata.org','2dfan.com','erogamescape.dyndns.org','erogamescape.org','github.com','plicy.net','megulit.com','visual-arts.jp','jiten.moe','platform.deepseek.com','cloud.siliconflow.cn','bailian.console.aliyun.com','aistudio.google.com','apps.ankiweb.net','zh.moegirl.org.cn','ndlsearch.ndl.go.jp','openlibrary.org','data1.library.sh.cn','book.douban.com','bookmeter.com','anilist.co','myanimelist.net','ncode.syosetu.com','novelcom.syosetu.com','manga.bilibili.com','weread.qq.com','qm.qq.com','ankiweb.net','platform.kimi.com','bigmodel.cn','ark.volcengine.com','platform.openai.com','platform.claude.com','console.x.ai','console.mistral.ai','openrouter.ai','www.deepl.com','portal.azure.com','fanyi-api.baidu.com','ai.youdao.com','console.cloud.tencent.com','ram.console.aliyun.com','platform.caiyunapp.com','niutrans.com','console.cloud.google.com','console.yandex.cloud','ollama.com','lmstudio.ai','huggingface.co'].includes(url.hostname)||url.username||url.password)throw Error('INVALID_SOURCE_URL');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'game_locale_mode':{
         const id=String(request.id),row=db.prepare('SELECT original FROM games WHERE id=? AND removed_at IS NULL').get(id);
         if(!row)throw Error('GAME_NOT_FOUND');
@@ -893,9 +900,15 @@ async function dispatch(request,runtime=null) {
       /* 2026-11-28 排行榜 · 作品榜: Galgame / light novel / otome rankings from the relay (services/charts.cjs) */
       case 'charts_view':return await require('./charts.cjs').view(root,db,{board:String(request.board||''),source:String(request.source||'')});
       /* 首页（web/home-discover.js）的内容：VNDB 和 Bangumi 的公开数据（services/home-feed.cjs） */
-      case 'home_feed':return await require('./home-feed.cjs').feed(root,{db,genres:Array.isArray(request.genres)?request.genres.map(String).slice(0,4):[],onlyManga:request.manga===true,retry:request.retry===true});
+      case 'home_feed':return await require('./home-feed.cjs').feed(root,{db,lang:String(request.lang||'ja'),genres:Array.isArray(request.genres)?request.genres.map(String).slice(0,4):[],onlyManga:request.manga===true,retry:request.retry===true});
       case 'home_image':return await require('./home-feed.cjs').image(root,String(request.url||''));
       case 'home_subject':return await require('./home-feed.cjs').subject(root,String(request.id||''));
+      case 'home_works':return await require('./home-works.cjs').works(root,{kind:String(request.kind||''),retry:request.retry===true});
+      case 'home_games':return await require('./home-works.cjs').games(root,request.ids);
+      case 'home_scenes':return require('./home-works.cjs').scenes(root,db,String(request.id||''));
+      case 'home_videos':return await require('./home-works.cjs').videos(root,db);
+      case 'home_books':return require('./home-works.cjs').books(root,db);
+      case 'home_volumes':return await require('./home-works.cjs').volumes(root,String(request.id||''));
       case 'home_synopsis':return await require('./home-feed.cjs').synopsis(root,String(request.vndb||''),{title:String(request.title||''),latin:String(request.latin||''),locale:String(request.locale||'zh'),synopses:runtime?.metadata?.().synopses});
       case 'charts_open':{const url=String(request.url||'');if(!require('./charts.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       case 'front_releases':return await require('./community-front.cjs').releases(root,db,{kind:String(request.kind||''),force:request.force===true});
@@ -1029,6 +1042,8 @@ async function dispatch(request,runtime=null) {
       }
       /* the add dialog's name for a picked program: the seed's work name, else VNDB's, else the folder name (core/library-title.cjs) */
       case 'game_title_lookup':{const file=String(request.executable||'').trim();return await require('./game-enrichment.cjs').lookupTitle(root,require('./launch-script.cjs').gameExecutable(file)||file);}
+      /* 「添加」里选的文件、文件夹是什么（services/local-look.cjs） */
+      case 'local_look':return await require('./local-look.cjs').handle(request,{db,root});
       case 'hidden_games':return db.prepare('SELECT id,title FROM games WHERE hidden_at IS NOT NULL AND removed_at IS NULL ORDER BY title').all();
       case 'library_set_status':{const saved=require('./library-item-actions.cjs').setStatus(db,request);runtime?.bangumi?.().poke();return saved;}
       case 'library_open_directory':return await require('./library-item-actions.cjs').openDirectory(db,root,request);
@@ -1173,6 +1188,9 @@ async function dispatch(request,runtime=null) {
       case 'learning_album':return require('./learning-rewards.cjs').album(db);
       /* a work's page (web/detail-head.js): the Steam hero on this PC, and the user's own 收藏 */
       case 'detail_banner':return require('./detail-banner.cjs').banner(db,root,request);
+      /* 日语难度（web/difficulty.js）：详情页问一部，库里取全部已知的 */
+      case 'work_difficulty':return require('./work-difficulty.cjs').work(db,root,request.item);
+      case 'library_difficulties':return require('./work-difficulty.cjs').library(db,root);
       /* 人气 of the works the online results name (web/result-rank.js) */
       case 'work_popularity':return require('./work-store.cjs').popularity(request.titles);
       /* the official stores' results beside them (web/official-stores.js) */

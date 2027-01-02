@@ -20,6 +20,11 @@ body.megulit-gal-bound #reader-base{pointer-events:auto;transition:opacity .14s 
 /* E213.2: #reader-host is click-through, so its dialogue text must opt back in or lookups and selection never start. */
 body.megulit-gal-bound:not(.megulit-dialog-hidden):not(.megulit-box-dragging) #reader-host .sentence-text{pointer-events:auto}
 body.megulit-dialog-hidden #reader-base{opacity:0!important;pointer-events:none}
+/* 2027-01-02 (the maintainer: after an advance or a scene change our sentence stood 0.7 to 1.4 s on the bare picture): the sentence of a
+   hooked game is drawn in the window hook-reader.js makes, not in #reader-base, and since the window stays up for the next line
+   (services/reader.cjs syncDialogSurface) nothing took it off. megulit-dialog-gone: bootstrap.js, 0.1 s after the game's own text */
+body.megulit-dialog-hidden #reader-host .megulit-hook-reader{pointer-events:none}
+body.megulit-dialog-gone #reader-host .megulit-hook-reader{opacity:0!important}
 .megulit-hook-permission-notice{--permission-accent:var(--accent,var(--theme-primary,#ad1539));position:fixed;z-index:2147481500;transform:translateX(-50%);box-sizing:border-box;padding:15px 20px 16px;border:1px solid color-mix(in srgb,var(--gold-accent,#edb56e) 22%,transparent);border-left:3px solid var(--permission-accent);border-radius:16px;background:rgba(20,12,14,.82);backdrop-filter:blur(14px);color:#f7e9df;font:13px/1.45 "Segoe UI","Microsoft YaHei UI","Yu Gothic UI",sans-serif;text-shadow:none;pointer-events:none}
 .megulit-hook-permission-notice header{display:flex;align-items:flex-start;gap:10px;padding-right:24px}
 .megulit-hook-permission-notice header svg{flex:none;width:22px;height:22px;color:var(--permission-accent)}

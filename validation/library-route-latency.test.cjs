@@ -54,7 +54,8 @@ test('库的书架和收藏夹先后返回，仍只打开一次选中的游戏�
     const send = window.__MEGULIT_TEST_TRANSPORT__;
     window.startedOn = [];
     window.__MEGULIT_TEST_TRANSPORT__ = (command,args) => {
-      if (['library_collections','novel_shelf'].includes(args?.request?.action))
+      /* 首页自己也读一次本地书架（peek），这里只看库页的两次 */
+      if (['library_collections','novel_shelf'].includes(args?.request?.action) && !args.request.peek)
         startedOn.push(document.querySelector('#main').dataset.route);
       return send(command,args);
     };

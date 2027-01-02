@@ -428,7 +428,7 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
  & .leaderboard-page .cf-solo{margin-top:32px}
 }
 
-/* ================= the sign-in / join dialog (account-ui.js openLoginDialog, the 参加阅读榜 form) ================= */
+/* ================= the join dialog (the 参加阅读榜 form) ================= */
 html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#cm8):not(#cm9):not(#cm10):not(#cm11):not(#cm12):not(#cm13):not(#cm14):not(#cm15):not(#cm16):not(#cm17) body dialog.mg-login-dialog{
  box-sizing:border-box;width:min(480px,calc(100vw - 48px));max-width:none;padding:24px!important;color:var(--mgc-ink);
  & .mg-login-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 8px}
@@ -437,7 +437,6 @@ html:not(#cm1):not(#cm2):not(#cm3):not(#cm4):not(#cm5):not(#cm6):not(#cm7):not(#
  & .mg-login-close svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
  & .mg-login-close:hover{color:var(--mgc-ink)}
  & .mg-login-lead{margin:0 0 16px;color:var(--mgc-ink-2);font:400 var(--fs-body)/var(--lh-body) var(--mgc-ui)}
- & .login-modes{margin:0 0 16px!important}
  & .leaderboard-field{display:grid;gap:8px;margin:0 0 16px}
  & .leaderboard-field>span{color:var(--mgc-ink-2);font:500 var(--fs-note)/var(--lh-note) var(--mgc-ui)}
  & .leaderboard-field input{box-sizing:border-box;width:100%;height:40px;padding:0 12px;border:1px solid color-mix(in srgb,var(--mgc-ink) 14%,transparent);border-radius:8px;background:color-mix(in srgb,#000 22%,transparent);color:var(--mgc-ink);font:400 var(--fs-body)/1 var(--mgc-ui)}

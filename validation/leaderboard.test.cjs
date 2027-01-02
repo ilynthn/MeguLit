@@ -347,7 +347,7 @@ test('E404 no profile or sign-in chip on any community tab and no heading that r
   assert.doesNotMatch(body,new RegExp(`(<(h[1-6]|header|legend)[^>]*>|class="(cm-eyebrow|lb-card-title)[^"]*">)\\s*${label}\\s*(<|·|排行)`),`${locale}/${tab}: no heading repeats the tab ${label}`);
  }
  const settings=fs.readFileSync(path.join(__dirname,'..','web','settings.js'),'utf8');assert.match(settings,/section==='personal'\)\{setSection\('online'\);openProfile\(\);return;\}/);assert.doesNotMatch(settings,/mountProfileSettings/);
- const panel=fs.readFileSync(path.join(__dirname,'..','web','profile-page.js'),'utf8');assert.match(panel,/mountEmailLogin/);assert.match(panel,/onSignedOut:\(\)=>paint\(\)/);
+ const panel=fs.readFileSync(path.join(__dirname,'..','web','profile-page.js'),'utf8');assert.match(panel,/signIn\(b\.dataset\.join\)/);assert.match(panel,/onSignedOut:\(\)=>paint\(\)/);
  const charts=fs.readFileSync(path.join(__dirname,'..','web','charts-view.js'),'utf8');assert.doesNotMatch(charts,/<h2 class="lb-h2">\$\{w\[board\+'Title'\]\}/,'Gal / 轻小说 / 乙游 do not repeat their tab as a heading');
  const forum=fs.readFileSync(path.join(__dirname,'..','web','forum-view.js'),'utf8');assert.doesNotMatch(forum,/<h2 class="lb-h2">\$\{w\.forum\}/,'交流 does not repeat its tab as a heading');
 });

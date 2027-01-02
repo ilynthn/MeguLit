@@ -9,7 +9,7 @@ const SAYS = [['今日はいい天気ですね', '今天天气真好'], ['ここ
 const LINES = Array.from({ length: 10 }, (_, at) => ({ start: 0.2 + at * 4, end: 4.1 + at * 4, text: SAYS[at % 4][0] }));
 const READINGS = { 今日: 'キョウ', 天気: 'テンキ', 待っ: 'マッ', 昨日: 'キノウ', 言い: 'イイ', 駅: 'エキ', 前: 'マエ' };
 const tokens = text => Object.entries(READINGS).filter(([surface]) => text.includes(surface)).sort((a, b) => text.indexOf(a[0]) - text.indexOf(b[0])).map(([surface, reading]) => ({ surface, reading, dictionaryForm: surface, partOfSpeech: '' }));
-const SENTENCE = `${LAYER}.querySelector('.megulit-hook-reader .sentence-text')`, CN = `(${LAYER}.querySelector('.megulit-hook-reader .megulit-cn-output')?.textContent||'')`;
+const SENTENCE = `${LAYER}.querySelector('.megulit-hook-reader .sentence-text')`, CN = `(${LAYER}.querySelector('[data-row]')?.textContent||'')`;
 let video;
 before(async () => { if (hasEdge) video = await stage({ films: { '/ja': ['ja', LINES] }, tokens,
   /* 机翻晚半秒才到，有一句一直没有 */
@@ -49,6 +49,6 @@ test('注音是字的四成多，贴着自己那一行的字', { skip, timeout: 
   const rows = [...new Set(list.map(one => Math.round(one.middle)))].sort((a, b) => a - b); assert.equal(rows.length, 2);
   const lower = list.find(one => Math.round(one.middle) === rows[1]), above = lower.top - (rows[0] + lower.size / 2), own = lower.middle - lower.size / 2 - lower.bottom;
   assert.ok(above >= own * 2, `离上一行 ${above}，离自己 ${own}`);
-  const tall = await video.evaluate(`(()=>{const own=[...${LAYER}.querySelectorAll('.megulit-hook-reader .sentence-text,.megulit-hook-reader .megulit-cn-row')].map(x=>x.getBoundingClientRect()).filter(r=>r.width&&r.height);return (Math.max(...own.map(r=>r.bottom))-Math.min(...own.map(r=>r.top)))/innerHeight})()`);
+  const tall = await video.evaluate(`(()=>{const own=[...${LAYER}.querySelectorAll('.megulit-hook-reader .sentence-text,[data-row]')].map(x=>x.getBoundingClientRect()).filter(r=>r.width&&r.height);return (Math.max(...own.map(r=>r.bottom))-Math.min(...own.map(r=>r.top)))/innerHeight})()`);
   assert.ok(tall < 0.25, '两行原文加译文占画面 ' + tall); await video.close();
 });
