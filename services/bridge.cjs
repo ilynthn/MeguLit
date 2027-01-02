@@ -238,9 +238,10 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   }
   else preparedGeneration=runtime?.bindGeneration;
   const currentLaunch=()=>preparedGeneration===runtime?.bindGeneration;
-  const followStart=({pid,exit,since,list=()=>require('./game-process.cjs').processList(root),certain,launcher=false})=>require('../core/game-handoff.cjs').follower({exe:game.executable,pid,exit,since,
-    list,certain,query:exe=>gameProcesses(root,exe),skip:require('../core/steam-owned.cjs').notGame,trace,
-    found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable,...(launcher?[true]:[]));}catch(error){trace('handoff-not-kept',{error:error.message});}
+  const processGone=pid=>require('./process-gone.cjs').watchGone(pid,{list:()=>require('./game-process.cjs').processList(root)});
+  const followStart=({pid,exit,since,list=()=>require('./game-process.cjs').processList(root),launcher=false,quiet=false,skip=()=>false,...options})=>require('../core/game-handoff.cjs').follower({exe:game.executable,pid,exit,since,
+    ...options,list,query:exe=>gameProcesses(root,exe),skip:(name,image)=>require('../core/steam-owned.cjs').notGame(name)||skip(name,image),trace:quiet?()=>{}:trace,
+    found:exe=>{if(quiet)return;gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable,...(launcher?[true]:[]));}catch(error){trace('handoff-not-kept',{error:error.message});}
      if(!playOnly&&currentLaunch()){runtime?.prepareGame(exe,{enter:true});preparedGeneration=runtime?.bindGeneration;}}});
   const bindReady=state=>{
    /* switching learning mode on while the game runs binds it (launch-options.cjs reconnect), however it was started */
@@ -249,6 +250,17 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
    runtime?.prepareGame(gameProcessExe);
    preparedGeneration=runtime?.bindGeneration;
    runtime?.bindLaunched?.(state?.pid,state?.started);
+  };
+  /* the program on record may be a launcher with a window of its own: the game it starts later is followed (core/game-handoff.cjs).
+     Only where that program itself is what runs: a game it has handed over to already is no launcher */
+  const followLauncher=(state,running=gameProcessExe)=>{
+   if(!runtime||playOnly||steamAppid||privateLaunchPolicy||launchVia||textPath||profile.emulator?.key||running!==game.executable||!(Number(state?.pid)>0)||state.unverified)return;
+   const H=require('../core/game-handoff.cjs'),born=Number(state.started)/10000-62135596800000/* .NET ticks; a copy that was open already began before this start */;
+   H.afterLauncher({exe:game.executable,pid:Number(state.pid),watch:processGone,list:()=>require('./game-process.cjs').processList(root),current:currentLaunch,trace,wait:waitForVisibleGame,
+    known:image=>H.entryOf(root,image)===game.executable,read:pid=>Number(runtime.reader?.textPid)===Number(pid),learning:()=>!disabled(),forget:image=>H.forget(root,image),
+    follow:options=>followStart({...options,since:born>0?Math.min(born,launchBegan):launchBegan,launcher:true}),
+    bind:found=>{trace('launcher-game-ready',found);bindReady(found);},back:()=>{trace('launcher-again',{pid:state.pid});gameProcessExe=game.executable;bindReady(state);}})
+    .catch(error=>trace('launcher-follow-failed',{error:error.message}));
   };
   /* E590 automatic Japanese: self-check an earlier automatic switch, then switch a localized build once */
   if(!privateLaunchPolicy&&!disabled()){
@@ -304,7 +316,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
     // サノバウィッチ 'would not start' while a hidden copy from a Japanese-locale launch kept running).
     let readyState=null;try{const state=await ready({alive:rows=>require('./game-readiness.cjs').startingUp(rows)});readyState=state;trace('existing-window-ready',state);markLaunch(id,'ready');if(!disabled())try{require('../core/japanese-auto.cjs').launchResult(root,id,true);}catch{}}catch(error){trace('existing-window-not-ready',{error:error.message});throw error.message==='GAME_WINDOW_NOT_READY'?Object.assign(Error('GAME_RUNNING_HIDDEN'),{detail:path.basename(game.executable),pendingProcess:error.pendingProcess}):error;}
     db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
-    await require('./background-games.cjs').unmute(root,readyState?.pid);if(ownerPublisher){if(!Number.isSafeInteger(readyState?.pid)||readyState.pid<1||readyState.unverified)throw Error('OWNER_PUBLISHER_CHILD_UNCONFIRMED');if(ownerAbort.signal.aborted||!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');}bindReady(readyState);return {action:focused,connected:false};
+    await require('./background-games.cjs').unmute(root,readyState?.pid);if(ownerPublisher){if(!Number.isSafeInteger(readyState?.pid)||readyState.pid<1||readyState.unverified)throw Error('OWNER_PUBLISHER_CHILD_UNCONFIRMED');if(ownerAbort.signal.aborted||!Owner.publisherLaunch(ownerPublisherGrant,{exe:game.executable,engine:ownerEngine}))throw Error('OWNER_PUBLISHER_IDENTITY_UNVERIFIED');}bindReady(readyState);followLauncher(readyState,focusExe);return {action:focused,connected:false};
   }
   /* owner test entries (private Steam / publisher) keep the installed engine code */
   if (!processQueryFailed && focused === 'absent' && runtime && !privateLaunchPolicy && !disabled()) {
@@ -324,7 +336,6 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
      DirectPlay is prepared while the game runs, anything else is remembered for this folder */
   if(!privateLaunchPolicy)featureWatch=require('../core/windows-features.cjs').watch(gameDir,{trace,onFeature:feature=>{if(/^directplay$/i.test(feature)){const dp=require('../core/directplay.cjs').prepare(gameDir,{root,exe:game.executable,all:true});trace('directplay',dp);}}});
   const prepareEnginePath=async()=>{if(disabled())return;try{let ownerTestGrant=null;try{const P=require('../core/profiles/index.cjs'),engine=P.engineId(profile.engine||game.engine||require('../core/library.cjs').engineOf(path.dirname(game.executable))?.name);ownerTestGrant=await require('../core/owner-tests.cjs').resolve(root,{exe:game.executable,engine});}catch{}let prefs={};try{prefs=JSON.parse(fs.readFileSync(path.join(root,'data','preferences.json'),'utf8'))||{};}catch{}textPath=await require('../core/text-paths-launch.cjs').prepare({root,exe:game.executable,profile,original,gameId:game.id,title:game.title,ownerTestGrant,unityPlugin:name=>require('./adapt-components.cjs').useNative(componentGame,'runtime/unity-text/'+name),enabled:prefs.ownTextOutput===true||(()=>{try{return JSON.parse(fs.readFileSync(path.join(root,'data','config','gal-preferences.json'),'utf8')).textRenderer==='compositor';}catch{return false;}})(),trace});}catch(error){textPath=null;trace('text-paths-failed',{error:String(error?.message||error).slice(0,160)});}};
-  const processGone=pid=>require('./process-gone.cjs').watchGone(pid,{list:()=>require('./game-process.cjs').processList(root)});
   /* gone() gives the game's exit code once it has ended, null while it runs */
   const joinEnginePath=gone=>{try{const tp=require('../core/text-paths-launch.cjs');const join=(n=0)=>{if(!currentLaunch()||disabled()){textPath.session.stop();return;}const hook=runtime?.reader?.gal?.hooks;if(hook){if(textPath.path==='web')textPath.owner=state;tp.attach(textPath,hook);return;}if(n<20)setTimeout(()=>join(n+1),1500).unref?.();};join();textPath.connect().catch(()=>{});
     const exitWatch=setInterval(()=>{const code=gone();if(code!==null){clearInterval(exitWatch);try{textPath.session.exited(code);Promise.resolve(textPath.session.stop()).then(()=>runtime?.forgetTextPath?.(textPath.session),()=>{});}catch{}}},2000);exitWatch.unref?.();}catch(error){trace('text-paths-attach-failed',{error:String(error?.message||error).slice(0,160)});}};
@@ -523,13 +534,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   db.prepare('UPDATE games SET last_launched_at=? WHERE id=?').run(Math.floor(Date.now()/1000),id);
   /* #2601: the game started without its Unity plugin (UNITY_SHADOW_UNSAFE, web/launch-feedback.js) */
   bindReady(state);
-  /* the program on record may be a launcher with a window of its own: the game it starts later is followed (core/game-handoff.cjs) */
-  if(runtime&&!playOnly&&!steamAppid&&!privateLaunchPolicy&&!launchVia&&!wheelLaunch&&!textPath&&!profile.emulator?.key&&Number(state?.pid)>0&&!state.unverified){
-   const H=require('../core/game-handoff.cjs'),list=()=>require('./game-process.cjs').processList(root);
-   H.afterLauncher({exe:game.executable,pid:state.pid,gone:processGone(state.pid),list,current:currentLaunch,trace,wait:waitForVisibleGame,known:image=>H.entryOf(root,image)===game.executable,
-    follow:options=>followStart({...options,since:launchBegan,launcher:true})}).then(found=>{if(!found)return;trace('launcher-game-ready',found);bindReady(found);})
-    .catch(error=>trace('launcher-follow-failed',{error:error.message}));
-  }
+  if(!wheelLaunch)followLauncher(state);
   return {action:'launched',connected:false,...(launchNotice?{notice:launchNotice}:{}),...(Number.isSafeInteger(state?.pid)&&state.pid>0?{pid:state.pid}:{})/* its window goes in front (desktop/src/game_front.rs) */};
   }catch(error){if(unityChild?.exit&&unityChild.exit.code!==0&&!textPath.session.pluginResponded&&error.message==='GAME_PROCESS_EXITED')textPath.session.onStartupFailure?.();if(componentGame)require('./adapt-components.cjs').end(componentGame);if(ownerPending){await ownerPending.stop();runtime?.forgetTextPath?.(ownerPending);}if(ownerSteam){await ownerSteam.session.stop();runtime?.forgetTextPath?.(ownerSteam.session);}if(textPath?.path==='rgss')textPath.session.stop();if(launcherRun)try{await require('./launcher-cleanup.cjs').endHidden({...launcherRun,gameExe:game.executable,list:exe=>require('./game-process.cjs').gameProcesses(root,exe),trace});}catch{}
    // A slow window can bind later through the existing exact-image watcher.

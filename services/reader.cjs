@@ -273,7 +273,7 @@ class Reader{
    /* 2027-01-02: and split the next one into words, so that its readings are there before the game draws it, however long the splitter takes */
    if(!message.hookSourcePreview&&(message.hookSourceOrigin||'live')==='live'){const next=this.gal?.hooks?.scriptSync?.nextBody?.(message.hookSource);if(next)this.readAhead(next);}
    if(typeof message.hookSource==='string'&&message.hookSource.trim()){require('./scene-shots.cjs').maybe(this);require('./sentence-scenes.cjs').remember(this);}
-  }if(!message.hookRecovering&&message.hookSourceOrigin!=='history'&&message.hookSource){this.lastLine=message.hookSource;
+  }if(!message.hookRecovering&&message.hookSourceOrigin!=='history'&&message.hookSource){this.lastLine=message.hookSource;this.textPid=this.gamePid;/* this program speaks: it is the game (core/game-handoff.cjs) */
    /* E598 text from the game after an automatic switch: it works */
    if(this.yuiBound)this.yuiBound.text=true;
    if(this.gameId&&this.jpAutoSeen!==this.gameId){this.jpAutoSeen=this.gameId;try{require('../core/japanese-auto.cjs').textSeen(this.root,this.gameId);}catch{}}}const line={gameId:this.gameId,text:message.hookSource,sequence:message.hookSequence,active:message.hookActive,recovering:message.hookRecovering,origin:message.hookSourceOrigin,studyLanguage:learningTools.forReader(this)||''};if(this.pendingLines){if(this.pendingLines.length<40)this.pendingLines.push(line);}else{this.stats.line(line);this.xpCheck();}}
