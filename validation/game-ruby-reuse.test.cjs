@@ -22,6 +22,10 @@ const readings = {
   日本人: ['にほんじん', 'にっぽんじん'],
   出来事: ['できごと'],
   運命: ['うんめい', 'さだめ'],
+  焔: ['ほのお', 'ほむら'],
+  草: ['くさ', 'そう'],
+  十: ['じゅう', 'とお'],
+  郎: ['ろう'],
 };
 fs.writeFileSync(path.join(dictionaries, 'jmdict.json'), JSON.stringify([
   ...Object.entries(readings).map(([spelling, readings], id) => ({ id, spellings: [spelling], readings })),
@@ -94,12 +98,13 @@ test('a saved ruby gloss cannot leak via the reader overlay or be relearned as a
   assert.deepEqual(await readerRuby('その/ソノ 日/ヒ', { learned: seen }, seen), [[2, 3, 'ひ']]);
 });
 
-test('current-line glosses, dictionary-attested alternatives, unknown spellings and whole words retain game ruby', async () => {
-  const script = scriptReadings([[reportedPair, ['島', 'シマ'], ['焔', 'ほむろ'], ['空港', 'ここ'], ['上がる', 'あがる']]]);
+test('current-line glosses, dictionary-attested alternatives and whole words retain game ruby; a gloss on an unlisted word does not', async () => {
+  const script = scriptReadings([[reportedPair, ['島', 'シマ'], ['焔', 'ほむら'], ['空港', 'ここ'], ['上がる', 'あがる']]]);
   assert.deepEqual(await readerRuby('人/ヒト たち/タチ', { script, line: [reportedPair] }), [[0, 1, 'にほんじん']]);
   assert.deepEqual(await readerRuby('島/トウ', { script }), [[0, 1, 'しま']]);
-  assert.deepEqual(await readerRuby('焔/ホムラ', { script }), [[0, 1, 'ほむろ']]);
-  assert.deepEqual(await readerRuby('空港/クウコウ', { script }), [[0, 2, 'ここ']]);
+  assert.deepEqual(await readerRuby('焔/ホノオ', { script }), [[0, 1, 'ほむら']]);
+  assert.deepEqual(await readerRuby('空港/クウコウ', { script }), [[0, 2, 'くうこう']], 'here, written beside airport once');
+  assert.deepEqual(await readerRuby('空港/クウコウ', { script, line: [['空港', 'ここ']] }), [[0, 2, 'ここ']]);
   assert.deepEqual(await readerRuby('上がる/ウエガル', { script }), [[0, 1, 'あ']]);
   assert.deepEqual(await readerRuby('島/トウ へ/ヘ', { script: scriptReadings([[['島へ', 'しまへ']]]) }), [[0, 1, 'しま']]);
 });
