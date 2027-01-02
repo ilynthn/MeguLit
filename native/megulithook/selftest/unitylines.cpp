@@ -58,7 +58,8 @@ static List *MakeList(Array *items, int size) { auto l = Block<List>(&ListClass)
 struct Group : Head { float alpha; bool alone; struct Transform *at; };
 struct Transform : Head { float matrix[16]; Transform *parent; int place; MonoString name; Group *group; bool pressed; float rect[4]; };
 struct Renderer : Head { float alpha, inherited; };
-struct Canvas : Head { int mode; bool shown; int order; };
+struct Camera : Head { bool perspective; float x, y, z; }; // looks along +z from x, y, z; 60 degrees high, or 10 units
+struct Canvas : Head { int mode; bool shown; int order; Camera *camera; };
 struct Text : Head {
   Renderer *renderer; Transform *transform; Canvas *canvas; bool active; int points; MonoString text; float alpha, pixels, m_fontSize;
   void *m_textInfo, *m_TextCache, *textGenerator; };
@@ -104,6 +105,7 @@ static void *Target(uintptr_t h) { for (auto s : swept) if (s == h) return nullp
 static void Release(uintptr_t) {}
 static void *Element(void *k) { return ((Klass *)k)->element; }
 static int SizeOf(void *k, uint32_t *) { return ((Klass *)k)->size; }
+static bool stripMatrices = false; // the build has no Camera.worldToCameraMatrix and projectionMatrix
 static bool stripGlyphs = false, stripFade = false; // stripFade: the build has no CanvasRenderer.GetInheritedAlpha
 static void *Method(void *k, const char *name, int)
 {
@@ -113,17 +115,43 @@ static void *Method(void *k, const char *name, int)
     {"TMP_Text", {"get_canvasRenderer", "get_transform", "get_canvas", "get_isActiveAndEnabled", "get_text", "get_gameObject", "get_alpha", "set_alpha"}},
     {"Transform", {"get_parent", "get_localToWorldMatrix", "get_gameObject", "get_name", "GetSiblingIndex", "GetComponentInParent", "GetComponentInChildren", "get_rect"}},
     {"CanvasGroup", {"get_alpha", "get_ignoreParentGroups", "get_transform"}},
-    {"Canvas", {"get_rootCanvas", "get_renderMode", "get_isActiveAndEnabled", "get_sortingOrder"}},
+    {"Canvas", {"get_rootCanvas", "get_renderMode", "get_isActiveAndEnabled", "get_sortingOrder", "get_worldCamera"}},
+    {"Camera", {"get_worldToCameraMatrix", "get_projectionMatrix", "get_pixelRect", "WorldToScreenPoint"}},
     {"CanvasRenderer", {"GetAlpha", "SetAlpha", "GetInheritedAlpha"}},
     {"Screen", {"get_width", "get_height"}}};
+  if (stripMatrices && (n == "get_worldToCameraMatrix" || n == "get_projectionMatrix")) return nullptr;
   if (stripFade && n == "GetInheritedAlpha") return nullptr;
   auto it = has.find(cls);
   if (it != has.end()) for (auto &m : it->second) if (m == n) return (void *)m.c_str();
   return nullptr;
 }
+static void *Look(const Camera *c, const std::string &m, void **args)
+{
+  static float matrix[16], point[3], rect[4] = {0, 0, 1280, 720};
+  const float tall = 1.7320508f, wide = tall * 720 / 1280; // of the picture, per unit at depth 1
+  if (m == "get_pixelRect") return rect;
+  if (m == "WorldToScreenPoint")
+  {
+    auto p = (const float *)args[0];
+    const float depth = p[2] - c->z, w = c->perspective ? depth : 5 * tall;
+    point[0] = 640 + 640 * (p[0] - c->x) * wide / w; point[1] = 360 + 360 * (p[1] - c->y) * tall / w; point[2] = depth;
+    return point;
+  }
+  memset(matrix, 0, sizeof matrix);
+  if (m == "get_worldToCameraMatrix")
+  {
+    matrix[0] = matrix[5] = matrix[15] = 1; matrix[10] = -1; matrix[12] = -c->x; matrix[13] = -c->y; matrix[14] = c->z;
+    return matrix;
+  }
+  matrix[10] = -1;
+  if (c->perspective) { matrix[0] = wide; matrix[5] = tall; matrix[11] = -1; }
+  else { matrix[0] = wide / (5 * tall); matrix[5] = .2f; matrix[15] = 1; }
+  return matrix;
+}
 static void *Invoke(const void *method, void *obj, void **args, void **exc)
 {
   *exc = nullptr;
+  if (obj && ((Head *)obj)->klass->name == std::string("Camera")) return Look((Camera *)obj, (const char *)method, args);
   static int screen[2] = {1280, 720};
   static float f; static bool b; static int n;
   const std::string m = (const char *)method;
@@ -155,6 +183,7 @@ static void *Invoke(const void *method, void *obj, void **args, void **exc)
   if (m == "get_name") return &tr->name;
   if (m == "GetSiblingIndex") return &tr->place;
   if (m == "get_rootCanvas") return c;
+  if (m == "get_worldCamera") return c->camera;
   if (m == "get_sortingOrder") return &c->order;
   if (m == "get_renderMode") { n = c->mode; return &n; }
   if (m == "GetAlpha") { f = r->alpha; return &f; }
@@ -167,7 +196,7 @@ static uintptr_t GcNew(void *, bool) { return 1; }
 static void GcFree(uintptr_t) {}
 
 // ---- a game's screen
-static Klass TransformClass{"UnityEngine", "Transform"}, RendererClass{"UnityEngine", "CanvasRenderer"}, CanvasClass{"UnityEngine", "Canvas"}, ScreenKlass{"UnityEngine", "Screen"};
+static Klass TransformClass{"UnityEngine", "Transform"}, RendererClass{"UnityEngine", "CanvasRenderer"}, CanvasClass{"UnityEngine", "Canvas"}, ScreenKlass{"UnityEngine", "Screen"}, CameraKlass{"UnityEngine", "Camera"};
 static Canvas *canvas;
 static Transform *Node(const wchar_t *name, Transform *parent, float x = 0, float y = 0)
 {
@@ -677,6 +706,29 @@ int main()
     Check(em == 25 && apart, "characters smaller than their font size: cells stand side by side");
     Check(sizes.Of(&one, row(L"え", 25, 23), 30) == 25, "a line too short to tell keeps the size of the ones before it");
     Check(sizes.Of(&two, row(L"今日もまた空虚な一日が終わる", 30, 28), 30) == 30 && sizes.Of(&two, row(L"今日空虚一日", 25, 28), 30) == 30, "full size characters, also set tight, keep the font size");
+  }
+  {
+    /* a window standing in the scene before a camera: the characters have the same places when the build left Camera's matrices out */
+    on = {say}; host_connected = true; LinesOn = LinesHide = 1;
+    auto camera = Block<Camera>(&CameraKlass); camera->x = 30; camera->y = 20; camera->z = -12;
+    auto world = Block<Canvas>(&CanvasClass); world->shown = true; world->mode = 2; world->camera = camera;
+    const wchar_t *said[] = {L"海辺の道を二人で歩く。", L"夕方の風が少し冷たい。", L"場面の中に枠が立った。", L"枠は場面の奥にあった。"}; // four lines: one read before would be taken for the log
+    for (bool perspective : {true, false})
+    {
+      camera->perspective = perspective;
+      std::vector<std::wstring> cells[2];
+      for (int stripped = 0; stripped < 2; stripped++)
+      {
+        stripMatrices = stripped != 0; wire.clear();
+        auto text = Label(&TmpClass, L"Text", Node(L"MessageWindow", nullptr), 27, 18); text->canvas = world;
+        text->transform->matrix[0] = text->transform->matrix[5] = .01f; text->transform->matrix[10] = 0;
+        LayTmp(text, said[perspective * 2 + stripped]); Set(text, say); Frames();
+        for (auto &cell : Now(L"line").cells) cells[stripped].push_back(cell.substr(0, cell.rfind(L',')));
+        text->active = false; Frames();
+      }
+      stripMatrices = false;
+      Check(cells[0].size() == 11 && cells[1] == cells[0], perspective ? "a window in the scene, no camera matrices: every character on its place (perspective)" : "the same under an orthographic camera");
+    }
   }
   printf("%d failures\n", failures);
   return failures;

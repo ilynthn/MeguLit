@@ -377,7 +377,7 @@
     if(page.length)return page;
     const one=document.querySelector('.sentence-text');return one?[one]:[];
   }
-  const RUBY_FLAT=.7,RUBY_STOOD_FLAT=.45; // how flat a reading gets before it becomes smaller; one that stands already keeps its size longer
+  const RUBY_FLAT=.7,RUBY_STOOD_FLAT=.45; // how flat a reading gets before it becomes smaller; in a game nobody calibrated it keeps its size longer
   function paint(tokens,sentence=document.querySelector('.sentence-text'),all=true) {
     if(!sentence){if(all)clearRuby();return;}
     sentence.classList.toggle('megulit-furigana',!!preferences.furigana);
@@ -509,7 +509,8 @@
     const nameEdge=(glyph,high,em)=>bridge.placedNameAbove?.(glyph.top,glyph.height)??(/^\s*[「『（(“"]/.test(sourceText(sentence))?high-em*.5:-Infinity);
     /* 2027-01-02 (S01, S17, S34 of the cloud's games, nobody calibrated them): a reading keeps the size it came with while its sentence stands. What is over
        the row is often known only later (read off the picture, 0.3 s after the line), and the reading went from 12.7 to 8.6 px under the player's eyes:
-       it gets flatter instead. Half a character left for a name nobody told of is a guess: it made readings 3 % smaller, and no guess does */
+       it gets flatter instead. Half a character left for a name nobody told of is a guess: it made readings 3 % smaller, and no guess does.
+       S09: the same sentence said again knew its name from the start, and was 8 px where it had been 9.9: flatter first, known early or late */
     const typedRows=placed&&window.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true;
     let kanji=null,kana=null;
     for(const node of bases){
@@ -573,13 +574,16 @@
         const free=above>=edge?Math.max(em*.06,Math.min(room*.2,room-6)):1;
         if(!gives&&row!=null&&row>=edge&&room>0&&inkTop<row)gives=true;
         if (gives && Number.isFinite(low) && inkTop < low + free*.75) {
-          const share=Math.max(0,Math.min(1,(room-free)/tall)),guessed=typedRows&&row==null&&!previous&&bridge.placedNameAbove?.(glyph.top,glyph.height)==null,least=stood||guessed?RUBY_STOOD_FLAT:RUBY_FLAT,most=stood||font;
+          const share=Math.max(0,Math.min(1,(room-free)/tall)),least=typedRows?RUBY_STOOD_FLAT:RUBY_FLAT,most=stood||font;
           const size=share*font<most*least?Math.min(most,Math.max(Math.min(font,8),font*share/least)):most;
           flat=Math.max(least===RUBY_FLAT?.5:RUBY_STOOD_FLAT,Math.min(1,share*font/size));font=size;
           const left=Math.max(Math.min(em*.06,free),(room-tall*share)*(above>=edge?.25:.5));
           lift=(boxTop-high+left)/scaleY-(.5-kana.down)*font*flat;
           /* nothing is shown over the game's picture: under its upper edge a reading comes down to it, 6 px high at least, even where the room is less */
-          if(above<edge){flat=Math.max(flat,Math.min(1,6/font));lift=Math.min(lift,(boxTop-edge)/scaleY-(.5+kana.up*flat)*font);}
+          if(above<edge){
+            /* 2027-01-02: a page keeps six digits of a size and of a scale. 6/font cut there painted 5.999997 px: a size of two decimals, and the scale rounded up */
+            if(flat*font<6){if(font<=6)flat=1;else{font=Math.floor(font*100+1e-6)/100;flat=Math.min(1,Math.ceil(6/font*1e4)/1e4);}}
+            lift=Math.min(lift,(boxTop-edge)/scaleY-(.5+kana.up*flat)*font);}
         }
       }
       /* E396 (群友: 按行微调 X) this row's own horizontal offset, added to the global X */
