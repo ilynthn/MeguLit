@@ -13,12 +13,13 @@ mkdir "$home"
 xcrun swiftc "$repo/desktop/macos/tests/UserView.swift" -o "$work/view"
 failed=0
 ok() { echo "ok - $1"; }
-not_ok() { echo "not ok - $1"; failed=1; screencapture -x "$work/failed-$failed.png" || true; "$work/view" windows MeguLit; cat "$startup" "$profile"/logs/yui/*.log 2>/dev/null || true; }
+not_ok() { echo "not ok - $1"; failed=1; screencapture -x "$work/failed-$failed.png" || true; "$work/view" windows "$name"; cat "$startup" "$profile"/logs/yui/*.log 2>/dev/null || true; }
 limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
 # open waits for an answer while Gatekeeper asks, so it never gets to hold up the script.
 open_app() { limit 8 open --env "HOME=$home" --env "MEGULIT_WORK=$work/work" "$app" || true; }
-home_window() { "$work/view" windows MeguLit | awk '$1 == 0 && $4 >= 600 && $5 >= 400' | grep -m1 .; }
-alert_window() { "$work/view" windows MeguLit | awk '$1 == 8' | grep -m1 .; }
+# A window belongs to the name of the bundle: "MeguLit" in a release, "MeguLit Dev" in every other build.
+home_window() { "$work/view" windows "$name" | awk '$1 == 0 && $4 >= 600 && $5 >= 400' | grep -m1 .; }
+alert_window() { "$work/view" windows "$name" | awk '$1 == 8' | grep -m1 .; }
 until_seen() { local end=$((SECONDS + $1)); shift; until "$@" >/dev/null; do ((SECONDS < end)) || return 1; sleep 1; done; }
 blocked() { limit 8 osascript -e 'tell application "System Events" to tell process "CoreServicesUIAgent" to get value of static texts of windows' 2>/dev/null | grep -i "$name.*Not Opened"; }
 stop() { pkill -x MeguLit || true; for _ in 1 2 3 4 5; do pgrep -x MeguLit >/dev/null || return 0; sleep 1; done; pkill -9 -x MeguLit || true; }
