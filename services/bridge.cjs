@@ -240,7 +240,7 @@ async function launch(db,id,runtime=null,windowsLaunch=false,{retried=false,redi
   const currentLaunch=()=>preparedGeneration===runtime?.bindGeneration;
   const followStart=({pid,exit,since,list=()=>require('./game-process.cjs').processList(root),certain,launcher=false})=>require('../core/game-handoff.cjs').follower({exe:game.executable,pid,exit,since,
     list,certain,query:exe=>gameProcesses(root,exe),skip:require('../core/steam-owned.cjs').notGame,trace,
-    found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable,launcher);}catch(error){trace('handoff-not-kept',{error:error.message});}
+    found:exe=>{gameProcessExe=exe;try{require('../core/game-handoff.cjs').remember(root,exe,game.executable,...(launcher?[true]:[]));}catch(error){trace('handoff-not-kept',{error:error.message});}
      if(!playOnly&&currentLaunch()){runtime?.prepareGame(exe,{enter:true});preparedGeneration=runtime?.bindGeneration;}}});
   const bindReady=state=>{
    /* switching learning mode on while the game runs binds it (launch-options.cjs reconnect), however it was started */
