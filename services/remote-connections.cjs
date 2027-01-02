@@ -8,9 +8,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { SecretStore } = require('../core/secrets.cjs');
+const notes = require('./resources/notes.cjs');
 
 const books = ['opds', 'komga', 'lanraragi'];
-const games = ['alist', 'webdav', 'smb', 'http-index', 'site-index', 'website', 'aggregate'];
+const games = ['alist', 'webdav', 'smb', 'http-index', 'link', 'site-index', 'website', 'aggregate'];
+/* 里面就是一个个文件的：游戏、书、视频都可能放在这里，由用户说这条放哪几类 */
+const files = ['alist', 'webdav', 'smb', 'http-index', 'link'];
 /* 看视频用的媒体服务器（services/video/media-server.cjs）；登录后的令牌由它给（config.sessionHeaders），密码不随每个请求发 */
 const videos = ['jellyfin', 'emby', 'video-dav', 'video-list', 'video-service'];
 /* saved combined search connections carry this protocol name in profile.json and the vault; only list, save and load see it */
@@ -41,7 +44,7 @@ function settings(value) {
     try { url = new URL(address); } catch { throw error('ADDRESS'); }
     if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.hash) throw error('ADDRESS');
     if (protocol === 'website' || protocol === 'aggregate') {
-      if (url.protocol !== 'https:' || (protocol === 'aggregate' && url.search)) throw error('ADDRESS');
+      if (protocol === 'aggregate' && (url.protocol !== 'https:' || url.search)) throw error('ADDRESS');
       if (auth !== 'none' || username || secret) throw error('AUTH');
     }
     if (protocol === 'http-index' && siteSupported(url.href)) throw error('SITEINDEX');
@@ -55,6 +58,7 @@ function settings(value) {
       (auth === 'basic' && (!username || username.includes(':'))) || (auth !== 'none' && !secret) ||
       (auth === 'key' && ['webdav', 'http-index'].includes(protocol))) throw error('AUTH');
   const label = { website:{zh:'网站',ja:'ウェブサイト',en:'Website'}[value.locale || 'zh'], aggregate:{zh:'聚合搜索',ja:'横断検索',en:'Combined search'}[value.locale || 'zh'], alist:'AList / OpenList', webdav:'WebDAV', smb:'SMB',
+    link:{zh:'文件链接',ja:'ファイルのリンク',en:'File link'}[value.locale || 'zh'],
     'http-index':{zh:'HTTP 目录列表',ja:'HTTP ディレクトリ一覧',en:'HTTP directory listing'}[value.locale || 'zh'],
     'site-index':{zh:'网站文件索引',ja:'ウェブサイトのファイル一覧',en:'Website file index'}[value.locale || 'zh'] }[protocol];
   const fallback = label ? label+' · '+(protocol==='smb'?address.slice(2).split('\\')[0]:new URL(address).hostname) : protocol;
@@ -69,16 +73,41 @@ function folder(root, id) {
 function vault(dir, root, crypt) {
   return new SecretStore(dir, crypt, path.join(root, 'native', 'KeyVault.exe'));
 }
-function list(root, protocols) {
+/* 这条资源归哪一边用：用户没选内容类型时按连接方式算；选过的以用户选的为准。
+   放文件的连接可以同时给几边用，WebDAV 给影视那边时叫 video-dav（services/video/dav.cjs） */
+const sides = { books: ['novel', 'comic'], games: ['game'], videos: ['video'] };
+const sideOf = protocol => books.includes(protocol) ? 'books' : videos.includes(protocol) ? 'videos' : 'games';
+function fits(protocol, kinds, wanted) {
+  const side = sideOf(wanted[0]), chosen = kinds.length ? kinds.some(kind => sides[side].includes(kind)) : sideOf(protocol) === side && protocol !== 'link';
+  /* 影视那边翻不了的文件服务器、有声书，放在网盘窗口里翻 */
+  if (wanted === games && files.includes(protocol) && kinds.some(kind => kind === 'audiobook' || kind === 'video' && protocol !== 'webdav')) return protocol;
+  if (wanted.includes(protocol)) return chosen ? protocol : '';
+  if (!chosen || !kinds.length) return '';
+  if (side === 'books' && wanted === books) return protocol === 'video-dav' ? 'webdav' : files.includes(protocol) ? protocol : '';
+  if (protocol === 'webdav' && wanted.includes('video-dav')) return 'video-dav';
+  return protocol === 'video-dav' && wanted.includes('webdav') ? 'webdav' : '';
+}
+/* every：停用的、等登录的、重复的也列，也不按内容类型挑 */
+function list(root, protocols, { every = false } = {}) {
   let entries;
   try { entries = fs.readdirSync(profiles(root), { withFileTypes: true }); }
   catch (e) { if (e.code === 'ENOENT') return []; throw error('LIBRARY'); }
+  const view = notes.view(root);
   return entries.filter(item => item.isDirectory() && validId(item.name)).flatMap(item => {
     try {
-      const profile = JSON.parse(fs.readFileSync(path.join(folder(root, item.name), 'profile.json'))), name = profile.name, protocol = named(profile.protocol);
-      return !protocols || protocols.includes(protocol) ? [{ id: item.name, name, protocol }] : [];
+      const profile = JSON.parse(fs.readFileSync(path.join(folder(root, item.name), 'profile.json'))), name = profile.name, protocol = named(profile.protocol), note = view.of(item.name);
+      if (every || !protocols) return (!protocols || protocols.includes(protocol)) && (every || notes.active(note)) ? [{ id: item.name, name, protocol }] : [];
+      const as = notes.active(note) && fits(protocol, note.kinds, protocols);
+      return as ? [{ id: item.name, name, protocol: as }] : [];
     } catch { return []; }
   });
+}
+function rename(root, id, name) {
+  const file = path.join(folder(root, id), 'profile.json');
+  let profile;
+  try { profile = JSON.parse(fs.readFileSync(file)); } catch { throw error('LIBRARY'); }
+  fs.writeFileSync(file + '.tmp', JSON.stringify({ ...profile, name }));
+  fs.renameSync(file + '.tmp', file);
 }
 /* replace：重新登录同一个服务器时沿用原来的编号，写不进去也不删原来的 */
 function save(root, input, crypt, replace = '') {
@@ -92,6 +121,7 @@ function save(root, input, crypt, replace = '') {
     if (!known) fs.rmSync(dir, { recursive: true, force: true });
     throw error('VAULT');
   }
+  notes.added(root, id);
   return { id, name: config.name, protocol: config.protocol };
 }
 function load(root, id, crypt) {
@@ -107,6 +137,7 @@ function load(root, id, crypt) {
 }
 function remove(root, id) {
   fs.rmSync(folder(root, id), { recursive: true, force: true });
+  notes.drop(root, id);
 }
 function allowHttp(root, id, origin, crypt) {
   const config = load(root, id, crypt);
@@ -229,5 +260,5 @@ function client(config, beforeRequest) {
     try { return JSON.parse(bytes); } catch { throw error('RESPONSE'); }
   } };
 }
-module.exports = { siteSupported, client, refusal, settings, list, save, load, remove, allowHttp, sameOrigin, localIp, error, books, games, videos };
+module.exports = { siteSupported, hasUrlCredential, client, refusal, settings, list, rename, save, load, remove, allowHttp, sameOrigin, localIp, error, books, games, files, videos };
 

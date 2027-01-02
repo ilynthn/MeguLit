@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS video_subtitles (work_id TEXT NOT NULL, episode_id TE
 `;
 const FORMS = ['anime', 'series', 'film'], MAX_EPISODES = 3000, MAX_OFFSET = 10 * 60 * 1000;
 const hash = value => crypto.createHash('sha256').update(value).digest('hex').slice(0, 16);
+/* 这个来源的这一部已经在库里了吗 */
+const known = (db, source, key) => { const id = workId(source + '|' + key); return ensure(db).prepare('SELECT 1 FROM video_works WHERE id=? AND removed_at IS NULL AND listed=1').get(id) ? id : ''; };
 const workId = key => 'video-' + hash(key);
 const episodeId = key => 'ep-' + hash(key);
 const clip = (value, size) => String(value ?? '').replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, size);
@@ -141,7 +143,7 @@ function languageOf(work, subtitle = '') {
 /* 用户勾着要学的那一行字幕是哪种语言（自动翻译、母语那行不算） */
 const chosenTongue = work => (work.layout ? readLayout(work.layout).lines || [] : []).find(one => !one.auto && one.language && one.slot !== 'native')?.language.split('-')[0] || '';
 /* 正要看的那一集的标题，给「接着看」用 */
-function known(work, episode) { const { titles } = work.info ? JSON.parse(work.info) : {}, row = titles?.rows[episode]; return row ? { origin: titles.origin, rows: { [episode]: row } } : null; }
+function titleOf(work, episode) { const { titles } = work.info ? JSON.parse(work.info) : {}, row = titles?.rows[episode]; return row ? { origin: titles.origin, rows: { [episode]: row } } : null; }
 function shelf(db) {
   ensure(db);
   const episodes = db.prepare('SELECT episode_id,title,position,number FROM video_episodes WHERE work_id=? ORDER BY position');
@@ -155,7 +157,7 @@ function shelf(db) {
     return { id: work.id, title: work.title, original: work.original, cover: work.cover, still: last?.still || '', line: last?.line || '', meaning: last?.meaning || '', source: work.source, form: work.form, language: languageOf(work, chosenTongue(work)), bangumi: work.info ? JSON.parse(work.info).bangumi || 0 : 0,
       /* 查到了资料、只有一集又不写第几集的动画是电影 */
       film: work.form === 'film' || work.form === 'anime' && !!work.info && (JSON.parse(work.info).film === true || list.length === 1 && list[0].number === null), origin: JSON.parse(work.ref).connection || '', item: work.ref, guess: work.guess, apart: work.apart, count: list.length, name: list[0]?.title || '', year: work.year, addedAt: work.added_at, openedAt: work.opened_at,
-      episodes: list.length, at: at + 1, episode: next.episode, episodeTitle: list[at]?.title || '', titles: known(work, next.episode), number: list[at]?.number ?? null, seconds: next.seconds, left: next.seconds && last?.duration ? last.duration - next.seconds : 0, started: !!last, progress: list.length ? Math.min(1, (watched.get(work.id).n + part) / list.length) : 0,
+      episodes: list.length, at: at + 1, episode: next.episode, episodeTitle: list[at]?.title || '', titles: titleOf(work, next.episode), number: list[at]?.number ?? null, seconds: next.seconds, left: next.seconds && last?.duration ? last.duration - next.seconds : 0, started: !!last, progress: list.length ? Math.min(1, (watched.get(work.id).n + part) / list.length) : 0,
       libraryStatus: status.get('book:video:' + work.id)?.status || null };
   });
 }
@@ -304,4 +306,4 @@ function remove(db, id) {
 }
 const exists = (db, id) => !!ensure(db).prepare('SELECT 1 FROM video_works WHERE id=? AND removed_at IS NULL').get(id);
 
-module.exports = { saveTitles, parts, recent, open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, saveLines, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, moveSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };
+module.exports = { known, saveTitles, parts, recent, open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, saveLines, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, moveSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };

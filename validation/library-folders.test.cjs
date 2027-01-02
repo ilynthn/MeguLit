@@ -126,14 +126,12 @@ async function openLibrary(t, { failImport = false, restore = false, onImport } 
   await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());window.__megulitTest.navigate('library');1");
   return { edge, until, real };
 }
-/* 启动提示和异步重画都可能关闭菜单。读到完整菜单的同一帧就选择新建，仍由页面处理点击。 */
+/* 新建收藏夹在左栏「收藏夹」那一行，收藏夹表取到才有 */
 const newFolder = `(()=>{
   document.querySelectorAll('dialog[open]').forEach(d=>d.close());
-  if(!document.querySelector('.lm-menu'))document.querySelector('#library-results [data-add]')?.click();
-  const items=[...document.querySelectorAll('.lm-menu-item')];
-  if(items.map(n=>n.textContent).join('|')!=='添加游戏|导入小说和漫画|找小说和漫画|视频文件|视频链接|外部网站 / NAS / 网盘|新建收藏夹')return false;
-  items.at(-1).click();
-  return true;
+  const add=document.querySelector('#library-results [data-new-folder]');
+  add?.click();
+  return !!add;
 })()`;
 const heads = "[...document.querySelectorAll('#library-results .lm-group[data-folder] .lm-group-head span')].map(n=>n.textContent)";
 const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(c=>c.dataset.stackId||c.dataset.bookId||c.dataset.memberId)";
@@ -158,24 +156,27 @@ test('作品库：首次导入还在路上时保存的动态收藏夹不会在�
   assert.deepEqual(state.collections.map(one => one.rules.filters.kind || []), [[], ['comic']]);
 });
 
-test('作品库：「添加」菜单开着时收藏夹表才取到，菜单不关、补上「新建收藏夹」，键盘停在原来那一项', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
+test('作品库：菜单开着时收藏夹表才取到，左栏重画以后菜单不关，键盘停在原来那一项；左栏能新建收藏夹', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
   const started = Promise.withResolvers(), gate = Promise.withResolvers();
   const { edge, until } = await openLibrary(t, { onImport: async result => {
     started.resolve(); await gate.promise; return result;
   } });
   const items = "[...document.querySelectorAll('.lm-menu .lm-menu-item')].map(n=>n.textContent).join('|')";
+  let before, focused;
   try {
     await started.promise;
     await until(`${grid}.includes('novel-solo')`, '书架加载完毕');
-    await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.querySelector('#library-results [data-add]').click();1");
-    assert.equal(await edge.evaluate(items), '添加游戏|导入小说和漫画|找小说和漫画|视频文件|视频链接|外部网站 / NAS / 网盘', '收藏夹表还没取到：还没有新建收藏夹');
+    await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());document.querySelector('#library-results [data-more]').click();1");
+    before = await edge.evaluate(items);
+    assert.ok(before.split('|').length > 2, before);
     await edge.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));1");
+    focused = await edge.evaluate('document.activeElement.dataset.menu');
   } finally { gate.resolve(); }
   await until(`!!document.querySelector('#library-results .lm-group[data-group^="col:"]')`, '收藏夹表取到，左栏重画');
-  assert.equal(await edge.evaluate(items), '添加游戏|导入小说和漫画|找小说和漫画|视频文件|视频链接|外部网站 / NAS / 网盘|新建收藏夹', '重画以后菜单还开着，菜单项按新数据补上');
-  assert.equal(await edge.evaluate('document.activeElement.dataset.menu'), 'book', '键盘停在的那一项不变');
-  await edge.evaluate(`document.querySelector('.lm-menu [data-menu="folder"]').click();1`);
-  await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '从重新打开的菜单新建收藏夹');
+  assert.equal(await edge.evaluate(items), before, '重画以后菜单还开着');
+  assert.equal(await edge.evaluate('document.activeElement.dataset.menu'), focused, '键盘停在的那一项不变');
+  await until(newFolder, '左栏的新建收藏夹');
+  await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '直接写名字');
 });
 
 test('作品库：空浏览器首次恢复设置后再搬动态收藏夹，保留已选布局和原始数据', { skip: !hasEdge && 'Edge not installed', timeout: 240000 }, async t => {
@@ -229,7 +230,7 @@ test('作品库：卷册叠成一张卡点开看各卷；旧动态收藏夹搬�
   assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-group[data-folder]').hasAttribute('data-droppable')"), false, '动态的不接受拖入');
 
   /* 新建收藏夹：「添加」菜单 → 原位起名 */
-  await until(newFolder, '添加菜单里有新建收藏夹');
+  await until(newFolder, '左栏有新建收藏夹');
   await until("document.activeElement?.matches('#library-results .lm-folder-form input')", '起名框拿到焦点');
   const draft = await edge.evaluate(`(()=>{
     const i=document.activeElement;i.value='想读的';i.dispatchEvent(new Event('input',{bubbles:true}));i.setSelectionRange(1,2);

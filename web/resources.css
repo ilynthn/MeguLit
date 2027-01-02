@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* 「添加资源」：外框和按钮沿用网盘窗口（remote-games.css），这里只排里面的几行 */
+dialog.remote-games-dialog.rs-dialog { width: min(880px, calc(100vw - 48px)); height: min(720px, calc(100vh - 48px)); font-size: 14px; line-height: 20px; }
+dialog.remote-games-dialog.rs-dialog[open] { grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+dialog.remote-games-dialog.rs-dialog[data-found][open] { grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+.rs-dialog .rs-head { display: flex; align-items: center; justify-content: space-between; padding: 24px 24px 16px 32px; }
+.rs-dialog .rs-head h2 { margin: 0; font: 700 22px/28px var(--nav-sans, sans-serif); letter-spacing: 0; }
+.rs-form { display: grid; gap: 12px; padding: 0 32px 24px; }
+.rs-line, .rs-options, .rs-account, .rs-actions { display: flex; align-items: center; gap: 12px; }
+.rs-dialog input.form-input { padding: 0 16px !important; }
+.rs-line .form-input { flex: 1; min-width: 0; height: 44px; }
+.rs-line .rg-cta { flex: none; min-width: 96px; min-height: 44px; }
+.rs-dialog .rg-cta:hover { box-shadow: var(--mgc-glass-shadow-hot) !important; }
+.rs-dialog .rs-line .secondary { flex: none; min-width: 88px; height: 44px !important; min-height: 44px !important; margin: 0 !important; }
+.rs-split { flex: none; width: 1px; height: 24px; background: var(--mgc-line-soft); }
+.rs-dialog [data-find] .rs-quiet { color: var(--mgc-ink); }
+.rs-dialog [data-find] .rs-quiet:first-child { margin-inline-start: -12px; }
+.rs-options { flex-wrap: wrap; min-height: 32px; gap: 8px; }
+.rs-label { color: var(--mgc-ink-2); margin-inline-end: 4px; }
+.rs-gap { flex: 1; }
+.rs-chips { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.rs-dialog .rs-chip, .rs-dialog .rs-quiet { appearance: none; display: inline-flex; align-items: center; gap: 4px; height: 32px; min-height: 0; margin: 0; padding: 0 12px; border: 1px solid var(--mgc-line-soft); border-radius: 999px;
+  background: transparent; color: var(--mgc-ink-2); font: 400 14px/20px var(--nav-sans, sans-serif); white-space: nowrap; cursor: pointer; transition: background-color var(--mgc-t), border-color var(--mgc-t), color var(--mgc-t); }
+.rs-dialog .rs-quiet { border-color: transparent; }
+.rs-dialog .rs-chip:hover, .rs-dialog .rs-quiet:hover, .rs-dialog .rs-icon:hover { background: color-mix(in srgb, var(--mgc-ink) 8%, transparent); color: var(--mgc-ink); }
+.rs-dialog .rs-chip[aria-pressed=true] { border-color: color-mix(in srgb, var(--g-gold, #e6c27a) 60%, transparent); background: color-mix(in srgb, var(--g-gold, #e6c27a) 14%, transparent); color: var(--mgc-ink); }
+.rs-dialog :is(.rs-chip, .rs-quiet, .rs-icon, .rs-name):focus-visible { outline: var(--mgc-focus); outline-offset: 2px; }
+.rs-dialog .rs-icon { appearance: none; display: grid; place-items: center; flex: none; width: 32px; height: 32px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 999px; background: transparent; color: var(--mgc-ink-2); cursor: pointer; }
+.rs-account .form-input { flex: 1; min-width: 0; height: 40px; }
+.rs-said { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 32px; margin: 0; color: var(--mgc-ink-2); }
+.rs-said[data-tone=good] { color: var(--mgc-ink); }
+.rs-said[data-tone=bad], .rs-foot [data-tone=bad] { color: var(--mgc-red-ink); }
+.rs-dialog .rs-said .rs-quiet { color: var(--mgc-ink); border-color: var(--mgc-line-soft); margin-inline-start: 8px; }
+
+/* 刚加的本机作品：在资源列表上面，最多占半截；文件夹里有很多部时先把下面让出来 */
+.rs-dialog .rs-local { grid-row: 3; }
+.rs-dialog .rs-body { grid-row: 4; }
+.rs-dialog .rs-foot { grid-row: 5; }
+.rs-local { display: flex; flex-direction: column; min-height: 0; max-height: 256px; border-top: 1px solid var(--mgc-line-soft); }
+.rs-local[hidden], .rs-dialog[data-found] .rs-body { display: none; }
+.rs-dialog[data-found] .rs-local { max-height: none; }
+.rs-local .rs-list { padding-block: 8px; }
+.rs-local label.rs-main { cursor: pointer; }
+.rs-local .rs-why { overflow: visible; white-space: normal; color: var(--mgc-red-ink); }
+.rs-local .rs-meta > .rs-why { flex: 0 1 auto; }
+.rs-rename { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.rs-rename .form-input { flex: 1; min-width: 0; height: 36px; }
+.rs-which { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 12px 36px; }
+.rs-body { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--mgc-line-soft); }
+.rs-dialog .rs-icon svg { width: 20px; height: 20px; color: var(--mgc-ink); stroke-width: 2.4; }
+.rs-dialog .lm-menu-item[aria-checked=true] { color: var(--g-gold, #e6c27a); }
+.rs-dialog :is(.rs-actions, .rs-bulk) :is(.secondary, .rg-cta) { min-width: 72px; height: 36px !important; min-height: 36px !important; margin: 0 !important; padding: 0 16px !important; }
+.rs-list { flex: 1; min-height: 0; margin: 0; padding: 0 16px 16px; overflow: auto; list-style: none; }
+.rs-row { margin: 0; padding: 0 16px; border-radius: 12px; }
+.rs-row:hover { background: color-mix(in srgb, var(--mgc-ink) 4%, transparent); }
+.rs-row[data-fresh] { background: color-mix(in srgb, var(--g-gold, #e6c27a) 8%, transparent); }
+.rs-main { display: flex; align-items: center; gap: 12px; min-height: 60px; }
+.rs-art { display: grid; place-items: center; flex: none; width: 24px; color: var(--mgc-ink-2); }
+.rs-text { display: grid; flex: 1; min-width: 0; }
+.rs-dialog .rs-name { appearance: none; justify-self: start; max-width: 100%; height: auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: var(--mgc-ink); font: 600 14px/20px var(--nav-sans, sans-serif); text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-dialog button.rs-name:not(:disabled) { cursor: pointer; }
+.rs-dialog button.rs-name:not(:disabled):hover { color: var(--g-gold, #e6c27a); }
+.rs-meta { display: flex; gap: 12px; min-width: 0; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; }
+.rs-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-meta > span { flex: none; }
+.rs-row[data-does=have], .rs-row[data-does=bad] { opacity: .6; }
+.rs-does { grid-area: acts; justify-self: end; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; }
+
+/* 资源清单：图标 | 名字和里面有什么 | 出了什么事 | 怎么连、哪台机器 | 直接能点的三个 */
+.rs-bulk { display: flex; align-items: center; gap: 8px; flex: none; height: 48px; margin: 8px 32px 0; color: var(--mgc-ink-2); }
+.rs-bulk[hidden] { display: none; }
+.rs-bulk strong { color: var(--mgc-ink); font-weight: 600; }
+.rs-bulk strong + span { font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.rs-bulk label { display: flex; align-items: center; gap: 12px; color: var(--mgc-ink); font-variant-numeric: tabular-nums; cursor: pointer; }
+.rs-bulk .rs-quiet:last-child { margin-inline-end: -12px; }
+.rs-dialog .rs-bulk .rs-chip:not(:disabled) { color: var(--mgc-ink); }
+.rs-dialog .rs-bulk .rs-chip:disabled { opacity: .4; cursor: default; }
+.rs-it { display: grid; grid-template: "mark who state from acts" 56px / 24px minmax(0, 1fr) auto 216px 96px; align-items: center; column-gap: 12px; }
+.rs-mark { position: relative; grid-area: mark; display: grid; place-items: center; width: 24px; height: 40px; color: var(--mgc-ink-2); }
+label.rs-mark { cursor: pointer; }
+/* 勾选用金色：红色只留给出错。控件样式取的是这几个变量，在这里换掉就行 */
+.rs-body input[type=checkbox] { --mgc-red: color-mix(in srgb, var(--g-gold, #e6c27a) 64%, #000); }
+.rs-body input[type=checkbox]:indeterminate { --mgc-well: linear-gradient(var(--mgc-ink), var(--mgc-ink)) center / 9px 2px no-repeat; }
+.rs-mark > * { grid-area: 1 / 1; }
+.rs-it .rs-mark input { opacity: 0; }
+.rs-it .rs-mark input:focus-visible, [data-selecting] .rs-it .rs-mark input { opacity: 1; }
+.rs-it .rs-mark input:focus-visible + svg, [data-selecting] .rs-it .rs-mark svg { opacity: 0; }
+.rs-who { grid-area: who; display: grid; min-width: 0; }
+.rs-under { display: flex; gap: 12px; min-width: 0; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; }
+.rs-under span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-under .rs-near { display: none; }
+.rs-state { grid-area: state; display: flex; align-items: center; gap: 4px; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; white-space: nowrap; }
+.rs-bad { color: var(--mgc-red-ink); }
+.rs-state .rs-quiet { color: var(--mgc-ink); }
+.rs-from { grid-area: from; display: grid; min-width: 0; color: var(--mgc-ink-2); font-size: 12px; line-height: 16px; }
+.rs-from span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rs-place, .rs-near { color: color-mix(in srgb, var(--mgc-ink-2) 72%, transparent); }
+.rs-acts { grid-area: acts; display: flex; justify-content: flex-end; }
+.rs-hole { width: 32px; }
+.rs-dialog .rs-acts .rs-icon svg { width: 18px; height: 18px; color: inherit; stroke-width: 1.6; }
+.rs-acts .rs-icon { opacity: .72; }
+.rs-row:is(:hover, :focus-within, [data-editing]) .rs-acts .rs-icon { opacity: 1; }
+[data-selecting] :is(.rs-acts, .rs-state .rs-quiet) { visibility: hidden; }
+.rs-row[data-off] :is(.rs-mark, .rs-who, .rs-from) { opacity: .56; }
+.rs-dialog .rs-name:disabled { opacity: 1; }
+.rs-row[data-picked] { background: color-mix(in srgb, var(--mgc-ink) 7%, transparent); }
+.rs-it:has([data-go]:enabled) { cursor: pointer; }
+.rs-it:has([data-go]:enabled):hover .rs-name:not(:focus) { color: var(--mgc-ink); }
+.rs-edit { display: grid; gap: 8px; margin: 0; padding: 4px 0 16px 36px; }
+.rs-field { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; min-height: 36px; color: var(--mgc-ink-2); }
+.rs-field > .rs-chip { justify-self: start; }
+.rs-field .form-input { width: 100%; height: 36px; }
+.rs-edit .rs-account { margin: 0; }
+.rs-actions { justify-content: flex-end; margin-top: 8px; }
+.rs-actions .rs-quiet { margin-inline-start: 76px; }
+.rs-origin { flex: 1; font-size: 12px; line-height: 16px; color: var(--mgc-ink-2); }
+.rs-actions .rs-origin:first-child { margin-inline-start: 88px; }
+.rs-empty { display: grid; place-items: center; height: 100%; min-height: 120px; color: var(--mgc-ink-2); }
+.rs-empty span { display: grid; justify-items: center; gap: 12px; }
+.rs-empty svg { width: 32px; height: 32px; stroke-width: 1.2; opacity: .6; }
+@media (hover: hover) {
+  .rs-it:hover .rs-mark input { opacity: 1; }
+  .rs-it:hover .rs-mark input + svg { opacity: 0; }
+}
+@media (max-width: 800px) {
+  .rs-it { grid-template: "mark who state acts" 56px / 24px minmax(0, 1fr) auto 96px; }
+  .rs-from { display: none; }
+  .rs-under .rs-near { display: block; }
+}
+.rs-foot { display: flex; align-items: center; gap: 12px; padding: 16px 32px; border-top: 1px solid var(--mgc-line-soft); }
+.rs-dialog .rs-foot .secondary { margin: 0; }
+.rs-foot [data-foot] { flex: 1; text-align: end; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--mgc-ink-2); }
+.rs-dialog .rs-foot [data-undo] { margin-inline-end: -12px; color: var(--g-gold, #e6c27a); }
+.rs-dialog .rs-foot [data-undo][hidden] { display: none; }
