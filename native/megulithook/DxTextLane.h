@@ -9,6 +9,9 @@
 //   - text that stands in the window all at once (options, a page set to instant) is not known to be dialogue: it stays the game's. The
 //     same page coming back (the window was put away for a moment) is. So do rows that come all at once under a page that was said, or
 //     that does not go on where it stopped (options under their question): the game's, while the page stays;
+//   - frames are told by the game looking for window messages, and one that reads a file in the middle of a line looks again and again and
+//     draws nothing: no text at all while a line is typed is a stop, not an empty window (Stop), and a line that was cut off and comes back
+//     longer goes on, it does not stand there at once;
 //   - a reading (ruby) is drawn with a font of its own, smaller, just over a row of the window: it goes with the dialogue, and
 //     PaintedText.h tells the reader which characters it reads.
 // No Windows call and no clock in here (selftest/bodypage.cpp).
@@ -21,7 +24,7 @@ namespace DxTextLane {
 struct Piece { unsigned font; long x, y, size; unsigned rgb; int width, height; bool odd; std::vector<EngineBody::Cell> cells; unsigned id = 0; };
 struct Row { unsigned font; long x, y, size; std::string text; size_t n; bool japanese; std::vector<PaintedText::Letter> letters; };
 struct Track { unsigned font; long x, y, right; std::string text; size_t n; bool brief, still, japanese; int steps; size_t most; unsigned long begun, grown; unsigned seen; };
-enum : unsigned long { Hold = 200 };
+enum : unsigned long { Hold = 200, Stop = 400 };
 inline long Near(long size) { return size / 10 > 2 ? size / 10 : 2; } // an outline or a shadow is the same letter this far beside (PaintedText.h)
 inline bool Kana(const std::string &s) { // a letter of Japanese: kana or kanji, UTF-8
   if (s.size() != 3) return false;
@@ -32,6 +35,7 @@ struct Lane {
   BodyPage::Page &page;
   std::vector<Piece> now; std::vector<Track> tracks; unsigned frame = 0;
   bool known = false, fresh = false, instant = false, odd = false; unsigned font = 0; long x = 0, y = 0, size = 0, bottom = 0; size_t step = 1; int without = 0; unsigned long away = 0;
+  bool mid = false; BodyPage::Frame before;     // a line was being typed when the window went empty; the page that was taken for gone
   std::string last;                             // all the text of the page before, to know it again
   std::vector<long> lines;                      // the rows of the window in the frame before (its first row while there were none)
   struct Standing { long y; std::string text; };
@@ -105,6 +109,16 @@ struct Lane {
     return out;
   }
   static bool starts(const std::string &s, const std::string &with) { return s.compare(0, with.size(), with) == 0; }
+  // the page that was taken for gone goes on: cut off while it was typed, it may be longer by any number of letters. One that stood whole
+  // (the game waits for a click in the middle of a line) by the few of its first pictures, on the same row: options stand on rows of their own
+  bool resumes(const BodyPage::Frame &f) const {
+    long dx, dy; const size_t n = before.glyphs.size();
+    if (!BodyPage::Page::Same(before, f, &dx, &dy)) return false;
+    if (mid) return true;
+    if (f.glyphs.size() - n > step * 2 + 4) return false;
+    for (size_t i = n; i < f.glyphs.size(); i++) if (!BodyPage::Page::Beside(f.glyphs[n - 1], f.glyphs[i])) return false;
+    return true;
+  }
   // the frame is over. hide: the reader asked for the dialogue
   void settle(bool hide, unsigned long t) {
     owed(t);
@@ -146,8 +160,8 @@ struct Lane {
     for (const Piece &p : now) if (p.odd && !p.cells.empty() && inWindow(p.font, p.cells[0].x, p.cells[0].y, p.size)) strange = true;
     odd = strange;
     if (letters.empty()) {
-      if (!without++) away = t;
-      if (without > 2 && t - away >= 60) { page.gone(); instant = false; bottom = y; standing.clear(); }
+      if (!without++) { away = t; mid = page.open; }
+      if (without > 2 && t - away >= (mid && now.empty() ? Stop : 60ul)) { if (page.size()) before = page.page; page.gone(); instant = false; bottom = y; standing.clear(); }
       return;
     }
     without = 0;
@@ -164,7 +178,8 @@ struct Lane {
         if (!standing.empty()) { gather(); lines.swap(rows); f = PaintedText::Frame(letters, width, height); }
       }
     }
-    if (!fresh && !(page.size() && page.follows(f)) && text != last && f.glyphs.size() > step * 2 + 4) { if (page.size()) page.leave(); instant = true; bottom = low; return; }
+    const bool on = resumes(f); before = BodyPage::Frame();
+    if (!fresh && !on && !(page.size() && page.follows(f)) && text != last && f.glyphs.size() > step * 2 + 4) { if (page.size()) page.leave(); instant = true; bottom = low; return; }
     instant = fresh = false; bottom = low; last = text;
     page.setHide(hide && !odd); page.show(f, t);
   }
