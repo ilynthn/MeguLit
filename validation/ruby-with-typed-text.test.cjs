@@ -39,15 +39,17 @@ test('the row goes to the page with its whole sentence; asked once, and again wh
    click after CUT characters and its second half is a line of its own in the same row; grows — the same, and the engine goes on with its one line */
 /* named — the speaker's name opens the row and comes with its first character, as LiveMaker draws it */
 const NAMED=['【博文】あれ、いない。','【博文】どこへいった？'];
+/* spaced — the same with a space inside the name, and a kanji right after it, all drawn at once */
+const SPACED=['【博　文】あれ、いない。','【博　文】窓を見て。'];
 const CUT=6;
-function script(engine,mode){const ROWS=mode==='named'?NAMED:BOTH,begin=mode==='named'?5:1;
+function script(engine,mode){const ROWS=mode==='named'?NAMED:mode==='spaced'?SPACED:BOTH,begin=mode==='named'?5:mode==='spaced'?6:1;
  const profile=Profiles.profileFor({engine}),steps=[];let now=[];
- const placement=new OverlayPlacement({send:m=>now.push(m),typedWhole:t=>['bare','burst','told','named'].includes(mode)?null:(text=>text?{text,ruby:text===ROWS[1]?[['灯','ひ']]:[],next:text===ROWS[0]?ROWS[1]:''}:null)((mode==='pieces'?[ROWS[0].slice(0,CUT),ROWS[0].slice(CUT),ROWS[1]]:ROWS).find(r=>r.startsWith(t)))});
+ const placement=new OverlayPlacement({send:m=>now.push(m),typedWhole:t=>['bare','burst','told','named','spaced'].includes(mode)?null:(text=>text?{text,ruby:text===ROWS[1]?[['灯','ひ']]:[],next:text===ROWS[0]?ROWS[1]:''}:null)((mode==='pieces'?[ROWS[0].slice(0,CUT),ROWS[0].slice(CUT),ROWS[1]]:ROWS).find(r=>r.startsWith(t)))});
  placement.profile=profile;placement.configure({hookProfile:'embed'},{bound:true,clientWidth:1280,clientHeight:720});
  const spoken=engine==='kirikiri'?'krkr':engine/* the name its reports go by */;
  const say=(line,text,y,typing,x=200)=>placement.hook({type:'hookCharRects',engine:spoken,line,hidden:true,...(typing&&{typing}),sw:1280,sh:720,viewport:[0,0,0,0],text,rects:[...text].map((_,i)=>[x+i*G,y,G,G])});
  const step=(after,run)=>{now=[];run();steps.push({after,messages:now.filter(m=>/^textPlace|^lineTokens$/.test(m.type)||m.hookSource)});};
- const sentence=(seq,text,more)=>now.push({...more,hookActive:true,hookSource:text,hookSequence:seq,hookSourceOrigin:'live',hookSourceEngine:spoken,hookSourceLine:seq,...(!['bare','burst','told','named'].includes(mode)&&text===ROWS[1]&&{hookSourceRuby:[['灯','ひ']]})});
+ const sentence=(seq,text,more)=>now.push({...more,hookActive:true,hookSource:text,hookSequence:seq,hookSourceOrigin:'live',hookSourceEngine:spoken,hookSourceLine:seq,...(!['bare','burst','told','named','spaced'].includes(mode)&&text===ROWS[1]&&{hookSourceRuby:[['灯','ひ']]})});
  step(0,()=>{say(1,LAST,300,false);sentence(1,LAST);});
  step(700,()=>placement.hook({type:'hookCharRects',engine:spoken,line:1,hidden:false,rects:[],text:'',sw:1280,sh:720,viewport:[0,0,0,0]}));
  /* two paragraphs of one page: the second is typed under the first once that one was read */
@@ -80,7 +82,7 @@ async function play(engine,mode){
   return await page.evaluate(async({profile,steps,RUBY,FADE,mode})=>{const b=window.__megulitChinese,send=window.readerEvent,wait=ms=>new Promise(r=>setTimeout(r,ms));
    const kata=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));const asked=[];
    const split=text=>{const out=[];for(let i=0;i<text.length;){const hit=RUBY.find(([w])=>text.startsWith(w,i));if(hit){out.push({surface:hit[0],reading:kata(hit[1]),pos:'名詞',source:'SudachiDict Full'});i+=hit[0].length;continue;}const c=text[i++];out.push({surface:c,reading:/[ぁ-ヿ]/.test(c)?kata(c):'',pos:'助詞',source:'SudachiDict Full'});}return out;};
-   b.localTokenize=async text=>{asked.push(text);await wait(mode==='late'||mode==='told'||mode==='named'&&/ど/.test(text)?700:25);return split(text);};
+   b.localTokenize=async text=>{asked.push(text);await wait(mode==='late'||mode==='told'||mode==='named'&&/ど/.test(text)||mode==='spaced'&&/窓/.test(text)?700:25);return split(text);};
    window.__megulitMode.set('translation');send({bound:true});send({gameProfile:profile});
    b.galLayout({clientX:0,clientY:0,clientWidth:1280,clientHeight:720,readerX:50,readerY:500,readerWidth:1180,readerHeight:190});
    b.galStatus?.({bound:true,interfaceMode:'translation',dialogVisible:true,hookActive:true});
@@ -144,6 +146,12 @@ test('a speaker\'s name that was read before has its reading from the first fram
  const {frames}=await play('hunex','named'),own=frames.slice(frames.findIndex(f=>f.step===1)),at='375:1',f=own.find(x=>x.chars[at]);
  assert.ok(own.some(x=>x.ruby['315:1']?.[0][0]==='ひろぶみ'),'the name of the first row was read');
  assert.ok(f,'the second row came');assert.equal(f.ruby[at]?.[0][0],'ひろぶみ','the name came without its reading');
+});
+test('the name does not wait for the kanji the game draws together with it',{skip:!chromium&&'playwright-core unavailable',timeout:90000},async()=>{
+ const {frames}=await play('hunex','spaced'),own=frames.slice(frames.findIndex(f=>f.step===1)),at='375:1',f=own.find(x=>x.chars[at]);
+ assert.ok(own.some(x=>x.ruby['315:1']?.[0][0]==='ひろぶみ'),'the name of the first row was read');
+ assert.ok(f,'the second row came');assert.equal(f.ruby[at]?.[0][0],'ひろぶみ','the name came without its reading');
+ assert.ok(!f.chars['375:5'],'the name waited for the word after it');assert.ok(own.some(x=>x.chars['375:5']),'the word after it came');
 });
 test('readings that come late keep no character waiting',{skip:!chromium&&'playwright-core unavailable',timeout:90000},async()=>{
  const {frames}=await play('hunex','late'),own=checkTyping(frames);
