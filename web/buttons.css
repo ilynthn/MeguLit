@@ -94,7 +94,7 @@ html:not(#mgb1):not(#mgb2):not(#mgb3):not(#mgb4):not(#mgb5):not(#mgb6):not(#mgb7
 }
 
 /* ---------- segmented: one pill frame, the chosen segment is the warm glass pill ---------- */
-& body :is(.mg-seg,.stg-rs,.tv-mode,.dl-filters,.gm-levels,.sp-read,.stg-tabs,.lb-seg[data-lb-group=period],.main .segmented,.main .download-source>span):not(.titlebar *){
+& body :is(.mg-seg,.stg-rs,.tv-mode,.gm-levels,.sp-read,.stg-tabs,.lb-seg[data-lb-group=period],.main .segmented,.main .download-source>span):not(.titlebar *){
  gap:2px!important;padding:3px!important;border:1px solid var(--mgc-btn-line-quiet)!important;border-radius:var(--mgc-btn-r)!important;background:var(--mgc-btn-fill-quiet)!important;
  &>:is(button,label){border:1px solid transparent!important;border-radius:var(--mgc-btn-r)!important;background:transparent!important;color:var(--mgc-btn-ink-2)!important;min-height:28px}
  &>button:first-child{border-left:1px solid transparent!important}

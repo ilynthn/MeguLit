@@ -642,19 +642,18 @@ function bindWebsiteDiscovery(host, { website, api, esc, w, locale, toast, onImp
 
 async function mountWebsiteSettings(host, { api, esc, w, locale, toast }) {
   host.innerHTML = `<h3 class="ns-title">${esc(w.websiteTitle)}</h3>
-    <form class="ns-card" data-website-form>
+    <div class="ns-card"><button type="button" class="secondary" data-website-add>${esc(w.websiteAdd)}</button><div data-website-list></div></div>
+    <form class="ns-card" data-website-form hidden>
       <label class="ns-row"><span class="ns-label">${esc(w.websiteName)}</span><input name="name" maxlength="60"></label>
       <label class="ns-row"><div class="nw-field"><span class="ns-label">${esc(w.websiteUrl)}</span><span class="ns-help">${esc(w.websiteFormats)}</span></div><input name="url" type="url" autocomplete="off" spellcheck="false" required></label>
       <label class="ns-row"><span class="ns-label">${esc(w.connection)}</span><select name="mode">
         ${Object.entries(w.websiteModes).map(([value,label]) => `<option value="${value}">${esc(label)}</option>`).join('')}
       </select></label>
-      <button type="submit" class="secondary">${esc(w.websiteAdd)}</button>
-      <button type="button" class="secondary" data-website-cancel hidden>${esc(w.cancel)}</button>
-      <div data-website-list></div>
+      <button type="submit" class="secondary">${esc(w.save)}</button>
+      <button type="button" class="secondary" data-website-cancel>${esc(w.cancel)}</button>
     </form>`;
   const form = host.querySelector('[data-website-form]');
   const list = host.querySelector('[data-website-list]');
-  const submit = form.querySelector('[type=submit]');
   const cancel = form.querySelector('[data-website-cancel]');
   const request = (operation, fields) => api('novel_website_sources', { operation, ...fields });
   let sites = [];
@@ -666,8 +665,7 @@ async function mountWebsiteSettings(host, { api, esc, w, locale, toast }) {
     form.elements.name.value = site?.name || '';
     form.elements.url.value = site?.url || '';
     form.elements.mode.value = site?.mode || 'system';
-    submit.textContent = editing ? w.save : w.websiteAdd;
-    cancel.hidden = !editing;
+    form.hidden = !editing;
   }
 
   function render() {
@@ -699,6 +697,10 @@ async function mountWebsiteSettings(host, { api, esc, w, locale, toast }) {
     void run('save', { ...Object.fromEntries(new FormData(form)), id: editing });
   };
   cancel.onclick = () => select(null);
+  host.querySelector('[data-website-add]').onclick = async () => {
+    const { openResources } = await import('./resources.js');
+    openResources({ api, esc, locale, toast, kinds: ['novel'], onChange: () => void run('list') });
+  };
   list.onclick = event => {
     const button = event.target.closest('[data-website-action]');
     if (!button) return;

@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 排行榜 · 作品榜 (web/charts-view.js): Galgame / light novel / otome rankings. VNDB and Bangumi use the relay
-   (GET /api/charts?board=&source=; covers from GET /api/charts/img/<id>). Only AniList uses the app's catalogue route.
+/* 排行榜 · 作品榜 (web/charts-view.js). Galgame, otome and the Bangumi light novel list come from the relay
+   (GET /api/charts?board=&source=; covers from GET /api/charts/img/<id>). Manga, anime, drama and film lists, and AniList,
+   are read by the app itself (charts-sources.cjs), once a day each.
    Every good answer is kept in data/cache/charts/<board>-<source>.json; when the relay cannot be reached (or has no list
    yet) that copy is shown with state 'stale'. Each row is matched against the game library (VNDB id first, then the
    title) so the page can open the game's own detail page; rows not in the library open the source site. */
 const fs=require('node:fs'),path=require('node:path');
 const relay=require('./relay-config.cjs');
-const BOARDS={gal:['vndb','bangumi'],ln:['bangumi','anilist'],otome:['vndb','bangumi']};
-const SOURCES={vndb:{id:'vndb',name:'VNDB',url:'https://vndb.org'},bangumi:{id:'bangumi',name:'Bangumi',url:'https://bgm.tv'},anilist:{id:'anilist',name:'AniList',url:'https://anilist.co'}};
+const direct=require('./charts-sources.cjs');
+const BOARDS={gal:['vndb','bangumi'],otome:['vndb','bangumi'],ln:['bangumi','anilist'],manga:['bangumi','anilist','mangaupdates'],anime:['bangumi','bangumi-year','anilist'],jdrama:['bangumi','bangumi-year'],usdrama:['bangumi','bangumi-year'],film:['bangumi','bangumi-year']};
+/* which kind of library entry a board's rows can be */
+const KIND={gal:'game',otome:'game',ln:'book',manga:'book',anime:'video',jdrama:'video',usdrama:'video',film:'video'};
+const SOURCES={vndb:{id:'vndb',name:'VNDB',url:'https://vndb.org'},bangumi:{id:'bangumi',name:'Bangumi',url:'https://bgm.tv'},anilist:{id:'anilist',name:'AniList',url:'https://anilist.co'},'bangumi-year':{id:'bangumi-year',name:'Bangumi',url:'https://bgm.tv'},mangaupdates:{id:'mangaupdates',name:'MangaUpdates',url:'https://www.mangaupdates.com'}};
 /* the hosts a row may link to, per source */
-const HOSTS={vndb:'vndb.org',bangumi:'bgm.tv',anilist:'anilist.co'};
+const HOSTS={vndb:'vndb.org',bangumi:'bgm.tv',anilist:'anilist.co','bangumi-year':'bgm.tv',mangaupdates:'www.mangaupdates.com'};
 const TIMEOUT=8000,THUMB_BUDGET=2500,IMG_MAX=600*1024,KEEP_IMG_DAYS=7;
 const TYPES={'image/jpeg':1,'image/png':1,'image/webp':1,'image/gif':1};
 const str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
@@ -56,8 +60,25 @@ function libraryIndex(db){
   for(const t of [row.title,o.vndbTitle,...(Array.isArray(o.titleAliases)?o.titleAliases:[]),...(Array.isArray(lib.names)?lib.names:[])]){const k=norm(t);if(k.length>1&&!byTitle.has(k))byTitle.set(k,row.id);}}
  return {byVndb,byTitle};
 }
-function matchLibrary(items,db,board){
- if(board==='ln')return items;
+/* books and videos by their exact title or an alias; a row that matches nothing stays unmatched */
+function shelfIndex(db,kind){
+ const found=new Map(),all=sql=>{try{return db?db.prepare(sql).all():[];}catch{return [];}},json=v=>{try{return JSON.parse(v||'{}')||{};}catch{return {};}};
+ const add=(names,id)=>{for(const n of names){const k=norm(n);if(k.length>1&&!found.has(k))found.set(k,id);}};
+ if(kind==='video')for(const r of all('SELECT id,title,original FROM video_works WHERE removed_at IS NULL AND listed=1'))add([r.title,r.original],r.id);
+ else for(const r of all("SELECT id,title,original FROM novels WHERE status='active' AND source!='hosted-preview' ORDER BY COALESCE(last_opened_at,added_at) DESC")){const o=json(r.original);add([r.title,o.originalTitle,...(Array.isArray(o.aliases)?o.aliases:[])].filter(v=>typeof v==='string'),r.id);}
+ return found;
+}
+function matchLibrary(items,db,board,root=''){
+ const kind=KIND[board]||'game';
+ if(kind!=='game'){
+  const shelf=shelfIndex(db,kind),sidOf=x=>/^bgm:(\d+)$/.exec(x.id)?.[1]||'';
+  /* the other lists of a book board carry no Bangumi number; the saved Bangumi list gives it when the title is the same */
+  const known=new Map();if(kind==='book'&&root)for(const y of readCache(root,board,'bangumi')?.items||[])if(!known.has(norm(y.title)))known.set(norm(y.title),y);
+  for(const x of items)if(kind==='book'){const same=known.get(norm(x.title)),sid=sidOf(x)||(same&&sidOf(same))||'';if(sid)x.sid=sid;if(!x.zh&&same?.zh)x.zh=same.zh;}
+  let wished={};if(kind==='book'&&db)try{wished=require('./novel/library.cjs').wishFind(db,'bangumi',items.map(x=>x.sid).filter(Boolean));}catch{}
+  for(const x of items){const id=(x.sid&&wished[x.sid])||shelf.get(norm(x.title))||(x.zh&&shelf.get(norm(x.zh)))||'';if(id)x.mine={kind,id};}
+  return items;
+ }
  const {byVndb,byTitle}=libraryIndex(db);
  for(const x of items){const id=(x.vndb&&byVndb.get(x.vndb))||byTitle.get(norm(x.title))||(x.zh&&byTitle.get(norm(x.zh)))||'';if(id)x.gameId=id;}
  return items;
@@ -67,7 +88,7 @@ function matchLibrary(items,db,board){
 function readLocalImage(root,ref){try{const raw=fs.readFileSync(path.join(imgDir(root),String(ref).slice(16)));const cut=raw.indexOf(10);return cut>0?'data:'+raw.subarray(0,cut).toString()+';base64,'+raw.subarray(cut+1).toString('base64'):'';}catch{return '';}}
 function titleInfo(root,db,titles){
  const known=new Map();
- for(const [board,list] of Object.entries(BOARDS))for(const source of list)for(const x of readCache(root,board,source)?.items||[]){const k=norm(x.title);if(k&&!known.has(k))known.set(k,x);if(x.zh&&!known.has(norm(x.zh)))known.set(norm(x.zh),x);}
+ for(const [board,list] of Object.entries(BOARDS))if(KIND[board]!=='video'&&board!=='manga')for(const source of list)for(const x of readCache(root,board,source)?.items||[]){const k=norm(x.title);if(k&&!known.has(k))known.set(k,x);if(x.zh&&!known.has(norm(x.zh)))known.set(norm(x.zh),x);}
  const {byVndb,byTitle}=libraryIndex(db);let covers=new Map();
  try{covers=new Map(db.prepare("SELECT id,cover FROM games WHERE removed_at IS NULL AND cover!=''").all().map(r=>[r.id,r.cover]));}catch{}
  return titles.map(title=>{const k=norm(title),chart=known.get(k)||null,gameId=byTitle.get(k)||(chart?.vndb&&byVndb.get(chart.vndb))||(chart&&byTitle.get(norm(chart.title)))||'';
@@ -76,36 +97,33 @@ function titleInfo(root,db,titles){
   const zh=chart&&chart.zh&&norm(chart.zh)!==k?chart.zh:'';
   return {gameId,zh,cover};});
 }
-/* ---- AniList straight from the app ------------------------------------------------------------------------------
-   2026-12-19 the relay's daily AniList request was refused, leaving the 轻小说 · AniList board pending indefinitely.
-   Use the app's own AniList integration for this source and keep each successful list for one day. The online guard
-   is unchanged, and failed requests are shown as errors (or stale if a previously saved list exists). Covers use
-   the existing chart-image cache; this provider does not request them through the relay. */
-const ANILIST_QUERY=`query($n:Int){Page(page:1,perPage:$n){media(type:MANGA,format:NOVEL,countryOfOrigin:"JP",isAdult:false,sort:SCORE_DESC,popularity_greater:1500){id title{native romaji} averageScore startDate{year} coverImage{medium} stats{scoreDistribution{amount}}}}}`;
-const DAY=864e5;
-function aniListItems(json){
- const media=Array.isArray(json?.data?.Page?.media)?json.data.Page.media:[];
- return media.map(m=>{const id=Number.isInteger(m?.id)?m.id:0,votes=(Array.isArray(m?.stats?.scoreDistribution)?m.stats.scoreDistribution:[]).reduce((n,d)=>n+num(d?.amount),0);
-  let cover='';try{const u=new URL(String(m?.coverImage?.medium||''));if(u.protocol==='https:'&&u.hostname.endsWith('.anilist.co'))cover=u.href;}catch{}
-  return {id:id?'al:'+id:'',title:str(m?.title?.native||m?.title?.romaji,160),zh:'',score:Math.min(10,Math.round(num(m?.averageScore))/10),votes,year:Number.isInteger(m?.startDate?.year)?m.startDate.year:0,cover,url:id?'https://anilist.co/manga/'+id:''};})
-  .filter(x=>x.id&&x.title&&x.score>0).slice(0,50).map((x,i)=>({rank:i+1,...x}));
+/* ---- lists the app reads itself (charts-sources.cjs) ------------------------------------------------------------
+   A good answer is kept for a day; after a failure the saved list is shown and the site is left alone for ten minutes. */
+const DAY=864e5,COOL=6e5,failed=new Map(),tries=new Map(),loading=new Map();
+const refOf=url=>'/api/charts/img/'+require('node:crypto').createHash('sha256').update(url).digest('hex').slice(0,32);
+async function directList(root,board,source,fetcher,now=Date.now()){
+ const saved=readCache(root,board,source),key=root+'|'+board+'|'+source;
+ if(saved?.origin==='app'&&now-Date.parse(saved.updatedAt||0)<DAY)return {data:saved};
+ const last=failed.get(key);if(last&&now-last.at<COOL&&saved)return {error:last.error};
+ if(!loading.has(key))loading.set(key,direct.load(root,board,source,{fetcher,now}).then(items=>{
+  if(!items.length)throw Error('NO_CONTENT');failed.delete(key);
+  const data={items:items.map(x=>({...x,cover:x.img?refOf(x.img):''})),updatedAt:new Date(now).toISOString(),origin:'app'};writeCache(root,board,source,data);return {data};
+ }).catch(e=>{const error=e?.name==='TimeoutError'||e?.name==='AbortError'?'TIMEOUT':/^(HTTP_\d+|SOURCE_ERROR|NO_CONTENT)$/.test(e?.message)?e.message:/HTTP_\d+$/.test(e?.message)?/HTTP_\d+$/.exec(e.message)[0]:'NETWORK';failed.set(key,{at:now,error});return {error};}).finally(()=>loading.delete(key)));
+ /* yesterday's list does not wait for a slow site: after three seconds it is shown and the new one is ready next time */
+ if(!saved)return loading.get(key);
+ let timer;const first=await Promise.race([loading.get(key),new Promise(r=>{timer=setTimeout(()=>r({data:saved}),3000);timer.unref?.();})]);clearTimeout(timer);return first;
 }
-async function aniListCover(root,url,fetcher){
- const ref='/api/charts/img/'+require('node:crypto').createHash('sha256').update(url).digest('hex').slice(0,32),file=path.join(imgDir(root),ref.slice(16));
- if(fs.existsSync(file))return ref;
- try{const r=await fetcher(url,{method:'GET',headers:{'user-agent':'MeguLit',accept:'image/*'},signal:AbortSignal.timeout(TIMEOUT)});const type=String(r.headers?.get?.('content-type')||'').split(';')[0].trim();
-  if(!r.ok||!TYPES[type])return '';const bytes=Buffer.from(await r.arrayBuffer());if(!bytes.length||bytes.length>IMG_MAX)return '';
-  fs.mkdirSync(imgDir(root),{recursive:true});fs.writeFileSync(file,Buffer.concat([Buffer.from(type+'\n'),bytes]));return ref;}catch{return '';}
-}
-async function aniListDirect(root,fetcher){
- const saved=readCache(root,'ln','anilist');if(saved?.origin==='anilist'&&Date.now()-Date.parse(saved.updatedAt||0)<DAY)return {data:saved};
- try{const r=await fetcher('https://graphql.anilist.co',{method:'POST',redirect:'error',headers:{'content-type':'application/json',accept:'application/json','user-agent':'MeguLit'},body:JSON.stringify({query:ANILIST_QUERY,variables:{n:50}}),signal:AbortSignal.timeout(TIMEOUT)});
-  if(!r.ok)return {error:'HTTP_'+r.status};const payload=await r.json();
-  if(Array.isArray(payload?.errors)&&payload.errors.length)return {error:'SOURCE_ERROR'};
-  const items=aniListItems(payload);if(!items.length)return {error:'NO_CONTENT'};
-  let timer;await Promise.race([Promise.all(items.map(async x=>{const url=x.cover;x.cover='';if(url)x.cover=await aniListCover(root,url,fetcher);})),new Promise(res=>{timer=setTimeout(res,THUMB_BUDGET);timer.unref?.();})]);clearTimeout(timer);
-  const data={items:items.map(x=>({...x,cover:/^\/api\/charts\/img\//.test(x.cover)?x.cover:''})),updatedAt:new Date().toISOString(),origin:'anilist'};return {data};}
- catch(e){return {error:e?.name==='TimeoutError'?'TIMEOUT':'NETWORK'};}
+/* covers come from the source's own picture host, six at a time, each asked at most twice; returns how many are still on their way */
+async function directCovers(root,items,source,fetcher){
+ const missing=items.filter(x=>x.img&&x.cover&&!fs.existsSync(path.join(imgDir(root),x.cover.slice(16)))&&(tries.get(x.img)||0)<2);if(!missing.length)return 0;
+ const queue=[...missing],{routedFetch}=require('./novel/bangumi-network.cjs');let left=missing.length;
+ const one=async x=>{tries.set(x.img,(tries.get(x.img)||0)+1);
+  try{const init={method:'GET',headers:{'user-agent':direct.AGENT,accept:'image/*'},signal:AbortSignal.timeout(TIMEOUT)},r=source.startsWith('bangumi')?await routedFetch(root,fetcher,x.img,init):await fetcher(x.img,init),type=String(r.headers?.get?.('content-type')||'').split(';')[0].trim();
+   if(!r.ok||!TYPES[type])return;const bytes=Buffer.from(await r.arrayBuffer());if(!bytes.length||bytes.length>IMG_MAX)return;
+   fs.mkdirSync(imgDir(root),{recursive:true});fs.writeFileSync(path.join(imgDir(root),x.cover.slice(16)),Buffer.concat([Buffer.from(type+'\n'),bytes]));tries.delete(x.img);}catch{}finally{left--;}};
+ const worker=async()=>{for(let x;(x=queue.shift());)await one(x);};
+ let timer;await Promise.race([Promise.all(Array.from({length:6},worker)),new Promise(r=>{timer=setTimeout(r,THUMB_BUDGET);timer.unref?.();})]);clearTimeout(timer);
+ return left;
 }
 /* ---- the page -------------------------------------------------------------------------------------------------- */
 async function view(root,db,request={},options={}){
@@ -113,14 +131,16 @@ async function view(root,db,request={},options={}){
  const env=options.env||process.env,fetcher=options.fetch||fetch,base=env.MEGULIT_OFFLINE==='1'?'':relay.relayBase(root,env);
  const head={board,source,sources:BOARDS[board].map(id=>SOURCES[id]),boards:Object.keys(BOARDS)};
  let fresh=null,error='';
- if(base&&source==='anilist'){const direct=await aniListDirect(root,fetcher);fresh=direct.data;error=direct.error||'';}
+ if(base&&direct.handles(board,source)){const own=await directList(root,board,source,fetcher);fresh=own.data;error=own.error||'';}
  else if(base){const r=await get(`${base}/api/charts?board=${board}&source=${source}`,fetcher);if(r.state==='ok'){const c=clean(r.data,source);if(c.items.length)fresh=c;else error=r.data?.state==='error'?'SOURCE_'+str(r.data.error,40):'PENDING';}else error=r.error;}
  if(fresh)writeCache(root,board,source,fresh);
  const data=fresh||readCache(root,board,source);
  if(!data)return {...head,state:!base?'not-configured':error==='PENDING'?'pending':'error',error:error||undefined,items:[],updatedAt:null};
- const items=matchLibrary(data.items.map(x=>({...x})),db,board);
- await thumbnails(root,source==='anilist'?'':base,items,fetcher);
- return {...head,state:fresh?'ok':'stale',error:fresh?undefined:error||'NOT_CONFIGURED',items,updatedAt:data.updatedAt||null};
+ const adultOk=!direct.handles(board,source)||require('./nsfw.cjs').enabled(root);
+ const items=matchLibrary(data.items.filter(x=>adultOk||!x.adult).map((x,i)=>({...x,rank:direct.handles(board,source)?i+1:x.rank})),db,board,root);
+ const own=direct.handles(board,source),waiting=own&&base?await directCovers(root,items,source,fetcher):0;
+ await thumbnails(root,own?'':base,items,fetcher);for(const x of items)delete x.img;
+ return {...head,state:fresh?'ok':'stale',error:fresh?undefined:error||'NOT_CONFIGURED',items,updatedAt:data.updatedAt||null,...(waiting?{waiting}:{})};
 }
 /* rows link only to their own source site */
 function canOpen(url){try{const u=new URL(String(url||''));return u.protocol==='https:'&&Object.values(HOSTS).includes(u.hostname);}catch{return false;}}

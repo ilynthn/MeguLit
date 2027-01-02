@@ -32,6 +32,8 @@ export function openLibraryMenu({ items, onPick, anchor = null, at = null, drop 
   menu.innerHTML = items.map(item => item === 'sep' ? '<hr role="separator">'
     : `<button type="button" ${typeof item.checked === 'boolean' ? `role="${multiple ? 'menuitemcheckbox' : 'menuitemradio'}" aria-checked="${item.checked}"` : 'role="menuitem"'} class="lm-menu-item${item.danger ? ' is-danger' : ''}" data-menu="${esc(item.id)}"${item.disabled ? ' disabled' : ''}>${icon(item.icon)}<span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}</button>`).join('');
   host.append(menu);
+  /* 弹窗有 backdrop-filter 又裁掉溢出：fixed 会按弹窗定位，菜单跑到框外看不见。放进浏览器的顶层就不受它管 */
+  if (host !== document.body && menu.showPopover) { menu.popover = 'manual'; menu.style.margin = menu.style.border = '0'; menu.style.inset = 'auto'; menu.showPopover(); }
   const controller = new AbortController(), signal = controller.signal;
   open = { menu, controller, trigger, anchor, returnTo: returnTo || trigger || document.activeElement };
   if (drop === 'start') menu.style.minWidth = Math.max(192, anchor.offsetWidth) + 'px';

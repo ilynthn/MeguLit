@@ -14,10 +14,10 @@ test('129: a translator that never answers does not hold the daily page; glosses
 });
 
 test('129: the page has its own deadline, shows the error card past it and reloads when the connection returns',()=>{
- const src=read('web/daily-view.js');
- assert.match(src,/const LOAD_LIMIT=25000;/);
+ const src=read('web/community-front.js');
+ assert.match(src,/LOAD_LIMIT=25000/);
  assert.match(src,/Promise\.race\(\[api\('daily_view'/);
- assert.match(src,/data=\{state:'error',error:/);
+ assert.match(src,/return \{state:'error',error:/);
  assert.match(src,/addEventListener\('online'/);
 });
 

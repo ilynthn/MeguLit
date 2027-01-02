@@ -61,10 +61,10 @@ test('the top bar follows the theme and the Anki-offline note reads in light',as
  assert.ok(ratio(rgb(light.tab).c,top.c)>=4.5,`its tabs read on it: ${light.tab}`);
  /* 学习 → 复习 with Anki not reachable */
  await evaluate(`(async()=>{document.querySelectorAll('dialog').forEach(d=>{try{d.close();}catch{}d.remove();});await window.__megulitTest.navigate('learning','review');return 1;})()`);
- const note=await until('the offline note',`(()=>{const card=document.querySelector('.review-page #review-content>.review-card:has([data-reconnect])');if(!card)return false;
-  const cs=getComputedStyle(card),line=card.querySelector('[data-anki-reason],p.muted'),title=card.querySelector('h2,h3,strong,b');
-  return {bg:cs.backgroundImage,line:line&&getComputedStyle(line).color,title:title&&getComputedStyle(title).color,button:card.querySelector('[data-reconnect]').getBoundingClientRect().height,radius:getComputedStyle(card.querySelector('[data-reconnect]')).borderTopLeftRadius};})()`);
- const fill=rgb(note.bg);assert.ok(fill,`the note has its own light plate: ${note.bg}`);
+ const note=await until('the offline note',`(()=>{const card=document.querySelector('.review-page #review-content .ad-off');if(!card)return false;
+  const line=card.querySelector('[data-anki-reason],p.muted'),title=card.querySelector('h2,h3,strong,b');
+  return {bg:(getComputedStyle(card.closest('#review-content')).borderImageSource.match(/(?:rgba?|color)\\([^)]*\\)/g)||['']).pop(),line:line&&getComputedStyle(line).color,title:title&&getComputedStyle(title).color,button:card.querySelector('[data-reconnect]').getBoundingClientRect().height,radius:getComputedStyle(card.querySelector('[data-reconnect]')).borderTopLeftRadius};})()`);
+ const fill=rgb(note.bg);assert.ok(fill,`the page behind it has a light plate: ${note.bg}`);
  const plate=over(fill.c,fill.a,hex(PAPER));
  assert.ok(note.line&&ratio(rgb(note.line).c,plate)>=4.5,`the AnkiConnect line reads: ${note.line} on ${plate.map(Math.round)}`);
  if(note.title)assert.ok(ratio(rgb(note.title).c,plate)>=4.5,`the note's title reads: ${note.title}`);

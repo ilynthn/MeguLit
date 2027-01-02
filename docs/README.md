@@ -6,7 +6,7 @@
 
 - **开始使用**　[简体中文](guide-zh.md) · [English](guide-en.md) · [日本語](guide-ja.md) · [最新更新](release-notes.md) · [支持项目](support.md)
 - **平台与兼容**　[macOS 安装与 Wine](macos-wine.md) · [Wine 原文隐藏验证](macos-wine-hide.md) · [各版本适配数据](../The%20Seed/)
-- **开发入口**　[从源码构建](guide-zh.md#从源码构建) · [产品定位](PRODUCT.md) · [学习词典构建](study-dictionaries.md) · [第三方许可](../THIRD-PARTY.md)
+- **开发入口**　[从源码构建](guide-zh.md#从源码构建) · [产品定位](PRODUCT.md) · [学习词典构建](study-dictionaries.md) · [自造词汇卡组](word-decks.md) · [第三方许可](../THIRD-PARTY.md)
 - **阅读层与适配**　[文字架构](text-architecture.md) · [隐藏层](hide-layers.md) · [绘制协议](engine-draw-protocol.md) · [差分层](diff-layers.md) · [适配包](ADAPTER-PACKS.md)
 - **界面与验收**　[设置规范](settings-design.md) · [动效](animations.md) · [回放评分](cardinal.md)
 
