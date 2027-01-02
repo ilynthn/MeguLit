@@ -37,6 +37,8 @@ test('at start only the window bridge runs; Alt+T asks for the reader window onc
  bridge.say({type:'hotkey'});await tick();
  assert.equal(events.filter(e=>e.event==='reader-wanted').length,1,'Alt+T asks the host for the reader window');
  assert.equal(events.some(e=>e.event==='reader-event'&&e.data?.type==='hotkey'),false,'the menu waits for the page');
+ // nothing came yet, so it is pressed again: still one menu wanted, not opened and closed again
+ bridge.say({type:'hotkey'});await tick();
  bridge.say({type:'overlayWanted'});await tick();
  assert.equal(events.filter(e=>e.event==='reader-wanted').length,1,'asked once until the window is there');
 
