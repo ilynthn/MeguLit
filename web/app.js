@@ -66,6 +66,8 @@ let startupDialogsReady=false;
 let gameTab='';
 import {renderSettings,stopSettings} from './settings.js';
 import {mountProfilePage} from './profile-page.js';
+import {openAccountDialog} from './account-dialog.js';
+import {markStep} from './account-next.js';
 import {showSharingNotice} from './sharing-notice.js';
 import {avatarHTML} from './leaderboard-view.js';
 import {openBackgroundCrop,backgroundGeometry} from './background-crop.js';
@@ -392,7 +394,7 @@ function shell(){
   document.querySelectorAll('[data-resize]').forEach(handle=>handle.addEventListener('mousedown',event=>{if(event.button!==0)return;event.preventDefault();event.stopPropagation();
    invoke('window_action',{action:'resize_'+handle.dataset.resize}).catch(error=>toast(errorMessage(error)));}));
   {const logo=document.querySelector('.titlebar .brand-logo'),hist=document.querySelector('.titlebar .nav-history');if(logo&&hist)logo.after(hist);}
-  import('./titlebar-menu.js').then(m=>m.mountTitlebarMenu({locale,openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})).catch(()=>{});
+  import('./titlebar-menu.js').then(m=>m.mountTitlebarMenu({locale,openProfile:()=>openProfile(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');}})).catch(()=>{});
   bindTopProfile();
   bindDrag();
   moveTabInk();
@@ -1899,9 +1901,9 @@ let topProfileRevision=0;
 async function paintTopProfile(){
  const revision=++topProfileRevision,me=document.querySelector('[data-top-me]');if(!me)return;
  try{
-  const data=await api('profile_chip',{});
+  const [data,account]=await Promise.all([api('profile_chip',{}),api('account_status',{autoSync:false}).catch(()=>null)]);
   if(revision!==topProfileRevision||!me.isConnected)return;
-  const name=data.name||me.getAttribute('aria-label');
+  const out=account?.configured===true&&!account.loggedIn,name=out?({zh:'登录 / 注册',ja:'ログイン / 登録',en:'Sign in / Sign up'})[locale]:data.name||me.getAttribute('aria-label');me.classList.toggle('is-out',out);
   me.querySelector('.leaderboard-avatar')?.replaceWith(document.createRange().createContextualFragment(
    avatarHTML({name,avatar:data.self?.avatar},data.avatars||{},esc)));
   me.querySelector('.top-me-name').textContent=name;me.title=name;
@@ -1912,9 +1914,20 @@ window.addEventListener('megulit-profile-changed',paintTopProfile);
    name and picture of the reader clicked on the 社区 page, so their page has them before their card arrives. */
 let profilePerson=null;
 function openProfile(person=null,images={}){profilePerson=person&&!person.me&&person.pid?{...person,images}:null;navigate('profile',profilePerson?.pid||'');}
+/* 唯一的登录入口；注册完去个人主页，「现在可以」列在最上面。accountStep 带人去做其中一件：打开那一页，能直接点开的就点开 */
+function signIn(tab=''){openAccountDialog({api,locale,esc,toast,tab,onDone:({created,newcomer})=>{if((created||newcomer)&&route!=='profile')openProfile();else if(route==='profile')renderRoute();}});}
+const ACCOUNT_STEP_SECTION={password:'account',anki:'anki'};
+async function accountStep(id){
+ if(['talk','board','sync'].includes(id))markStep(id);
+ if(id==='talk'||id==='board'){setLeaderboardView({tab:id==='talk'?'forum':'board'});await navigate('leaderboard');}
+ else if(id==='sync'){await api('open_source',{url:'https://megulit.com/me/'}).catch(()=>toast(text.serviceFailed));if(route==='profile')dispatchEvent(new Event('megulit-profile-changed'));}
+ else if(ACCOUNT_STEP_SECTION[id]){settingsSection=ACCOUNT_STEP_SECTION[id];settingsProfile='';await navigate('settings');}
+ else if(id==='game'){await navigate('library');document.querySelector('#main [data-add],#main #add-game')?.click();}
+ else document.querySelector(id==='nickname'?'#main [data-hero-name]':'#main [data-hero-avatar]')?.click();
+}
 function bindTopProfile(){
  const me=document.querySelector('[data-top-me]');if(!me)return;
- me.addEventListener('click',()=>openProfile());
+ me.addEventListener('click',()=>me.classList.contains('is-out')?signIn():openProfile());
  paintTopProfile();
 }
 function syncStage(){const main=document.querySelector('#main'),layer=document.querySelector('.stage-cover');if(!main||!layer)return;const stage=document.documentElement.dataset.stage||'',
@@ -2002,7 +2015,7 @@ async function renderRouteNow(){
      }});else if(route==='daily')await mountDaily(main,{api,locale,esc,toast,isCurrent:()=>token===pageToken,lookup:word=>{pendingLookup=word;navigate('learning',
      'dictionary');},openSettings:section=>{settingsSection=section;settingsProfile='';try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');
      }});else if(route==='profile'){const person=subtab?(profilePerson?.pid===subtab?profilePerson:{pid:subtab,name:''}):null;
-     const focus=profileFocus;profileFocus='';const stop=await mountProfilePage(main,{api,locale,esc,toast,person,focus,images:person?.images||{},avatarHTML,openProfile,openSettings:section=>{settingsSection=section;settingsProfile='';
+     const focus=profileFocus;profileFocus='';const stop=await mountProfilePage(main,{api,locale,esc,toast,person,focus,images:person?.images||{},avatarHTML,openProfile,signIn,accountStep,openSettings:section=>{settingsSection=section;settingsProfile='';
      try{localStorage.setItem('megulit-settings-section',section);}catch{}navigate('settings');}});if(token===pageToken)stopDetailPage=stop;else stop();
      }else if(route==='about'){main.innerHTML=aboutHTML(locale,esc);stopDetailPage=mountAbout(main,api,toast,model);}else if(route==='tools'){main.innerHTML=toolsPageHTML(locale,esc);
      mountTools(main,{api,locale,esc,toast,version:VERSION,hooks:{japaneseRestore:()=>japaneseRestore(),rescan:()=>refreshLibrary(),openSettings:section=>{settingsSection=section;settingsProfile='';navigate('settings');},

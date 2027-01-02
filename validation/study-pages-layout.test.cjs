@@ -151,8 +151,8 @@ test('学习 and 社区: one shared tab component, a wide dictionary search, rea
  assert.ok(!row.heading.some(h=>/^交流/.test(h)),'no 交流 heading under the 交流 tab: '+JSON.stringify(row));
  for(const b of ['[data-forum-mine]','[data-forum-new]']){
   await ev(`document.querySelector('${b}').click()`);
-  await until("!!document.querySelector('dialog.mg-login-dialog[open] [data-login-email]')",b+' signed out opens the sign-in');
-  await ev("document.querySelector('dialog.mg-login-dialog').close(),1");
+  await until("!!document.querySelector('dialog.mg-account-dialog[open] [data-ac]')",b+' signed out opens the sign-in');
+  await ev("document.querySelector('dialog.mg-account-dialog').close(),1");
  }
 });
 
@@ -164,7 +164,7 @@ test('every tab row and segmented switch in 学习 and 社区 uses the shared co
   ['kana/kana.js',/\.\.\/subtabs\.css/],['kana/views/index.js',/mg-subnav-track is-minor/],['kana/views/gojuon.js',/mg-subnav-track is-minor/],
   ['kana/views/games.js',/mg-subnav-track is-minor/],['kana/views/records.js',/mg-subnav-track is-minor/],['app.js',/class="tabs subtabs mg-subnav"><div class="mg-subnav-track"/],
   ['statistics-grimoire.js',/stg-tabs mg-subnav-track is-minor/],['anki-review.js',/anki-seg mg-subnav-track is-minor is-fill/],['anki-review.js',/anki-seg anki-seg-5 mg-subnav-track is-minor is-fill/],
-  ['anki-review.js',/hud-dock-seg mg-subnav-track is-minor is-fill/],['account-ui.js',/login-modes mg-subnav-track is-minor/]];
+  ['anki-review.js',/hud-dock-seg mg-subnav-track is-minor is-fill/]];
  for(const [file,re] of want)assert.match(W(file),re,file);
  assert.match(W('subtabs.css'),/\.mg-subnav-track/);
  assert.match(W('index.html'),/<link rel="stylesheet" href="study-pages\.css">/);
