@@ -55,14 +55,14 @@ test('first bind reports every painted fragment after layout and skips empty and
 });
 function page(tokens, costPerToken, menu = false, bound = true) {
   let now = 0, boxReads = 0, reports = 0, mutated = null, nextId = 0;
-  const micro = [], timers = [], frames = new Map(), sent = [];
+  const heard = {}, micro = [], timers = [], frames = new Map(), sent = [];
   const node = i => ({ closest: () => null, matches: () => false, classList: { contains: () => false }, parentElement: null,
     getClientRects: () => { boxReads++; now += costPerToken; const x = (i % 40) * 20, y = Math.floor(i / 40) * 24; return [{ left: x, top: y, right: x + 20, bottom: y + 20, width: 20, height: 20 }]; } });
   const nodes = Array.from({ length: tokens }, (_, i) => node(i));
   const document = { documentElement: {}, body: { classList: { contains: c => bound && c === 'megulit-gal-bound' }, append() {}, appendChild() {} },
     querySelector: sel => menu && sel === '.megulit-cn-dialog[open]' ? {} : null,
     querySelectorAll: sel => { if (sel.includes('.char-token') && sel.includes('.sentence-placeholder')) { reports++; return nodes; } return []; },
-    createElement: () => ({ setAttribute() {}, style: {}, remove() {}, isConnected: false }), addEventListener() {} };
+    createElement: () => ({ setAttribute() {}, style: {}, remove() {}, isConnected: false }), addEventListener(type, fn) { (heard[type] ||= []).push(fn); }, elementFromPoint: () => null };
   const window = { __megulitTranslateRequest: p => sent.push(p) };
   vm.runInNewContext(SOURCE, { window, document, devicePixelRatio: 1, innerWidth: 1920, innerHeight: 1080, Date, JSON, Math, Number, Map, WeakSet,
     performance: { now: () => now }, queueMicrotask: fn => micro.push(fn),
@@ -76,7 +76,7 @@ function page(tokens, costPerToken, menu = false, bound = true) {
   flush();
   const frame = () => { const pending=[...frames.values()]; frames.clear(); for(const fn of pending)fn(now); flush(); };
   const mutate=()=>mutated([{target:{nodeType:1,closest:()=>menu?{}:null}}]);
-  return { get reports() { return reports; }, get now() { return now; }, get boxTime() { return boxReads*costPerToken; }, mutate, bind:()=>{bound=true;mutate();}, force:()=>window.__megulitHitRegionsRefresh(true), advance, frame, sent };
+  return { get reports() { return reports; }, get now() { return now; }, get boxTime() { return boxReads*costPerToken; }, mutate, press:type=>{for(const fn of heard[type]||[])fn({target:null});}, lineChanged:()=>mutated([{target:document.documentElement},{target:{nodeType:1,closest:sel=>sel==='.sentence-window'?{}:null}}]), bind:()=>{bound=true;mutate();}, force:()=>window.__megulitHitRegionsRefresh(true), advance, frame, sent };
 }
 test('when a bound WebView delivers no frame the first region still reaches the host',()=>{
   const p=page(1,0,false,false);
@@ -120,4 +120,34 @@ test('the last change after a long report is reported (held back, never dropped)
   const n = p.reports; p.mutate(); p.advance(0);
   assert.equal(p.reports, n, 'held back right after a long report');
   p.advance(1000); assert.equal(p.reports, n + 1, 'runs once the hold is over');
+});
+/* 2027-01-02: every message of a typing line (four or five in one frame) was followed by a report of its own */
+test('the changes of a line within one frame are reported at once and then once more, before the frame is painted', () => {
+  const p=page(40,0);p.advance(100);p.frame();
+  const first=p.reports;
+  p.lineChanged();p.advance(0);
+  assert.equal(p.reports,first+1,'the first one does not wait');
+  for(let i=0;i<4;i++){p.lineChanged();p.advance(1);}
+  assert.equal(p.reports,first+1,'the others wait for the frame');
+  p.frame();
+  assert.equal(p.reports,first+2,'and the frame is painted with its regions told');
+  p.lineChanged();p.advance(0);p.lineChanged();p.advance(40);
+  assert.equal(p.reports,first+4,'no frame comes: they are told all the same');
+  p.advance(100);p.frame();p.lineChanged();p.advance(0);p.lineChanged();p.mutate();p.advance(0);
+  assert.equal(p.reports,first+6,'a window or a panel that changes does not wait');
+  p.advance(100);p.frame();p.press('pointerdown');const before=p.reports;
+  for(let i=0;i<3;i++){p.lineChanged();p.advance(1);}
+  assert.equal(p.reports,before+3,'nor does what is dragged');
+});
+test('the colours a line sets on the page do not ask for the theme again, another theme does', () => {
+  let asked=0,changed=null;const values={'--theme-background':'#14161b'};
+  const root={dataset:{},className:'',style:{getPropertyValue:k=>values[k]||''}};
+  const document={documentElement:root,head:{appendChild(){}},getElementById:()=>null,createElement:()=>({})};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../web/reader/modules/controls-b.js'),'utf8'),{document,window:{},
+    getComputedStyle:()=>{asked++;return root.style;},MutationObserver:class{constructor(fn){changed=fn;}observe(){}}});
+  const start=asked;
+  for(let i=0;i<5;i++){values['--megulit-gal-color']='#'+i;changed();}
+  assert.equal(asked,start,'no style is worked out for a line');
+  values['--theme-background']='#f5f5f7';changed();assert.equal(root.dataset.theme,'light');
+  values['--theme-background']='#14161b';changed();assert.equal(root.dataset.theme,undefined);
 });
