@@ -80,11 +80,22 @@ const KANA=/[ぁ-ゖァ-ヺ]/,HAN=/[一-鿿]/;
 const JUNK=/[｡-ﾟ�]|[A-Za-z`^~|\\]/;
 function text(raw){const d=raw._dbl||raw,a=sj.decode(d);if(KANA.test(a)&&!JUNK.test(a))return sj.decode(raw);const b=gbk.decode(d);if(HAN.test(b)&&!JUNK.test(b)&&!/[ぁ-ゖ]/.test(b))return gbk.decode(raw);return '';}
 const score=code=>{let n=0;for(const r of keyRuns(code)){const t=text(r);if(t&&KANA.test(t))n++;else if(JUNK.test(sj.decode(r)))n--;}return n;};
+/* 2027-01-02 (a trial version whose key no list has: its script was found and every sentence of it thrown away). The second key covers bytes 256 to 512 of
+   a scenario only, the same 16 bytes again and again, and the rest of the script is plain: the key is what makes the covered bytes as frequent as the
+   same bytes are everywhere else. Every one of its 16 bytes has to be beyond doubt, or there is no key. codes: the archive's second-level scenarios, unpacked */
+function ownKey(codes){const seen=new Float64Array(256).fill(.5),at=Array.from({length:16},()=>new Float64Array(256));let all=128;
+ for(const d of codes)for(let i=0;i<d.length;i++)if(i>=256&&i<513)at[i%16][d[i]]++;else{seen[d[i]]++;all++;}
+ const cost=seen.map(n=>Math.log(n/all)),key=Buffer.alloc(16);
+ for(let p=0;p<16;p++){let best=-Infinity,next=-Infinity;for(let k=0;k<256;k++){let l=0;for(let c=0;c<256;c++)if(at[p][c])l+=at[p][c]*cost[c^k];if(l>best){next=best;best=l;key[p]=k;}else if(l>next)next=l;}
+  if(!(best-next>10))return null;}
+ return [[key,256,257]];}
+const unlock=(d,key)=>{const out=Buffer.from(d);for(const [k,off,len] of key)for(let i=0;i<len&&off+i<out.length;i++)out[off+i]^=k[i%16];return out;};
 // One scenario's bytecode: the second key named by the archive (REGNAME), else the one that gives the most Japanese.
-function bytecode(raw,keyName){const h=header(raw);if(!h||h.at<=0||h.at+h.clen>raw.length||h.dlen<=0||h.dlen>64<<20)return null;const src=raw.subarray(h.at,h.at+h.clen);
+function bytecode(raw,keyName,own=null){const h=header(raw);if(!h||h.at<=0||h.at+h.clen>raw.length||h.dlen<=0||h.dlen>64<<20)return null;const src=raw.subarray(h.at,h.at+h.clen);
  if(!h.xor2)return decompress(src,h.dlen,null);
  /* The key REGNAME names is used as is: a Chinese patch's GBK text has no kana, so scoring it threw every scenario away */
  if(keyName&&KEYS[keyName]){try{return decompress(src,h.dlen,KEYS[keyName]);}catch{return null;}}
+ if(own){try{return decompress(src,h.dlen,own);}catch{return null;}}
  let best=null,top=-1;
  for(const n of Object.keys(KEYS)){let d;try{d=decompress(src,h.dlen,KEYS[n]);}catch{continue;}const s=score(d);if(s>top){top=s;best=d;}}
  return best;}
@@ -137,7 +148,14 @@ function dataFile(dir,name){const named=(d,re)=>{let names;try{names=fs.readdirS
  const own=named(dir,name);if(own)return own;const data=named(dir,/^reallivedata$/i);return data&&named(data,name);}
 const seenFile=dir=>dataFile(dir,/^seen\.txt$/i);
 function scenesIn(file,keyName){let b;try{b=fs.readFileSync(file);}catch{return [];}
- return index(b).map(e=>({name:'SEEN'+String(e.id).padStart(4,'0'),read:()=>{const d=bytecode(b.subarray(e.offset,e.offset+e.length),keyName);return d||Buffer.alloc(0);}}));}
+ const list=index(b),raw=e=>b.subarray(e.offset,e.offset+e.length);let own;
+ /* no name for the key: the known one that reads the whole archive, else the archive's own. Wrong keys leave some text too, so the scenarios are not asked one by one */
+ const keyOf=()=>{if(own!==undefined)return own;own=null;if(keyName)return own;const codes=[];
+  for(const e of list){const h=header(raw(e));if(!h?.xor2||h.at<=0||h.at+h.clen>e.length||h.dlen<=256||h.dlen>64<<20)continue;try{codes.push(decompress(raw(e).subarray(h.at,h.at+h.clen),h.dlen,null));}catch{}}
+  const key=codes.length?ownKey(codes):null;if(!key)return own;
+  const total=k=>codes.reduce((n,d)=>n+score(unlock(d.subarray(0,640),k)),0),mine=total(key);
+  if(mine>0&&Object.values(KEYS).every(k=>total(k)<mine))own=key;return own;};
+ return list.map(e=>({name:'SEEN'+String(e.id).padStart(4,'0'),read:()=>{const d=bytecode(raw(e),keyName,keyOf());return d||Buffer.alloc(0);}}));}
 const engine={
  id:'reallive',hint:'Seen.txt',
  scenes(dir){const f=seenFile(dir);return f?scenesIn(f,keyFor(dir)):[];},
@@ -176,4 +194,4 @@ function semanticScenes(dir, root) {
  });
  return model.some(scene=>needsLegacyCodec.has(scene.name)) ? [] : model;
 }
-module.exports={engine,parse,decompress,index,header,bytecode,keyFor,KEYS,MASK,semanticSources,semanticScenes};
+module.exports={engine,ownKey,parse,decompress,index,header,bytecode,keyFor,KEYS,MASK,semanticSources,semanticScenes};
