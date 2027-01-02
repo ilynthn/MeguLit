@@ -65,7 +65,8 @@ export function snapSpan(offset, columnWidth, gutter) {
   return Math.max(SIDE_SPANS[0], Math.min(SIDE_SPANS.at(-1), span));
 }
 /* 像素宽度的上下限和键盘步长（Shift 加大）；和 library-manage.css 里 --lm-side-w 的 clamp 一致 */
-export const SIDE_WIDTH = { min: 240, max: 640, step: 8, bigStep: 32 };
+/* pane：右栏至少留这么宽 */
+export const SIDE_WIDTH = { min: 240, max: 640, pane: 400, step: 8, bigStep: 32 };
 export const clampSideWidth = px => Math.round(Math.max(SIDE_WIDTH.min, Math.min(SIDE_WIDTH.max, px)));
 /* 从存下的视图状态读左栏宽度：有像素值用像素值；只有旧档位时按内容区宽度换算（span / 12）；都读不出来返回 null，用默认宽度 */
 export function savedSideWidth(saved, frameWidth) {

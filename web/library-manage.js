@@ -145,8 +145,8 @@ function setScope(scope) {
 /* 视图状态：范围、排序、分组、网格/列表、封面大小、收起的分组、左栏宽度和收起、动态合集。存一处，重启后还在（ui-state.json 同步 megulit-* 键）。 */
 const STORE = 'megulit-library-manage';
 const prefs = { scope: 'all', sort: 'name', grouping: 'none', layout: 'grid', size: 1, collapsed: [], openWorks: [], span: 3, sideWidth: null, sideHidden: false, sideRecent: false, sideInstalled: false, dynamic: [],
-  /* section：在哪个分区（空的是 2027-01-02 以前存的，第一次用时从类型条件换算）；sideWidths / sectionFilters：各分区单独拖过的左栏宽度、留着的筛选条件；video：影视分区选着的种类和语言 */
-  section: '', sideWidths: {}, sectionFilters: {}, video: { form: 'all', language: '' } };
+  /* section：在哪个分区（空的是 2027-01-02 以前存的，第一次用时从类型条件换算）；sectionFilters：各分区留着的筛选条件；video：影视分区选着的种类和语言 */
+  section: '', sectionFilters: {}, video: { form: 'all', language: '' } };
 /* start() 先从 ui-state.json 补齐缺失的键，再读一次，避免把空的动态收藏夹列表标为已导入。 */
 function restorePreferences() {
   let saved;
@@ -168,7 +168,6 @@ function restorePreferences() {
   prefs.sideInstalled = saved.sideInstalled === true;
   if (SECTIONS.includes(saved.section)) prefs.section = saved.section;
   for (const key of SECTIONS) {
-    if (Number.isFinite(saved.sideWidths?.[key])) prefs.sideWidths[key] = clampSideWidth(saved.sideWidths[key]);
     const kept = saved.sectionFilters?.[key];
     if (kept && typeof kept === 'object' && !Array.isArray(kept)) prefs.sectionFilters[key] = kept;
   }
@@ -181,6 +180,8 @@ let liveSideWidth = null;
 const setSideWidth = (node, px) => px ? node.style.setProperty('--lm-side-px', px + 'px') : node.style.removeProperty('--lm-side-px');
 /* 左栏现在的实际宽度（还没拖过、用默认宽度时从页面量） */
 const sideWidthNow = host => clampSideWidth(host.querySelector('.lm-side')?.getBoundingClientRect().width || SIDE_WIDTH.min);
+/* 拖到多宽为止：窗口窄时给右栏留够地方（和 library-manage.css 的 --lm-side-w 上限是同一个数），不然指针还在走、左栏已经不动了 */
+const clampSideIn = host => px => Math.min(clampSideWidth(px), Math.max(SIDE_WIDTH.min, Math.round(host.getBoundingClientRect().width) - SIDE_WIDTH.pane));
 /* 只改样式：左栏和外层 .main（搜索框对齐用）一起换宽度，同步读屏的数值 */
 function showSideWidth(host, px) {
   for (const node of new Set([host, host.closest('.main') || host])) setSideWidth(node, px);
@@ -193,14 +194,13 @@ function resizing(host, on) {
 }
 function saveSideWidth(host, px) {
   liveSideWidth = null;
-  /* 「全部」里拖的是大家共用的宽度；别的分区拖过以后各记各的 */
-  if (prefs.section === 'all' || !prefs.section) prefs.sideWidth = px; else prefs.sideWidths[prefs.section] = px;
+  /* 几个分区共用这一份，切过去宽度不变 */
+  prefs.sideWidth = px;
   prefs.span = nearestSpan(px, (host.closest('.main') || host).getBoundingClientRect().width);
   showSideWidth(host, px);
   remember();
 }
 const remember = () => { try { localStorage.setItem(STORE, JSON.stringify(prefs)); } catch {} };
-const sideWidth = () => prefs.sideWidths[prefs.section] || prefs.sideWidth;
 /* 离开（去作品页）再回来，滚动位置都还在；每个分区各记各的，搜索词也是（只在这次打开期间） */
 const fresh = () => ({ side: 0, main: 0, shelf: 0, local: 0 });
 let scrolls = fresh(), entered = false;
@@ -536,7 +536,7 @@ export function createManageView(env) {
         + `<span class="lm-recent-body"><strong>${esc(game.title)}</strong>${by ? `<small class="lm-recent-by">${esc(by)}</small>` : ''}<span class="lm-stats">${stats}</span>${meter}</span></button>`
         + `<span class="lm-hero-acts">${primary}<button type="button" class="mg-btn lm-hero-btn" ${opener(game)}>${esc(w.heroDetails)}</button></span></div></div>`;
     };
-    const shelfHTML = section === 'video' ? narrowed ? '' : shows.shelfHTML(recent, { esc, locale, picture, opener, svg, icons: ICON, initial, names: w, when: recent[0] ? w.buckets[bucketOf(recent[0].lastPlayedAt)] : '' }) : recent.length ? `<section class="lm-shelf" aria-label="${esc(w.shelf)}"><header class="lm-row-head lm-shelf-head"><h2>${esc(w.shelf)}</h2><span class="lm-shelf-nav"><button type="button" class="lm-icon mg-btn-icon" data-shelf="-1" aria-label="${esc(w.shelfPrev)}" title="${esc(w.shelfPrev)}">${svg(ICON.left)}</button><button type="button" class="lm-icon mg-btn-icon" data-shelf="1" aria-label="${esc(w.shelfNext)}" title="${esc(w.shelfNext)}">${svg(ICON.right)}</button></span></header>`
+    const shelfHTML = section === 'video' ? '' : recent.length ? `<section class="lm-shelf" aria-label="${esc(w.shelf)}"><header class="lm-row-head lm-shelf-head"><h2>${esc(w.shelf)}</h2><span class="lm-shelf-nav"><button type="button" class="lm-icon mg-btn-icon" data-shelf="-1" aria-label="${esc(w.shelfPrev)}" title="${esc(w.shelfPrev)}">${svg(ICON.left)}</button><button type="button" class="lm-icon mg-btn-icon" data-shelf="1" aria-label="${esc(w.shelfNext)}" title="${esc(w.shelfNext)}">${svg(ICON.right)}</button></span></header>`
       + `<div class="lm-shelf-row">${recent.map(shelfItem).join('')}</div></section>` : '';
     const entries = gridEntries(games, openStack ? null : shown, prefs.sort, locale, !openStack);
     const groups = groupEntries(entries, prefs.grouping, { now, locale, collections: shown, games });
@@ -603,8 +603,10 @@ export function createManageView(env) {
     const heading = opened ? openName : searching ? w.results : prefs.scope !== 'all' ? scopeName(prefs.scope) : w.allWorks;
     const video = section === 'video' && !searching && !opened;
     /* 一部片子都没有：没有墙可排，接着放推荐 */
+    const sw = sectionWords(locale), sectionEmptyHTML = `<div class="lm-empty-lib"><h2>${esc(sw.none[section] || '')}</h2><span><button type="button" class="mg-btn-primary" data-add>${svg(ICON.spark)}<span>${esc(sw.add[section] || '')}</span></button></span></div>`;
     const noShows = video && !everything.some(one => inSection(one, 'video'));
-    const home = shelfHTML + (video ? shows.barHTML({ esc, locale, items: everything.filter(one => inSection(one, 'video')) }) : '') + (noShows ? shows.moreHTML({ esc }) : `<header class="lm-row-head lm-toolbar"><h2><span>${esc(heading)}</span>${searching ? '' : `<small>${count}</small>`}</h2>`
+    const stage = video && !narrowed ? shows.stageHTML(everything.filter(here), { esc, opener, cover: id => covers.get(id), svg, icons: ICON, names: w }) : '';
+    const home = shelfHTML + (video ? shows.barHTML({ esc, locale, items: everything.filter(one => inSection(one, 'video')) }) : '') + stage + (noShows ? stage ? '' : sectionEmptyHTML : `<header class="lm-row-head lm-toolbar"><h2><span>${esc(heading)}</span>${searching ? '' : `<small>${count}</small>`}</h2>`
       + (searching && !entries.length ? '</header>' : `<span class="lm-tools">`
       + `<label class="lm-tool"><span>${esc(w.sortBy)}</span><select data-pref="sort" aria-label="${esc(w.sortBy)}">${options(SORTS, w.sorts, prefs.sort)}</select></label>`
       + `<label class="lm-tool"><span>${esc(w.groupBy)}</span><select data-pref="grouping" aria-label="${esc(w.groupBy)}">${options(GROUPINGS, w.groupings, prefs.grouping)}</select></label>`
@@ -614,19 +616,19 @@ export function createManageView(env) {
       + chipHTML + (searching && !entries.length ? `<h3 class="lm-section-head lm-local-head lm-local-none"><span>${esc(w.notInLibrary(query))}</span></h3>` : searching ? `<h3 class="lm-section-head lm-local-head"><span>${esc(w.inLibrary)}</span><small>${count}</small></h3><div class="lm-local-list">` : '') + (prefs.layout === 'rows' && entries.length ? head : '')
       + (entries.length ? body : searching || noShows ? '' : `<p class="lm-empty lm-empty-main">${esc(narrowed ? env.noResults() : w.empty)}</p>`)
       + (searching && entries.length ? '</div>' : '')
-      + (video ? shows.chartsHTML() : '')
+      + (video && !narrowed ? shows.nextHTML({ esc }) : '')
       /* 在线结果（聚合搜索和其他在线来源，library-online.js 并发搜）放在本地结果后面那一格 */
       + '<div class="lm-online"></div>';
     /* 库里一部都没有（不是筛空了）：不画空货架和空工具条，给添加入口 */
     const emptyHTML = `<div class="lm-empty-lib"><h2>${esc(w.emptyLibrary)}</h2><p>${esc(w.emptyHint)}</p><span><button type="button" class="mg-btn-primary" data-add>${svg(ICON.spark)}<span>${esc(w.add)}</span></button></span></div>`;
     /* 这个分区里一部都没有，库里别处有：只说这一类，给这一类的入口。影视自己带入口和推荐 */
-    const sw = sectionWords(locale), bare = !narrowed && section !== 'video' && !everything.some(here);
-    const sectionEmpty = `<div class="lm-empty-lib"><h2>${esc(sw.none[section] || '')}</h2><span><button type="button" class="mg-btn-primary" data-add>${svg(ICON.spark)}<span>${esc(sw.add[section] || '')}</span></button></span></div>`;
+    const bare = !narrowed && section !== 'video' && !everything.some(here);
+    const sectionEmpty = sectionEmptyHTML;
     const homeHTML = bare ? section === 'all' || !everything.length ? emptyHTML : sectionEmpty : home;
 
     /* 搜索输入框始终留在原 DOM 里，避免筛选重绘中断输入法；两栏和输入框共用同一栏宽。 */
     const frame = host.closest('.main') || host, showingDetail = isDetail();
-    for (const node of new Set([host, frame])) { node.style.setProperty('--lm-span', String(span || prefs.span)); setSideWidth(node, liveSideWidth || sideWidth()); node.classList.toggle('lm-side-off', prefs.sideHidden); }
+    for (const node of new Set([host, frame])) { node.style.setProperty('--lm-span', String(span || prefs.span)); setSideWidth(node, liveSideWidth || prefs.sideWidth); node.classList.toggle('lm-side-off', prefs.sideHidden); }
     host.classList.toggle('lm-side-hidden', prefs.sideHidden);
     host.classList.toggle('lm-is-detail', showingDetail);
     // 元数据、书架和收藏夹异步刷新时，复用已经解码的图。等下一次交叉观察回调才填 src 会空白一帧
@@ -647,7 +649,7 @@ export function createManageView(env) {
       + `<div class="lm-side-search" aria-hidden="true"></div>`
       + sideChips
       + `<div class="lm-list" role="navigation">${statusGroup}${folderGroups}${folderStart}${sideGroups || (bare || section === 'video' && !everything.some(one => inSection(one, 'video')) ? '' : `<p class="lm-empty">${esc(w.empty)}</p>`)}</div>`
-      + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_WIDTH.min}" aria-valuemax="${SIDE_WIDTH.max}"${sideWidth() ? ` aria-valuenow="${sideWidth()}"` : ''} aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`);
+      + `<div class="lm-resize" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="${SIDE_WIDTH.min}" aria-valuemax="${SIDE_WIDTH.max}"${prefs.sideWidth ? ` aria-valuenow="${prefs.sideWidth}"` : ''} aria-label="${esc(w.resize)}" title="${esc(w.resize)}"></div></aside>`);
     const pane = `<div class="lm-main" data-layout="${prefs.layout}" style="--lm-cover:${COVER_SIZES[prefs.size]}px">${showingDetail ? '<div class="lm-detail"></div>' : homeHTML}</div>`;
     const extras = (overlay ? overlayHTML(w, esc, locale, filterItems()) : '')
       /* 底部一条状态栏（Steam 的「添加游戏 / 管理下载」）：添加、管理下载、更多 */
@@ -1158,7 +1160,7 @@ export function createManageView(env) {
     }, { signal });
     /* 拖左栏右边：像 Steam 一样跟手、不吸附（240–640px），方向键一次 8px（Shift 32px）；拖动逻辑和详情页分支图共用 pane-resize.js */
     bindPaneResize(host.querySelector('.lm-resize'), { signal, step: SIDE_WIDTH.step, bigStep: SIDE_WIDTH.bigStep,
-      width: () => sideWidth() || sideWidthNow(host), clamp: clampSideWidth, show: px => { liveSideWidth = px; showSideWidth(host, px); }, save: px => saveSideWidth(host, px),
+      width: () => clampSideIn(host)(prefs.sideWidth || sideWidthNow(host)), clamp: clampSideIn(host), show: px => { liveSideWidth = px; showSideWidth(host, px); }, save: px => saveSideWidth(host, px),
       start: () => resizing(host, true), end: () => { liveSideWidth = null; resizing(host, false); } });
     /* 保留按下处的按钮，让用户一次点击即可从筛选切到搜索或类型菜单。 */
     if (overlay) addEventListener('resize', () => placeFilters(host), { signal });

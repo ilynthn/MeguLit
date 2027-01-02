@@ -73,7 +73,7 @@ async function openLibrary(t, { games = 2, books = true, videos = true, prefs = 
   return { edge, until, open, asked, evaluate: js => edge.evaluate(js), go: async key => { await edge.evaluate(`document.querySelector('.lm-sections [data-section=${key}]').click();1`); await sleep(350); } };
 }
 const now = "document.querySelector('.lm-sections [aria-checked=true]').dataset.section";
-const wall = "[...document.querySelectorAll('.lm-grid .lm-card')].map(n=>n.dataset.bookId||n.dataset.memberId).sort().join()";
+const wall = "[...document.querySelectorAll('.lm-section .lm-card')].map(n=>n.dataset.bookId||n.dataset.memberId).sort().join()";
 
 test('五个分区一点就换：内容对，左栏始终是同一块，自定义背景和光晕层不变，重启后还在上次那个', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const { evaluate, until, go, open } = await openLibrary(t);
@@ -116,7 +116,7 @@ test('「游戏」和「全部」是同一个版式：库里只有游戏时两�
   assert.equal(await evaluate("document.querySelectorAll('.is-reading,.is-video,.lm-video-bar,.lm-charts,.lm-recommend').length"), 0);
 });
 
-test('搜索词、左栏宽度、筛选条件各分区各记各的；方向键能切，焦点跟着走', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+test('搜索词、滚到哪各分区各记各的，左栏宽度大家共用一份；方向键能切，焦点跟着走', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const { evaluate, until, go } = await openLibrary(t, { games: 40 });
   const type = word => evaluate(`(()=>{const q=document.querySelector('#game-search');q.value=${JSON.stringify(word)};q.dispatchEvent(new Event('input',{bubbles:true}));return 1})()`);
   const width = "Math.round(document.querySelector('.lm-side').getBoundingClientRect().width)", settled = "!document.querySelector('#library-results').getAnimations().length";
@@ -129,8 +129,7 @@ test('搜索词、左栏宽度、筛选条件各分区各记各的；方向键�
   await evaluate("(()=>{const h=document.querySelector('.lm-resize');h.focus();h.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));return 1})()");
   await until(`${width}===${shared + 8} && ${settled}`, '小说的左栏宽 8px');
   await go('games');
-  await sleep(600);
-  assert.equal(await evaluate(width), shared, '游戏的左栏还是原来的宽度');
+  for (const at of ['games', 'comic', 'video', 'all', 'games']) { await go(at); assert.equal(await evaluate(width), shared + 8, at + '：切过去左栏不跳'); }
   assert.equal(await evaluate("document.querySelector('#game-search').value"), '', '小说里搜的词不带过来');
   assert.equal(await evaluate("document.querySelector('.lm-list').scrollTop"), 200, '左栏回到原来滚到的地方');
   await go('novel');
@@ -143,27 +142,28 @@ test('搜索词、左栏宽度、筛选条件各分区各记各的；方向键�
   assert.equal(await evaluate(now), 'all');
 });
 
-test('影视分区：大卡接着看，第一排就有写着依据的推荐、能换一批；种类和语言直接点；旧的影视入口还进得来', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+test('影视分区：看到一半的在左，中间是停下那部，右边口碑榜，下面是写着依据的推荐；点左边只换中间', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const { evaluate, until, asked } = await openLibrary(t);
   await evaluate("window.__megulitTest.navigate('video');1");
-  await until(`window.__megulitRoute().route==='library' && ${now}==='video' && document.querySelectorAll('.lm-shelf .is-recommended').length===6`, '旧入口进影视分区，推荐出来');
-  const seen = await evaluate(`({ watch: document.querySelector('.lm-hero.is-video [data-watch]')?.dataset.watch, why: [...document.querySelectorAll('.lm-shelf .is-recommended')].map(n=>n.textContent),
-    top: document.querySelector('.lm-shelf .is-recommended').getBoundingClientRect().bottom < innerHeight, paste: !!document.querySelector('.lm-video-bar .vh-paste input'), group: [...document.querySelectorAll('.lm-side .lm-group')].map(g=>g.dataset.group) })`);
-  assert.equal(seen.watch, 'video-0000000000000001');
-  assert.ok(seen.top, '推荐在第一屏');
+  await until(`window.__megulitRoute().route==='library' && ${now}==='video' && document.querySelectorAll('.lm-next [data-recommend]').length===9 && !!document.querySelector('.lm-stage-top [data-chart-source]')`, '旧入口进影视分区，推荐和榜单出来');
+  const seen = await evaluate(`({ rows: [...document.querySelectorAll('.lm-stage-list [data-stage]')].map(n=>n.dataset.stage.slice(-1)), watch: document.querySelector('.lm-stage-now [data-watch]').dataset.watch.slice(-1), why: [...document.querySelectorAll('.lm-next .lm-meta')].map(n=>n.textContent),
+    top: document.querySelector('.lm-stage').getBoundingClientRect().bottom < innerHeight, sources: [...document.querySelectorAll('[data-chart-source] option')].map(n=>n.value), paste: !!document.querySelector('.lm-video-bar .vh-paste input'), group: [...document.querySelectorAll('.lm-side .lm-group')].map(g=>g.dataset.group) })`);
+  assert.deepEqual(seen.rows, ['1', '2'], '看到一半的在前，刚加进来的接着');
+  assert.equal(seen.watch, '1');
+  assert.ok(seen.top, '三块都在第一屏');
+  assert.deepEqual(seen.sources, ['one', 'two']);
   assert.ok(seen.paste, '贴链接还在');
   assert.match(seen.why[0], /看过「朝の街」的人也爱看/);
   assert.match(seen.why[1], /1,200 人打了 8\.5 分/);
   assert.ok(seen.group.includes('video:half'), '左栏有「看到一半」：' + seen.group);
-  await evaluate("document.querySelector('[data-recommend-next]').click();1");
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('.lm-shelf .is-recommended')].map(n=>n.dataset.recommend)"), ['al:7', 'al:8', 'al:9'], '换了一批');
-  await until("!!document.querySelector('.lm-charts [data-chart-source=two]')", '榜单和来源');
+  await evaluate("window.__list=document.querySelector('.lm-stage-list');window.__wall=document.querySelector('.lm-next');document.querySelectorAll('.lm-stage-list [data-stage]')[1].click();1");
+  assert.deepEqual(await evaluate("[document.querySelector('.lm-stage-now [data-watch]').dataset.watch.slice(-1),document.querySelector('.lm-stage-now strong').textContent,document.querySelector('.lm-stage-list [aria-pressed=true]').dataset.stage.slice(-1),document.querySelector('.lm-stage-list')===__list,document.querySelector('.lm-next')===__wall]"), ['2', '海の駅', '2', true, true]);
   await evaluate("document.querySelector('[data-video-form=jdrama]').click();1");
   await until("document.querySelector('[data-video-form=jdrama]').getAttribute('aria-checked')==='true' && !document.querySelector('.lm-grid [data-book-id=\"video:video-0000000000000001\"]')", '日剧里没有番剧');
-  assert.ok(!await evaluate("!!document.querySelector('.lm-charts')"), '作品榜没有这个榜时不显示，也不报错');
+  await until("!document.querySelector('.lm-charts') && !!document.querySelector('.lm-stage-top [data-recommend]')", '作品榜没有这个榜时右边放推荐');
   for (const one of asked) assert.deepEqual(Object.keys(one).filter(key => !['action', 'operation', 'form', 'language', 'learning', 'locale', 'id', 'ids', 'title'].includes(key)), [], '只问种类、语言和编号');
   /* 推荐点开是介绍，没有播放链接 */
-  await evaluate("document.querySelector('.is-recommended').click();1");
+  await evaluate("document.querySelector('.lm-stage-top [data-recommend]').click();1");
   await until("!!document.querySelector('dialog.is-about[open]')", '介绍');
   assert.equal(await evaluate("document.querySelectorAll('dialog.is-about a[href], dialog.is-about [data-watch]').length"), 0);
   assert.deepEqual(await evaluate('window.__errors'), []);
@@ -178,7 +178,7 @@ test('影视分区补海报和中文名：同时最多问三个，放着片子�
   } });
   const count = name => asked.filter(one => one.operation === name).length;
   await evaluate("window.__megulitTest.navigate('video');1");
-  await until("document.querySelectorAll('.lm-shelf .is-recommended').length===6", '推荐出来');
+  await until("document.querySelectorAll('.lm-next [data-recommend]').length===9", '推荐出来');
   await evaluate("document.body.append(Object.assign(document.createElement('section'),{className:'vp'}));1"); await sleep(400);
   const all = await evaluate("new Set([...document.querySelectorAll('[data-recommend]')].map(one=>one.dataset.recommend)).size"), before = asked.length; await sleep(1200);
   assert.ok(count('names') < all, '还没问完'); assert.equal(asked.length, before, '放着片子时不问');
@@ -187,31 +187,54 @@ test('影视分区补海报和中文名：同时最多问三个，放着片子�
   assert.equal(new Set(asked.filter(one => one.operation === 'names').map(one => one.ids[0])).size, all, '放完接着问，一部都不少'); assert.ok(most <= 3, '同时问了 ' + most + ' 个');
 });
 
-test('影视的大卡也有封面：左边封面，右边停下的那一帧，字和按钮夹在中间不互相压', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
-  const { evaluate } = await openLibrary(t, { videos: false, books: false });
-  const boxes = JSON.parse(await evaluate(`(async () => {
-    const { createVideoSection } = await import('/video-library.js'), esc = value => String(value ?? '');
-    const pixel = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
-    const shelf = createVideoSection({ env: { esc, locale: () => 'zh', api: async () => ({}) }, prefs: { video: { form: 'all', language: '' } }, remember() {}, redraw() {} });
-    const item = { title: '朝の街', video: { id: 'v', still: pixel, line: '朝だ', language: 'ja', seconds: 60, left: 60, number: 1, episodes: 2 } };
-    const host = document.createElement('div'); host.className = 'lm-shelf';
-    host.innerHTML = shelf.shelfHTML([item], { esc, opener: () => '', picture: () => '<img class="t-cover" src="' + pixel + '">', svg: () => '', icons: {}, names: { continueWatching: '接着看', heroDetails: '详情' } });
-    document.querySelector('.lm-main').prepend(host);
-    const box = pick => { const b = host.querySelector(pick)?.getBoundingClientRect(); return b && [b.left, b.right, b.width, b.height].map(Math.round); };
-    return JSON.stringify({ cover: box('.lm-hero .lm-cover'), img: !!host.querySelector('.lm-hero .lm-cover .t-cover'), frame: box('.lm-hero-frame'), acts: box('.lm-hero-acts'), title: box('.lm-recent-body strong') });
-  })()`));
-  assert.ok(boxes.img && boxes.cover, '有封面');
-  assert.ok(Math.abs(boxes.cover[2] / boxes.cover[3] - 5 / 7) < .02, '和别的分区同一个比例：' + boxes.cover);
-  assert.ok(boxes.acts[3] <= 40, '中文的两颗按钮在一行：' + boxes.acts);
-  for (const part of ['acts', 'title']) assert.ok(boxes[part][0] >= boxes.cover[1] && boxes[part][1] <= boxes.frame[0], part + ' 在封面和画面中间：' + JSON.stringify(boxes));
-});
-
-test('没看过片子：大卡就是推荐的第一部，下面接着推荐', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
+test('没看过片子：中间是推荐的第一部，旁边和下面接着推荐，没有一大块空的', { skip: !hasEdge && 'Edge not installed', timeout: 120000 }, async t => {
   const { evaluate, until, go } = await openLibrary(t, { videos: false });
   await go('video');
-  await until("document.querySelector('.lm-hero.is-video [data-recommend]')?.dataset.recommend==='al:1'", '大卡是第一部推荐');
+  await until("document.querySelector('.lm-stage-now [data-recommend]')?.dataset.recommend==='al:1'", '中间是第一部推荐');
   assert.ok(!await evaluate("!!document.querySelector('[data-watch]')"));
-  assert.equal(await evaluate("document.querySelectorAll('.lm-shelf .is-recommended[data-recommend=\"al:1\"]').length"), 0, '旁边不再重复第一部');
-  assert.equal(await evaluate("document.querySelectorAll('.lm-more [data-recommend]').length"), 2, '作品墙的位置接着放后面的推荐');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.lm-stage-list [data-stage-recommend]')].map(n=>n.dataset.stageRecommend)"), ['al:1', 'al:2', 'al:3', 'al:4']);
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.lm-next [data-recommend]')].map(n=>n.dataset.recommend)"), ['al:5', 'al:6', 'al:7', 'al:8', 'al:9'], '第一屏放过的下面不重复');
   assert.deepEqual(await evaluate("[!!document.querySelector('.lm-toolbar'),document.querySelector('.lm-side .lm-status-group,.lm-side [data-group=status]')?.textContent.includes('想看')]"), [false, true], '没有空工具条，状态写「想看」');
+});
+
+/* 右栏按自己的宽度排：左栏最窄、默认、最宽，开着和收起，窗口最小、1080p、2K，四个分区都量一遍 */
+const MEASURE = `(() => {
+  const main = document.querySelector('.lm-main'), edge = main.getBoundingClientRect(), bad = [], name = n => n.className || n.tagName;
+  const shown = n => n.checkVisibility({ checkVisibilityCSS: true }) && n.getBoundingClientRect().width > 0;
+  if (main.scrollWidth > main.clientWidth + 1) bad.push('右栏横向溢出 ' + (main.scrollWidth - main.clientWidth));
+  if (document.documentElement.scrollWidth > innerWidth) bad.push('整页横向溢出');
+  const side = document.querySelector('.lm-side'); if (side && side.getBoundingClientRect().right > edge.left + 1) bad.push('左栏压到右栏');
+  const ratio = (pick, want) => { for (const n of main.querySelectorAll(pick)) if (shown(n)) { const b = n.getBoundingClientRect(); if (Math.abs(b.width / b.height / want - 1) > .03) bad.push(pick + ' 比例 ' + (b.width / b.height).toFixed(2)); } };
+  ratio('.lm-grid .lm-cover', 5 / 7); ratio('.lm-shelf .lm-cover', 5 / 7); ratio('.lm-stage-list .lm-cover', 16 / 9); ratio('.lm-stage-top .lm-cover', 5 / 7); ratio('.lm-stage-frame', 16 / 9);
+  /* 并排的几样互相不压、不伸出右栏（自己会横着滚的那几排除外） */
+  for (const pick of ['.lm-stage > *', '.lm-video-bar > .mg-seg, .lm-video-bar .vh-start > *', '.lm-toolbar > *', '.lm-tools > *', '.lm-hero .lm-recent > .lm-cover, .lm-hero .lm-recent-body strong, .lm-hero .lm-stats, .lm-hero-acts', '.lm-stage-foot > *']) {
+    const all = [...main.querySelectorAll(pick)].filter(shown).map(n => [name(n), n.getBoundingClientRect()]);
+    for (const [who, b] of all) if (b.right > edge.right + 1 || b.left < edge.left - 1) bad.push(who + ' 伸出右栏');
+    all.forEach(([who, a], at) => { for (const [other, b] of all.slice(at + 1)) if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push(who + ' 压到 ' + other); });
+  }
+  for (const n of main.querySelectorAll('.lm-recent-body strong, .lm-pick-body > b, .lm-stage-foot strong, .lm-toolbar h2, .lm-title')) if (shown(n) && n.getBoundingClientRect().width < Math.min(64, n.scrollWidth)) bad.push(name(n) + ' 只剩 ' + Math.round(n.getBoundingClientRect().width) + 'px');
+  return bad;
+})()`;
+test('四个分区的右栏都跟着自己的宽度排：左栏最窄到最宽、开着收起、窗口大小，都不溢出、不重叠、不变形', { skip: !hasEdge && 'Edge not installed', timeout: 300000 }, async t => {
+  const { edge, evaluate, until, go } = await openLibrary(t, { games: 12 });
+  const settled = "!document.querySelector('#library-results').getAnimations().length", width = "document.querySelector('.lm-side')?Math.round(document.querySelector('.lm-side').getBoundingClientRect().width):0", bad = [];
+  const press = key => evaluate(`(()=>{const h=document.querySelector('.lm-resize');h.dispatchEvent(new KeyboardEvent('keydown',{key:'${key}',bubbles:true}));return 1})()`);
+  const fold = async open => { await evaluate(`document.querySelector('${open ? '.lm-show-side' : '.lm-side [data-side-toggle]'}').click();1`); await until(settled, '左栏收起展开'); };
+  const around = async (where, off) => { for (const key of ['games', 'novel', 'comic', 'video']) { await go(key); if (off) await fold(false); const wide = await evaluate(width); for (const one of await evaluate(MEASURE)) bad.push(where + ' ' + key + '（左栏 ' + wide + '）：' + one); if (off) await fold(true); } };
+  await go('video'); await until("document.querySelectorAll('.lm-next [data-recommend]').length>0 && !!document.querySelector('.lm-charts')", '推荐和榜单');
+  for (const [w, h] of [[620, 720], [1920, 1080], [2560, 1440]]) {
+    await edge.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await sleep(400);
+    await around(w + ' 默认');
+    for (const key of ['Home', 'End']) { await press(key); await until(settled, '左栏到位'); await around(w + (key === 'Home' ? ' 最窄' : ' 最宽')); }
+    await around(w + ' 收起', true);
+    assert.equal(await evaluate(width), w === 620 ? 200 : 640, '展开还是原来的宽度');
+  }
+  /* 拖着走时右栏每一步都已经排好，不等松手 */
+  const drag = await evaluate(`(async () => { const h = document.querySelector('.lm-resize'), box = h.getBoundingClientRect(), stage = document.querySelector('.lm-stage-frame'), seen = [];
+    const fire = (type, x) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: box.top + 40 })), frame = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    fire('pointerdown', box.left); for (const by of [-80, -160, -240]) { fire('pointermove', box.left + by); await frame(); seen.push([Math.round(document.querySelector('.lm-side').getBoundingClientRect().width), Math.round(stage.getBoundingClientRect().width)]); } fire('pointerup', box.left - 240); return seen; })()`);
+  assert.deepEqual(drag.map(one => one[0]), [560, 480, 400]);
+  assert.ok(drag[0][1] < drag[1][1] && drag[1][1] < drag[2][1], '拖的时候画面就跟着变宽：' + JSON.stringify(drag));
+  assert.deepEqual([...new Set(bad)], []);
 });

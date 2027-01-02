@@ -22,15 +22,15 @@ export function sectionFromKinds(kinds = []) {
 const WORDS = {
   zh: {
     label: '分区', names: { all: '全部', games: '游戏', novel: '小说', comic: '漫画', video: '影视' }, continue: '接着读', details: '详情', start: '从头开始',
-    at: p => `读到 ${p}%`, page: p => `第 ${p} 页`, volume: n => `第 ${n} 卷`, none: { games: '还没有游戏', novel: '还没有小说', comic: '还没有漫画' }, add: { games: '添加游戏', novel: '导入小说', comic: '导入漫画' }
+    at: p => `读到 ${p}%`, page: p => `第 ${p} 页`, volume: n => `第 ${n} 卷`, none: { games: '还没有游戏', novel: '还没有小说', comic: '还没有漫画', video: '还没有影视' }, add: { games: '添加游戏', novel: '导入小说', comic: '导入漫画', video: '添加影视' }
   },
   en: {
     label: 'Section', names: { all: 'All', games: 'Games', novel: 'Novels', comic: 'Manga', video: 'Shows' }, continue: 'Keep reading', details: 'Details', start: 'At the start',
-    at: p => `${p}% read`, page: p => `Page ${p}`, volume: n => `Vol. ${n}`, none: { games: 'No games yet', novel: 'No novels yet', comic: 'No manga yet' }, add: { games: 'Add a game', novel: 'Import novels', comic: 'Import manga' }
+    at: p => `${p}% read`, page: p => `Page ${p}`, volume: n => `Vol. ${n}`, none: { games: 'No games yet', novel: 'No novels yet', comic: 'No manga yet', video: 'No shows yet' }, add: { games: 'Add a game', novel: 'Import novels', comic: 'Import manga', video: 'Add a show' }
   },
   ja: {
     label: '分類', names: { all: 'すべて', games: 'ゲーム', novel: '小説', comic: '漫画', video: '映像' }, continue: '続きを読む', details: '詳細', start: '冒頭から',
-    at: p => `${p}% まで読んだ`, page: p => `${p} ページ`, volume: n => `第${n}巻`, none: { games: 'ゲームはまだありません', novel: '小説はまだありません', comic: '漫画はまだありません' }, add: { games: 'ゲームを追加', novel: '小説を取り込む', comic: '漫画を取り込む' }
+    at: p => `${p}% まで読んだ`, page: p => `${p} ページ`, volume: n => `第${n}巻`, none: { games: 'ゲームはまだありません', novel: '小説はまだありません', comic: '漫画はまだありません', video: '映像はまだありません' }, add: { games: 'ゲームを追加', novel: '小説を取り込む', comic: '漫画を取り込む', video: '映像を追加' }
   }
 };
 export const sectionWords = locale => WORDS[locale] || WORDS.zh;
