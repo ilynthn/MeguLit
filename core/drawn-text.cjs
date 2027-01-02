@@ -161,7 +161,60 @@ function written(image, box) {
   return first < 0 ? box : [box[0], box[1] + first, box[2], last - first + 1];
 }
 
-/* rows: the boxes of the line's characters, in the picture's pixels. -> {boxes, plain, frame, aside} (a row of icons among the boxes has .icons) or null when nothing can be told */
+/* 2027-01-02 (うたわれるもの 散りゆく者への子守唄（传颂之物）: the name stands on a dark tag laid over the upper edge of a light box): the characters of the
+   name are some pixels above the lower edge of the tag, and the reading of the first word was printed on that edge. A tag is one flat colour far
+   from the box's own, no longer than a name, with writing on it, and the box begins again right under it. Its edge is told in slices half a
+   character wide: a tag has round ends and a tail. -> [[x, y, w, h]] */
+function nameTags(image, top, foot, left, em) {
+  const { width: w, height: h, data } = image, y0 = Math.max(0, Math.floor(top - em * 2.4)), y1 = Math.min(h, Math.floor(top + em * .1));
+  const x0 = Math.max(0, Math.floor(left - em * 4)), x1 = Math.min(w, Math.ceil(left + em * 14)), light = p => (data[p] + 2 * data[p + 1] + data[p + 2]) / 4;
+  if (!(em >= 6) || y1 - y0 < em || x1 - x0 < em * 3) return [];
+  const own = [];
+  for (let y = Math.max(0, Math.floor(top)); y < Math.min(h, foot); y += 2) for (let x = Math.max(0, Math.floor(left)); x < Math.min(w, left + em * 6); x += 2) own.push((y * w + x) * 4);
+  if (!own.length) return [];
+  const paper = [0, 1, 2].map(c => own.map(p => data[p + c]).sort((a, z) => a - z)[own.length >> 1]), box = (paper[0] + 2 * paper[1] + paper[2]) / 4, colours = new Map();
+  for (let y = y0; y < y1; y++) for (let x = x0, p = (y * w + x) * 4; x < x1; x++, p += 4) if (Math.abs(light(p) - box) >= 60) { const c = data[p] << 16 | data[p + 1] << 8 | data[p + 2]; colours.set(c, (colours.get(c) || 0) + 1); }
+  /* the scene over the box may be one flat colour as well (a black picture) */
+  for (const [colour, n] of [...colours].sort((a, z) => z[1] - a[1]).slice(0, 4)) { const tag = n >= em * em ? tagOf(image, colour, paper, em, x0, x1, y0, y1, light) : []; if (tag.length) return tag; }
+  return [];
+}
+function tagOf(image, colour, paper, em, x0, x1, y0, y1, light) {
+  const { width: w, height: h, data } = image;
+  const flat = (x, y) => { const p = (y * w + x) * 4; return Math.max(Math.abs(data[p] - (colour >> 16)), Math.abs(data[p + 1] - (colour >> 8 & 255)), Math.abs(data[p + 2] - (colour & 255))) <= 6; };
+  /* the columns the tag runs through, its writing and all */
+  const columns = [];
+  for (let x = x0; x < x1; x++) { let n = 0, last = -1; for (let y = y0; y < y1; y++) if (flat(x, y)) { n++; last = y; } columns.push(n >= em * .3 ? last : -1); }
+  let begin = -1, end = -1;
+  for (let i = 0, from = -1, gap = 0; i <= columns.length; i++) {
+    if (columns[i] >= 0) { if (from < 0) from = i; gap = 0; continue; }
+    if (from >= 0 && (++gap > em * .2 || i === columns.length)) { const to = i - gap + 1; if (to - from > end - begin) { begin = from; end = to; } from = -1; gap = 0; }
+  }
+  if (end - begin < em * 1.5 || end - begin > em * 12 || begin === 0 && x0 === 0 || end === columns.length) return [];
+  let head = y1, writing = 0, all = 0;
+  for (let i = begin; i < end; i++) for (let y = y0; y < columns[i]; y++) if (flat(x0 + i, y)) { head = Math.min(head, y); break; }
+  for (let i = begin; i < end; i++) for (let y = head; y < columns[i]; y++) { all++; if (Math.abs(light((y * w + x0 + i) * 4) - light(((columns[i]) * w + x0 + i) * 4)) >= 60) writing++; }
+  if (writing < all * .06 || writing > all * .6) return [];
+  const step = Math.max(2, Math.round(em / 2)), out = [];
+  let met = 0, slices = 0;
+  for (let i = begin; i < end; i += step) {
+    const to = Math.min(end, i + step); let low = -1, back = 0;
+    for (let k = i; k < to; k++) {
+      let y = columns[k]; if (y < 0) continue;
+      /* its rim and its shadow belong to it */
+      const until = Math.min(h - 1, y + Math.ceil(em * .4)); let r = y + 1;
+      while (r < until && paper.some((v, c) => Math.abs(data[(r * w + x0 + k) * 4 + c] - v) >= 24)) r++;
+      if (r < until) { back++; y = r - 1; }
+      low = Math.max(low, y);
+    }
+    slices++; if (back >= (to - i) * .5) met++;
+    if (low < 0) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev[1] + prev[3] === low + 1 && prev[0] + prev[2] === x0 + i) prev[2] += to - i; else out.push([x0 + i, head, to - i, low + 1 - head]);
+  }
+  return met >= slices * .6 ? out : [];
+}
+
+/* rows: the boxes of the line's characters, in the picture's pixels. -> {boxes, tags, plain, frame, aside} (a row of icons among the boxes has .icons) or null when nothing can be told */
 function around(image, rows) {
   const heights = rows.map(r => r[3]).sort((a, z) => a - z), em = heights[heights.length >> 1];
   const top = Math.min(...rows.map(r => r[1])), foot = Math.max(...rows.map(r => r[1] + r[3]));
@@ -178,7 +231,7 @@ function around(image, rows) {
      comes down from behind it. The game writes nothing that touches its own characters (the buttons beside them do begin there); one row of the
      translation was shown where two had room */
   const through = o => o[1] <= Math.floor(y) && o[0] >= Math.min(...last.map(r => r[0])) && o[0] + o[2] <= Math.max(...last.map(r => r[0] + r[2]));
-  return { boxes: [...(over || []).map(o => written(image, o)), ...under.filter(o => !scene(o) && !through(o))], plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
+  return { boxes: [...(over || []).map(o => written(image, o)), ...under.filter(o => !scene(o) && !through(o))], tags: nameTags(image, top, foot, left, em), plain: plainTo(image, y, left, right), frame, aside: asideOf(image, foot - em, em, Math.max(...last.map(r => r[0] + r[2])) + em * .5, em) };
 }
 /* A line in columns: the left edge of its box, 0 where none is told. The page fills leftwards, so left is this line's "under": the
    picture is turned a quarter, its left side down. */
@@ -188,4 +241,4 @@ function boxLeft(image, columns) {
   const frame = around({ width: h, height: w, data: turned }, columns.map(r => [r[1], w - r[0] - r[2], r[3], r[2]]))?.frame;
   return frame ? w - frame : 0;
 }
-module.exports = { around, asideOf, boxLeft, runs };
+module.exports = { around, nameTags, asideOf, boxLeft, runs };

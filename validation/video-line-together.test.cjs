@@ -45,6 +45,8 @@ test('机器翻译提前翻好，译文也在第一帧；提前的只有后面�
 
 test('跳到别处、分词很慢：绝不先出字再蹦注音', { skip, timeout: 120000 }, async () => {
   await video.open('/jump'); slow = 250; await record();
+  /* 字幕那一层准备好以后再跳：慢的电脑上画面先放起来，那一层晚好几秒，跳过去的那一句早放完了 */
+  await video.until(`!!${LAYER}?.querySelector('.megulit-hook-reader .sentence-text')?.textContent.trim()`, '第一次出字幕');
   const jump = line => video.evaluate(`(()=>{const s=document.querySelector('.vp-seek');s.value=${at(line).start + 0.1}/${V}.duration*Number(s.max);s.dispatchEvent(new Event('change'))})()`), said = line => video.until(`${LAYER}.querySelector('.megulit-hook-reader .sentence-text')?.textContent.includes(${JSON.stringify(WORDS[line])})`, WORDS[line]), bareOne = line => video.until(`${LAYER}.body.classList.contains('is-unread')&&${LAYER}.querySelector('.megulit-hook-reader .sentence-text')?.textContent.includes(${JSON.stringify(WORDS[line])})`, '没等到注音的「' + WORDS[line] + '」');
   await jump(7); await said(7); await sleep(1000); whole((await lines()).filter(one => one[0].text.includes(WORDS[7])));
   /* 刚准备好时眼前几句、平常后面三句都提前分词，所以等第一句出来再跳到更远的。等不到的：先出字，放着的时候一直没有注音；停下来才有 */

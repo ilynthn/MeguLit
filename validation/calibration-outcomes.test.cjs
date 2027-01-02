@@ -100,7 +100,7 @@ test('the glyph pass-through is taken back by a cache report or a line with unbl
  assert.ok(hb.includes('GlyphLineReport("line seq=6 chars=13 placed=2 hidden=2 requested=3 repeat=2 missing=2");')&&hb.includes('GlyphDots("cache seq=15 missing=3 of 3");'));});
 
 test('discarding the new settings also drops the colour painted on the current sentence; the probe knows white text on a light sky',()=>{
- assert.ok(read('web/reader/modules/game-style-sync-ui.js').includes('const before=session.cancel();apply(before.prefs,before.map);/* the colour painted on the current sentence from a sample taken during the discarded calibration goes with it */b.lineColorReset?.();'));
+ assert.ok(read('web/reader/modules/game-style-sync-ui.js').includes('const before=session.cancel();apply(before.prefs,before.map);/* the colour painted on the current sentence from a sample taken during the discarded calibration goes with it */b.lineColorDiscard?.();'));
  {const probe=read('native/GameStyleProbe.cs');for(const c of ['new[]{Color.FromArgb(120,170,230),Color.White,Color.FromArgb(16,16,24)}','new[]{Color.FromArgb(121,158,190),Color.Black,Color.White}','new[]{Color.FromArgb(240,236,225),Color.FromArgb(40,36,48),Color.Transparent}','style["textBackColor"]=backColor;','Text background colour mismatch'])assert.ok(probe.includes(c),c);}});
 
 test('a calibration changes only what it was asked for: text keeps the place, position keeps colours and size',()=>{

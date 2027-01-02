@@ -50,6 +50,36 @@ test('选集：原文标题下面是译名，没有译名的只写一行', { ski
   await video.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}))"); await video.close();
 });
 
+test('连着换两集、资料回来的先后反了：还是后点的那一集', { skip, timeout: 60000 }, async () => {
+  const call = video.service.call; let go = null, late = false;
+  const current = "(()=>{const list=()=>[...document.querySelectorAll('.vp-episodes [data-episode]')];if(document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=episodes]').click();return list().filter(one=>one.getAttribute('aria-current')==='true').map(one=>one.querySelector('b').textContent).join()})()";
+  video.service.call = async (request, ms) => {
+    const reply = await call(request, ms); if (request.action !== 'video_detail') return reply;
+    if (late) { late = false; await new Promise(done => { go = done; }); }
+    const [one] = reply.episodes;
+    return { ...reply, episodes: [{ ...one, title: '第一集', number: 1 }, { ...one, id: 'another', title: '第二集', number: 2, progress: null }] };
+  };
+  const pick = at => ev(`(()=>{const list=()=>document.querySelectorAll('.vp-episodes [data-episode]');if(document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=episodes]').click();list()[${at}].click()})()`);
+  try {
+    await video.open('/film.mkv'); await pick(0); await video.until("document.querySelector('.vp-video').currentTime>0", '第一集在放');
+    late = true; await pick(1);
+    for (let at = 0; at < 50 && !go; at++) await video.sleep(100);
+    assert.ok(go, '第二集的资料还没回来'); await pick(0);
+    await video.until("!document.querySelector('.vp').classList.contains('is-loading')", '第一集又放起来'); go(); go = null; await video.sleep(500);
+    assert.equal(await ev(current), '第 1 集');
+  } finally { go?.(); video.service.call = call; }
+  await video.close();
+});
+
+test('教程的提示不盖在播放页上：已经弹出来的收掉，放着的时候不再弹', { skip, timeout: 60000 }, async () => {
+  const visit = route => ev(`dispatchEvent(new CustomEvent('megulit-route',{detail:{route:'${route}'}}))`), asks = "!!document.querySelector('.tut-ask')";
+  for (const route of ['settings', 'novel', 'learning']) { await visit(route); await video.sleep(1200); if (await ev(asks)) break; }
+  assert.ok(await ev(asks), '平时照样问'); await video.open('/film.mkv'); assert.equal(await ev(asks), false, '放起来就收掉');
+  await ev("import(new URL('tutorial-help.js',document.querySelector('script[src*=\"app.js\"]').src).href).then(one=>Promise.all(['library','learning','novel','game'].map(route=>one.firstVisit(route))))"); await video.sleep(300);
+  assert.equal(await ev("!!document.querySelector('body > .vp')"), true); assert.equal(await ev(asks), false, '放着的时候不弹');
+  await video.close();
+});
+
 test('停在进度条上：写着那一刻的台词；网上的片子不为小图多取数据', { skip, timeout: 90000 }, async () => {
   await video.open('/film.mkv'); await video.until(`${LAYER}?.querySelector('.megulit-hook-reader')`, '字幕层');
   await at(5.5); await ev(`${V}.pause()`); await video.sleep(1500);

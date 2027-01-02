@@ -15,7 +15,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS video_works (id TEXT PRIMARY KEY, title TEXT NOT NULL, source TEXT NOT NULL, ref TEXT NOT NULL, cover TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', year TEXT NOT NULL DEFAULT '', offset_ms INTEGER NOT NULL DEFAULT 0, added_at INTEGER NOT NULL, opened_at INTEGER, removed_at INTEGER,
   listed INTEGER NOT NULL DEFAULT 1, guess TEXT NOT NULL DEFAULT '', original TEXT NOT NULL DEFAULT '', named INTEGER NOT NULL DEFAULT 0, info TEXT NOT NULL DEFAULT '', form TEXT NOT NULL DEFAULT '', study TEXT NOT NULL DEFAULT '', layout TEXT NOT NULL DEFAULT '', apart INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS video_episodes (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, position INTEGER NOT NULL, title TEXT NOT NULL, ref TEXT NOT NULL, number REAL, about TEXT NOT NULL DEFAULT '', minutes INTEGER NOT NULL DEFAULT 0, joined INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (work_id, episode_id));
-CREATE TABLE IF NOT EXISTS video_progress (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, seconds REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, still TEXT NOT NULL DEFAULT '', PRIMARY KEY (work_id, episode_id));
+CREATE TABLE IF NOT EXISTS video_progress (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, seconds REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, still TEXT NOT NULL DEFAULT '', line TEXT NOT NULL DEFAULT '', meaning TEXT NOT NULL DEFAULT '', PRIMARY KEY (work_id, episode_id));
 CREATE TABLE IF NOT EXISTS video_subtitles (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, language TEXT NOT NULL DEFAULT '', cues TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (work_id, episode_id, role));
 `;
 const FORMS = ['anime', 'series', 'film'], MAX_EPISODES = 3000, MAX_OFFSET = 10 * 60 * 1000;
@@ -25,7 +25,13 @@ const episodeId = key => 'ep-' + hash(key);
 const clip = (value, size) => String(value ?? '').replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, size);
 const now = () => Math.floor(Date.now() / 1000);
 
-function ensure(db) { db.exec(SCHEMA); return db; }
+/* 停下那一刻的原文和译文（line、meaning）是 2027-01-02 加的列：旧库补上空的，原来的进度和停帧不动 */
+function ensure(db) {
+  db.exec(SCHEMA);
+  const has = new Set(db.prepare('PRAGMA table_info(video_progress)').all().map(one => one.name));
+  for (const name of ['line', 'meaning']) if (!has.has(name)) db.exec(`ALTER TABLE video_progress ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
+  return db;
+}
 /* 在视频线程里自己开一条连接，用完就关：恢复备份要换掉整个数据库文件，不能一直占着。
    请求返回以后才有结果的（整集字幕）也走这里，那时请求自己的连接已经关了 */
 function open(root) {
@@ -120,6 +126,20 @@ function resume(episodes, latest) {
   if (latest.finished && episodes[at + 1]) return { episode: episodes[at + 1].episode_id, seconds: 0 };
   return { episode: latest.episode_id, seconds: latest.finished ? 0 : latest.seconds };
 }
+/* 片子说的是哪种语言：用户选过的、查到的资料写着的最准；再看原名的文字和存过的字幕。看不出来就空着 */
+const KANA = /[\u3041-\u3096\u30a1-\u30fa]/, HAN = /\p{Script=Han}/u, HANGUL = /\p{Script=Hangul}/u;
+function languageOf(work, subtitle = '') {
+  const info = work.info ? JSON.parse(work.info) : {}, name = work.original || work.title;
+  const known = work.study || info.language || info.titles?.origin || '';
+  if (known) return String(known).split('-')[0];
+  if (work.form === 'anime' || KANA.test(name)) return 'ja';
+  if (HANGUL.test(name)) return 'ko';
+  /* 全是汉字、又和中文名写法不同的，是日文原名（半沢直樹） */
+  if (HAN.test(name)) return subtitle || (work.original && work.original !== work.title ? 'ja' : '');
+  return subtitle || (work.original ? 'en' : '');
+}
+/* 用户勾着要学的那一行字幕是哪种语言（自动翻译、母语那行不算） */
+const chosenTongue = work => (work.layout ? readLayout(work.layout).lines || [] : []).find(one => !one.auto && one.language && one.slot !== 'native')?.language.split('-')[0] || '';
 /* 正要看的那一集的标题，给「接着看」用 */
 function known(work, episode) { const { titles } = work.info ? JSON.parse(work.info) : {}, row = titles?.rows[episode]; return row ? { origin: titles.origin, rows: { [episode]: row } } : null; }
 function shelf(db) {
@@ -132,7 +152,9 @@ function shelf(db) {
     const list = episodes.all(work.id), last = latest.get(work.id), next = resume(list, last), at = list.findIndex(one => one.episode_id === next.episode);
     /* 单集按看到的时间算，多集按看完的集数算，正在看的那集按比例加进去 */
     const part = last && !last.finished && last.duration ? Math.min(1, last.seconds / last.duration) : 0;
-    return { id: work.id, title: work.title, original: work.original, cover: work.cover, still: last?.still || '', source: work.source, form: work.form, origin: JSON.parse(work.ref).connection || '', item: work.ref, guess: work.guess, apart: work.apart, count: list.length, name: list[0]?.title || '', year: work.year, addedAt: work.added_at, openedAt: work.opened_at,
+    return { id: work.id, title: work.title, original: work.original, cover: work.cover, still: last?.still || '', line: last?.line || '', meaning: last?.meaning || '', source: work.source, form: work.form, language: languageOf(work, chosenTongue(work)), bangumi: work.info ? JSON.parse(work.info).bangumi || 0 : 0,
+      /* 查到了资料、只有一集又不写第几集的动画是电影 */
+      film: work.form === 'film' || work.form === 'anime' && !!work.info && (JSON.parse(work.info).film === true || list.length === 1 && list[0].number === null), origin: JSON.parse(work.ref).connection || '', item: work.ref, guess: work.guess, apart: work.apart, count: list.length, name: list[0]?.title || '', year: work.year, addedAt: work.added_at, openedAt: work.opened_at,
       episodes: list.length, at: at + 1, episode: next.episode, episodeTitle: list[at]?.title || '', titles: known(work, next.episode), number: list[at]?.number ?? null, seconds: next.seconds, left: next.seconds && last?.duration ? last.duration - next.seconds : 0, started: !!last, progress: list.length ? Math.min(1, (watched.get(work.id).n + part) / list.length) : 0,
       libraryStatus: status.get('book:video:' + work.id)?.status || null };
   });
@@ -256,7 +278,7 @@ const parts = (db, id) => db.prepare('SELECT episode_id,title,number,ref FROM vi
 /* 最近动过的在前 */
 const recent = db => ensure(db).prepare('SELECT id FROM video_works WHERE removed_at IS NULL AND listed=1 ORDER BY MAX(COALESCE(opened_at,0),added_at) DESC').all().map(one => one.id);
 /* 每一集停下的那一帧 */
-const saveStill = (db, id, episodeKey, name) => db.prepare('UPDATE video_progress SET still=? WHERE work_id=? AND episode_id=?').run(name, row(db, id).id, String(episodeKey));
+const saveStill = (db, id, episodeKey, name, { line = '', meaning = '' } = {}) => db.prepare('UPDATE video_progress SET still=?,line=?,meaning=? WHERE work_id=? AND episode_id=?').run(name, clip(line, 300), clip(meaning, 300), row(db, id).id, String(episodeKey));
 const still = (db, id, episodeKey) => db.prepare('SELECT still FROM video_progress WHERE work_id=? AND episode_id=?').get(row(db, id).id, String(episodeKey))?.still || '';
 function saveForm(db, id, form) { if (!FORMS.includes(form)) throw Error('VIDEO_TITLE_INVALID'); db.prepare('UPDATE video_works SET form=? WHERE id=?').run(form, row(db, id).id); return { form }; }
 const saveStudy = (db, id, tag) => db.prepare('UPDATE video_works SET study=? WHERE id=?').run(tag, row(db, id).id);

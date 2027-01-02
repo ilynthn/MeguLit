@@ -268,6 +268,8 @@ class Reader{
    this.immersion.source(message.hookSource,message.hookSourceEngine,message.hookSourceOrigin);
    /* E287: translate the next few lines the script leaves untranslated, so they are ready before the game reaches them. */
    if(!study.choice(this)&&!study.awaitingGame(this)&&message.hookSource.trim()&&!message.hookSourcePreview)require('./script-prefetch.cjs').ahead(this).catch(()=>{});
+   /* 2027-01-02: and split the next one into words, so that its readings are there before the game draws it, however long the splitter takes */
+   if(!message.hookSourcePreview&&(message.hookSourceOrigin||'live')==='live'){const next=this.gal?.hooks?.scriptSync?.nextBody?.(message.hookSource);if(next)this.readAhead(next);}
    if(typeof message.hookSource==='string'&&message.hookSource.trim()){require('./scene-shots.cjs').maybe(this);require('./sentence-scenes.cjs').remember(this);}
   }if(!message.hookRecovering&&message.hookSourceOrigin!=='history'&&message.hookSource){this.lastLine=message.hookSource;
    /* E598 text from the game after an automatic switch: it works */
@@ -354,8 +356,11 @@ class Reader{
   const line=text.trim();let learning;try{learning=this.runtime.learning?.();}catch{}
   if(!line||[...line].length>600||this.gal?.preferences?.furigana===false||typeof learning?.request!=='function'||learningTools.forReader(this)!==null)return;
   try{if(!learning.installed?.())return;}catch{return;}
-  Promise.resolve().then(()=>learning.request('tokenize_text',{text:line},this.prefs().learnerLanguage||'zh',{names:true}))
-   .then(tokens=>this.emit('reader-event',{type:'lineTokens',text:line,tokens})).catch(()=>{});
+  /* 2027-01-02 (ほたるゆき（萤雪））: asked for as the page has it. A sentence that begins with the blank of its paragraph was sent without it, so the page,
+     whose sentence has it, asked again and waited for that answer */
+  const tell=tokens=>this.emit('reader-event',{type:'lineTokens',text,...tokens!==undefined&&{tokens}});
+  tell();/* on its way: the page does not ask for it as well, nor for each part of it that is typed */
+  Promise.resolve().then(()=>learning.request('tokenize_text',{text},this.prefs().learnerLanguage||'zh',{names:true})).then(tokens=>tell(Array.isArray(tokens)?tokens:null),()=>tell(null));
  }
  warmReading(learning){
   if(typeof learning?.tokenize!=='function'||learningTools.forReader(this)!==null)return;

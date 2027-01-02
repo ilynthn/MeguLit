@@ -64,7 +64,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   const video = $('.vp-video'), stage = $('.vp-stage'), seek = $('.vp-seek'), menu = $('.vp-menu'), note = $('.vp-note'), panel = $('.vp-panel'), rows = panel.querySelector('ol'), find = $('.vp-find input'), freeze = $('.vp-freeze');
 
   let detail = null, play = null, media = null, lines = [], look = { ...LAYOUT }, study = 'ja', native = 'zh', filling = false, version = 0, offset = 0, chapters = [];
-  let aligned = align([null]), axis = null, others = NONE, spoken = [], shown = null, seconds = 0, host = null;
+  let aligned = align([null]), axis = null, others = NONE, spoken = [], shown = null, said = null, seconds = 0, host = null;
   let retried = 0, stillAt = 0, held = false, looking = false, closedAt = 0, menuName = '', menuPage = '', loop = null, slowly = null, panelName = '', full = false, closed = false, waking = 0, resuming = 0, saving = 0, loading = 0, dragging = false, streamIndex = 0, passed = null;
   const translations = new Map(), refused = new Set();
 
@@ -136,10 +136,12 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     hold(); leave(); loop = slowly = null; bar.clear();
     root.classList.add('is-loading'); root.classList.toggle('is-opening', freeze.hidden); note.hidden = true; paint(null); paintSigns();
     try {
-      detail = await api('video_detail', { id });
+      /* 等资料时又换了一集：晚到的这一份不算，不然写着旧的那集 */
+      const found = await api('video_detail', { id });
+      if (turn !== loading || closed) return;
+      detail = found; episode = which || detail.resume.episode;
       if (host) void style().then(reveal);
-      episode = which || detail.resume.episode;
-      if (turn === loading && !closed) nameIt();
+      nameIt();
       const opened = await api('video_play', { id, episode, can: abilities(), ...(again ? { again } : {}) });
       if (turn !== loading || closed) { void api('video_stop', { session: opened.session }).catch(() => {}); return; }
       play = opened; streamIndex = 0; offset = play.offsetMs / 1000; look = { ...LAYOUT, ...play.layout }; passed = null;
@@ -190,7 +192,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     if (!play) return;
     save(true); still();
     void api('video_stop', { session: play.session, seconds }).catch(() => {});
-    media?.detach(); media = null; play = null; hlsCues = []; hlsTag = ''; hlsAudio = null; lines = []; chapters = []; arrange();
+    media?.detach(); media = null; play = null; said = null; hlsCues = []; hlsTag = ''; hlsAudio = null; lines = []; chapters = []; arrange();
   }
   function save(force = false) {
     if (!play || !(seconds > 0) || (!force && Date.now() - saving < 5000)) return;
@@ -198,11 +200,11 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const duration = media?.duration() || play.source.duration || 0;
     void api('video_progress', { session: play.session, id, episode, seconds, duration, paused: video.paused }).catch(() => {});
   }
-  /* 停下的那一帧留给「接着看」 */
+  /* 停下的那一帧留给「接着看」，当时屏幕上（或者刚说完）的那句原文和译文一起记在本机 */
   function still() {
     if (!play || !(seconds > 0) || !video.videoWidth || Date.now() - stillAt < 3000) return;
-    stillAt = Date.now(); const which = episode;
-    void frame(video, 640, 0.76).then(toData).then(data => data && data.length < 200000 && api('video_still', { id, episode: which, data })).catch(() => {});
+    stillAt = Date.now(); const which = episode, now = said && Math.abs(seconds - said.at) < 12 ? { line: said.text, meaning: meaning(said.next) } : {};
+    void frame(video, 640, 0.76).then(toData).then(data => data && data.length < 200000 && api('video_still', { id, episode: which, data, ...now })).catch(() => {});
   }
   async function broken() {
     if (!play || closed) return;
@@ -297,6 +299,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const next = force === null ? null : aligned.at(seconds, offset), key = next && next.text + '\0' + next.rows.join('\0') + '\0' + next.start;
     if (shown && shown.key === key || !shown && !next && force !== null) { if (next) shown.next = next; return; }
     shown = next && { key, next, text: next.text };
+    if (next?.text) said = { text: next.text, next, at: seconds };
     if (panelName === 'lines') follow();
     /* 这部的字号、注音、字体还没到：等它，不先用别的大小画一下 */
     if (!revealed) return;
@@ -633,7 +636,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const pick = event.target.closest('[data-pick]'), tool = event.target.closest('[data-tool]')?.dataset.tool, key = event.target.closest('[data-tick]')?.dataset.tick, step = event.target.closest('[data-move]')?.dataset.move, other = event.target.closest('[data-episode]')?.dataset.episode;
     if (key) { event.target.closest('[data-tick]').setAttribute('aria-busy', 'true'); void tick(key); }
     if (step) { const line = menuPage.slice(5); void move(line, ticked().findIndex(one => one.key === line) + Number(step)); }
-    if (other) { shut(); if (other !== episode) void load(other); }
+    if (other) { shut(); if (other !== (opening?.which || episode)) void load(other); }
     const page = event.target.closest('[data-page]')?.dataset.page, turned = event.target.closest('[data-switch]')?.dataset.switch;
     if (page !== undefined) turn(page);
     if (turned === 'peek') { const line = menuPage.slice(5); void revise(list => list.map(one => one.key === line ? { ...one, peek: !one.peek } : one)); }

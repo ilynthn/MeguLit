@@ -156,7 +156,7 @@ test('顶栏：管理视图里只有一个「库」，旧库入口进库的「�
   await edge.evaluate("document.querySelectorAll('dialog.dl-panel').forEach(d=>{try{d.close()}catch{}d.remove()});1");
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的库入口进库，只列书');
-  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope span').textContent"), '小说、漫画', '原库入口对应两种书');
+  assert.equal(await edge.evaluate("document.querySelector('[data-section][aria-checked=true]').dataset.section + JSON.stringify(JSON.parse(localStorage.getItem('megulit-library-filters')).kind) + document.querySelectorAll('.lm-side-chips button').length"), 'all["novel","comic"]3', '原库入口对应两种书');
   assert.equal(await edge.evaluate(libraryCurrent), true);
   assert.equal(await edge.evaluate("document.querySelector('#game-search').placeholder"), '搜索');
   assert.equal(await edge.evaluate("document.querySelector('#game-search').getAttribute('aria-label')"), '在库中搜索');

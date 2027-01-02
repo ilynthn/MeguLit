@@ -8,7 +8,10 @@ const { fold } = require('./names.cjs');
 const text = (value, size) => typeof value === 'string' ? value.replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f]+/g, ' ').trim().slice(0, size) : '';
 const picture = value => /^https?:\/\/lain\.bgm\.tv\/[\w./-]+\.(jpe?g|png|webp)$/i.test(value || '') ? value.replace(/^http:/, 'https:') : '';
 const formOf = one => one.type === 2 ? 'anime' : /电影|movie/i.test(one.platform || '') ? 'film' : 'series';
-const subject = one => ({ id: Number(one.id), form: formOf(one), name: text(one.name, 200), nameCn: text(one.name_cn, 200), year: /^\d{4}/.exec(one.date || '')?.[0] || '', summary: text(one.summary, 4000),
+/* 说的是哪种语言：动画是日语，真人剧看它标的地区；没标就不猜 */
+const REGIONS = [['ja', /日剧|日本/], ['en', /欧美剧|美剧|英剧|美国|英国/], ['ko', /韩剧|韩国/], ['zh', /华语剧|国产剧|中国|香港|台湾/]];
+const languageOf = one => one.type === 2 ? 'ja' : REGIONS.find(([, match]) => match.test([one.platform, ...(Array.isArray(one.meta_tags) ? one.meta_tags : [])].join(' ')))?.[0] || '';
+const subject = one => ({ language: languageOf(one), film: /剧场版|电影/.test(one.platform || ''), id: Number(one.id), form: formOf(one), name: text(one.name, 200), nameCn: text(one.name_cn, 200), year: /^\d{4}/.exec(one.date || '')?.[0] || '', summary: text(one.summary, 4000),
   image: picture(one.images?.common) || picture(one.images?.large), large: picture(one.images?.large) });
 const aliases = one => [one.name, one.name_cn, ...(Array.isArray(one.infobox) ? one.infobox.filter(row => /^(别名|中文名)$/.test(row?.key)).flatMap(row => Array.isArray(row.value) ? row.value.map(item => item?.v) : [row.value]) : [])];
 
@@ -38,4 +41,4 @@ async function cover(root, one, { fetcher = fetch, signal } = {}) {
   }
   return null;
 }
-module.exports = { subject, search, find, exact, aliases, limited, cover };
+module.exports = { subject, search, find, exact, aliases, limited, cover, picture };
