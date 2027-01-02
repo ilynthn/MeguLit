@@ -3,7 +3,7 @@
 /* 读 .apkg（一个 zip，里面是一份 Anki 收藏和媒体），以及把它和用户自己的收藏比对：直接导入会不会动到已有的东西。
    AnkiConnect 的 importPackage 没有选项：同一条笔记、同一种卡片模板、同名牌组会用包里较新的那份盖过去，新版 Anki 还会合并改过字段的模板。
    所以只要碰得上就不由 MeguLit 导，交给 Anki 自己的导入窗口。 */
-const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib');
+const fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib'), { createHash } = require('node:crypto');
 
 const problem = (code, more) => Object.assign(Error(code), { code, ...more });
 const MAX_COLLECTION = 1 << 30;
@@ -61,6 +61,8 @@ const withFile = (data, folder, use) => {
   try { db = open(file); return use(db); } finally { db?.close(); for (const end of ['', '-wal', '-shm', '-journal']) fs.rmSync(file + end, { force: true }); }
 };
 const shape = (fields, templates) => JSON.stringify([fields, templates].map(list => list.map(one => one.name)));
+/* 一种模板的样子（样式和各张卡的正反面）记成一个摘要。templates 照 AnkiConnect 的写法：{ 卡名: { Front, Back } } */
+const lookOf = ({ css, templates }) => createHash('sha256').update(JSON.stringify([css, Object.entries(templates).map(([name, { Front, Back }]) => [name, Front, Back])]).normalize('NFC')).digest('hex');
 const parents = name => name.split('::').map((_, i, parts) => parts.slice(0, i + 1).join('::'));
 
 /* 整份收藏的导出会换掉用户的全部卡片，Anki 按文件名认它，这里一律不收 */
@@ -77,15 +79,16 @@ function read(file, folder) {
     if (!legacy || !names.has('media')) throw problem('DECK_FILE_BROKEN');
     return withFile(zip.read(legacy), folder, db => {
       const info = db.prepare('SELECT models, decks, dconf FROM col').get();
-      const models = JSON.parse(info.models), decks = JSON.parse(info.decks), notes = db.prepare('SELECT id, guid FROM notes').all();
+      const models = JSON.parse(info.models), decks = JSON.parse(info.decks), notes = db.prepare('SELECT id, guid, mid, mod FROM notes').all(), types = new Set(notes.map(note => note.mid));
       const cards = db.prepare('SELECT did, COUNT(*) n FROM cards GROUP BY did').all(), used = new Map();
       for (const { did } of cards) for (const name of parents(decks[did].name)) {
         const own = Object.values(decks).find(deck => deck.name === name);
         used.set(name, { description: own?.desc || '', options: Number(own?.conf || 1) });
       }
       return {
-        stamp: db.prepare('SELECT MAX(mod) n FROM notes').get().n || 0, guids: new Set(notes.map(note => note.guid)), noteIds: new Set(notes.map(note => note.id)), cards: cards.reduce((sum, row) => sum + row.n, 0),
-        names: Object.values(models).map(model => model.name), models: new Map(Object.entries(models).map(([id, model]) => [Number(id), { changed: Number(model.mod) || 0, shape: shape(model.flds, model.tmpls) }])), decks: used,
+        stamp: notes.reduce((latest, note) => Math.max(latest, note.mod), 0), mods: new Map(notes.map(note => [note.guid, note.mod])), guids: new Set(notes.map(note => note.guid)), noteIds: new Set(notes.map(note => note.id)), list: notes, cards: cards.reduce((sum, row) => sum + row.n, 0),
+        /* 没有笔记用的模板 Anki 不导 */
+        models: new Map(Object.entries(models).filter(([id]) => types.has(Number(id))).map(([id, model]) => [Number(id), { changed: Number(model.mod) || 0, shape: shape(model.flds, model.tmpls), look: lookOf({ css: model.css, templates: Object.fromEntries(model.tmpls.map(one => [one.name, { Front: one.qfmt, Back: one.afmt }])) }) }])), decks: used,
         studied: !!db.prepare('SELECT 1 FROM cards WHERE type!=0 OR reps!=0 OR queue NOT IN (0,-1) LIMIT 1').get() || !!db.prepare('SELECT 1 FROM revlog LIMIT 1').get()
       };
     });
@@ -122,7 +125,8 @@ function field(bytes, wanted) {
 const descriptionOf = kind => { const normal = field(kind, 1); return normal ? Buffer.from(field(normal, 4) || []).toString('utf8') : null; };
 
 /* 用户收藏的一份副本里，包会碰到什么。exists：包里的笔记已经全有；overlap：有一部分，或模板、牌组、选项会被改。
-   since 是更新：上次导进来的那一版里最晚的笔记时间。同一副的新版本是 update，edited 是那以后用户动过的笔记，types 是它用的模板 */
+   since 是更新：上次导进来的那一版里最晚的笔记时间。同一副的新版本是 update，edited 是那以后用户动过的笔记（正好是这一版的修改时间的，
+   是上回导到一半进去的，不算用户的），types 是它用的模板，shifted 是新笔记的编号已经被占了、Anki 会另给一个 */
 function compare(pack, file, { since = null } = {}) {
   const db = open(file);
   try {
@@ -149,12 +153,18 @@ function compare(pack, file, { since = null } = {}) {
 
 /* 新版本里有一半以上是老面孔才算同一副；模板的字段改过、带着自己的选项，就对不上了 */
 function renewal(pack, db, same, since) {
-  const shapes = db.prepare('SELECT id, name FROM notetypes').all().filter(({ id }) => pack.models.has(id)), names = table => id => db.prepare(`SELECT name FROM ${table} WHERE ntid=? ORDER BY ord`).all(id);
-  const fits = shapes.every(({ id }) => pack.models.get(id).shape === shape(names('fields')(id), names('templates')(id))) && [...pack.decks.values()].every(deck => deck.options === 1);
+  const shapes = db.prepare('SELECT id FROM notetypes').all().filter(({ id }) => pack.models.has(id)), names = table => id => db.prepare(`SELECT name FROM ${table} WHERE ntid=? ORDER BY ord`).all(id);
+  /* 模板换了编号的，Anki 不换旧笔记的内容 */
+  const fits = shapes.length === pack.models.size && shapes.every(({ id }) => pack.models.get(id).shape === shape(names('fields')(id), names('templates')(id))) && [...pack.decks.values()].every(deck => deck.options === 1);
   if (!fits || same * 2 < pack.guids.size) return { kind: 'overlap', same };
-  return { kind: 'update', same, edited: db.prepare('SELECT id, guid FROM notes WHERE mod>?').all(since).filter(note => pack.guids.has(note.guid)).map(note => note.id), types: shapes.map(one => one.name) };
+  const mine = db.prepare('SELECT id, guid, mod FROM notes').all(), here = new Set(mine.map(note => note.guid)), used = new Set(mine.map(note => note.id));
+  const edited = mine.filter(note => pack.guids.has(note.guid) && note.mod > since && note.mod !== pack.mods.get(note.guid)).map(note => ({ id: note.id, over: pack.mods.get(note.guid) }));
+  return { kind: 'update', same, edited, types: shapes.map(one => one.id), shifted: pack.list.some(note => !here.has(note.guid) && used.has(note.id)) };
 }
 
 const counts = file => { const db = open(file); try { return { notes: db.prepare('SELECT COUNT(DISTINCT nid) n FROM cards').get().n, syncedAt: db.prepare('SELECT ls FROM col').get().ls }; } finally { db.close(); } };
 
-module.exports = { read, legacy, compare, counts, wholeCollection, problem };
+/* 收藏的副本里每条笔记的 guid 和修改时间 */
+const rows = file => { const db = open(file); try { return new Map(db.prepare('SELECT id, guid, mod FROM notes').all().map(note => [note.id, note])); } finally { db.close(); } };
+
+module.exports = { read, legacy, compare, counts, rows, lookOf, wholeCollection, problem };

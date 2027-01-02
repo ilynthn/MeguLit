@@ -16,7 +16,7 @@ const database = (file, fill) => { const db = new DatabaseSync(file); fill(db); 
 function makePackage(folder, { name = 'deck.apkg', notes = [[11, 'a'], [12, 'b']], model = { id: 500, mod: 100, flds: ['Front', 'Back'] }, conf = 1, studied = false, stamp = 10 } = {}) {
   const inner = database(path.join(folder, 'inner.db'), db => {
     db.exec('CREATE TABLE col(ver INTEGER, models TEXT, decks TEXT, dconf TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER, mod INTEGER); CREATE TABLE cards(id INTEGER, nid INTEGER, did INTEGER, type INTEGER, queue INTEGER, reps INTEGER); CREATE TABLE revlog(id INTEGER)');
-    db.prepare('INSERT INTO col VALUES(11,?,?,?)').run(JSON.stringify({ [model.id]: { name: 'Words', mod: model.mod, flds: model.flds.map(field => ({ name: field })), tmpls: [{ name: 'Card 1' }] } }), JSON.stringify({ 1: { name: 'Default', conf: 1 }, 2: { name: 'Deck::One', conf, desc: '' } }), '{}');
+    db.prepare('INSERT INTO col VALUES(11,?,?,?)').run(JSON.stringify({ [model.id]: { name: 'Words', mod: model.mod, flds: model.flds.map(field => ({ name: field })), css: model.css || 'v1', tmpls: [{ name: 'Card 1', qfmt: '{{Front}}', afmt: '{{Back}}' }] } }), JSON.stringify({ 1: { name: 'Default', conf: 1 }, 2: { name: 'Deck::One', conf, desc: '' } }), '{}');
     for (const [id, guid] of notes) { db.prepare('INSERT INTO notes VALUES(?,?,?,?)').run(id, guid, model.id, stamp); db.prepare('INSERT INTO cards VALUES(?,?,2,?,0,?)').run(id + 100, id, studied ? 2 : 0, studied ? 5 : 0); }
   });
   const file = path.join(folder, name), data = fs.readFileSync(inner);
@@ -59,18 +59,42 @@ function fakeAnki(t, { take = Infinity, mined = 0, collection = {}, sync = null 
   for (const name of ['User 1', 'Work']) fs.mkdirSync(path.join(base, name, 'collection.media'), { recursive: true });
   makeCollection(path.join(base, 'User 1', 'collection.anki2'), collection);
   makeCollection(path.join(base, 'Work', 'collection.anki2'));
-  const state = { profile: 'User 1', notes: new Map([[1, '我的']]), fields: new Map(), css: 'v1', version: 'v1', calls: [] };
+  const state = { profile: 'User 1', notes: new Map([[1, '我的']]), fields: new Map(), tags: new Map(), model: 'Words', css: 'v1', version: 'v1', calls: [], broken: () => false, imported: () => {} };
+  const inHome = use => { const db = new DatabaseSync(path.join(base, state.profile, 'collection.anki2')); try { return use(db); } finally { db.close(); } };
+  const styled = name => { if (name !== state.model) throw Error('AnkiConnect：model was not found: ' + name); };
+  const touch = id => inHome(db => db.prepare('UPDATE notes SET mod=? WHERE id=?').run(5000 + state.calls.length, id));
+  /* 照真的 Anki：guid 一样的，包里更新才换，修改时间变成包里的；新来的编号被占了就加 999；模板按编号认，名字和样子换成包里的 */
+  const bringIn = file => {
+    const pack = read(file, root), guids = [...pack.guids];
+    [...pack.noteIds].slice(0, take).forEach((wanted, i) => inHome(db => {
+      const old = db.prepare('SELECT id, mod FROM notes WHERE guid=?').get(guids[i]);
+      if (old && old.mod >= pack.stamp) return;
+      let id = old?.id ?? wanted;
+      if (old) db.prepare('UPDATE notes SET mod=? WHERE id=?').run(pack.stamp, id);
+      else { while (db.prepare('SELECT 1 FROM notes WHERE id=?').get(id)) id += 999; db.prepare('INSERT INTO notes VALUES(?,?,?)').run(id, guids[i], pack.stamp); db.prepare('INSERT INTO cards VALUES(?)').run(id); }
+      state.notes.set(id, 'Deck::One'); state.fields.set(id, { Back: state.version }); state.tags.set(id, ['pack', state.version]);
+    }));
+    if (mined) state.notes.set(mined, '我的');
+    Object.assign(state, { css: state.version, model: 'Words' });
+    state.imported();
+    if (take < guids.length) throw Error('AnkiConnect：broken');
+    return true;
+  };
   const actions = {
     getProfiles: () => ['User 1', 'Work'], getActiveProfile: () => state.profile, getMediaDirPath: () => path.join(base, state.profile, 'collection.media'),
-    modelStyling: () => ({ css: state.css }), modelTemplates: () => ({ 'Card 1': { Front: '{{Front}}', Back: '{{Back}}' } }), updateModelTemplates: () => null, updateModelStyling: ({ model }) => { state.css = model.css; return null; },
-    updateNoteFields: ({ note }) => { Object.assign(state.fields.get(note.id), note.fields); return null; }, addTags: () => null,
+    modelNamesAndIds: () => ({ [state.model]: 500 }), modelNames: () => [state.model],
+    modelStyling: ({ modelName }) => { styled(modelName); return { css: state.css }; }, modelTemplates: ({ modelName }) => { styled(modelName); return { 'Card 1': { Front: '{{Front}}', Back: '{{Back}}' } }; }, updateModelTemplates: ({ model }) => { styled(model.name); return null; }, updateModelStyling: ({ model }) => { styled(model.name); state.css = model.css; return null; },
+    multi: ({ actions: list }) => list.map(one => { try { return { result: run(one.action, one.params), error: null }; } catch (error) { return { result: null, error: error.message }; } }),
+    updateNoteFields: ({ note }) => { Object.assign(state.fields.get(note.id), note.fields); touch(note.id); return null; },
+    addTags: ({ notes, tags }) => { for (const id of notes) { state.tags.set(id, [...new Set([...state.tags.get(id) || [], ...tags.split(' ')])]); touch(id); } return null; }, removeTags: ({ notes, tags }) => { for (const id of notes) { state.tags.set(id, (state.tags.get(id) || []).filter(tag => !tags.split(' ').includes(tag))); touch(id); } return null; },
     loadProfile: ({ name }) => { state.profile = name; return true; }, deckNames: () => [...new Set(['Default', ...state.notes.values()])],
-    findNotes: () => [...state.notes.keys()], findCards: ({ query }) => [...state.notes].filter(([, deck]) => query.includes(deck)).map(([id]) => id), notesInfo: ({ notes }) => notes.map(id => state.notes.has(id) ? { noteId: id, tags: ['mine'], fields: Object.fromEntries(Object.entries(state.fields.get(id) || {}).map(([name, value]) => [name, { value }])) } : {}),
-    importPackage: ({ path: file }) => { let n = 0; for (const id of read(file, root).noteIds) if (n++ < take) { state.notes.set(id, 'Deck::One'); state.fields.set(id, { Back: state.version }); } if (mined) state.notes.set(mined, '我的'); state.css = state.version; if (take < n) throw Error('AnkiConnect：broken'); return true; },
-    deleteNotes: ({ notes }) => { notes.forEach(id => state.notes.delete(id)); return null; }, deleteDecks: () => null, guiImportFile: () => null,
+    findNotes: () => [...state.notes.keys()], findCards: ({ query }) => [...state.notes].filter(([, deck]) => query.includes(deck)).map(([id]) => id), notesInfo: ({ notes }) => notes.map(id => state.notes.has(id) ? { noteId: id, tags: state.tags.get(id) || ['mine'], fields: Object.fromEntries(Object.entries(state.fields.get(id) || {}).map(([name, value]) => [name, { value }])) } : {}),
+    importPackage: ({ path: file }) => bringIn(file),
+    deleteNotes: ({ notes }) => { notes.forEach(id => { state.notes.delete(id); inHome(db => { db.prepare('DELETE FROM notes WHERE id=?').run(id); db.prepare('DELETE FROM cards WHERE nid=?').run(id); }); }); return null; }, deleteDecks: () => null, guiImportFile: () => null,
     sync: () => { if (sync) throw Error(sync); return null; }
   };
-  const anki = { call: async (_, action, params = {}) => { state.calls.push([action, params]); return actions[action](params); } };
+  const run = (action, params) => { state.calls.push([action, params]); if (state.broken(action, params)) throw Error('fetch failed'); return actions[action](params); };
+  const anki = { call: async (_, action, params = {}) => run(action, params) };
   const runner = { started: true, hidden: true, shown: 0, reconnect: async () => ({}), rehide() {}, async show() { this.shown++; } };
   const account = new AnkiAccount({ root, config: { ankiWebAutoSync: true }, anki, runner, wait: async () => {} });
   const decks = new AnkiDecks({ root, account, runner });
@@ -156,7 +180,7 @@ test('卡组出了新版本：加过的显示更新，更新后老卡还在、�
   /* 用户改了第二条和卡片样式，作者发了新版本，多了一条 */
   have({ notes: [[1, 'mine'], [11, 'a'], [12, 'b', 15]], notetypes: [type] });
   anki.state.fields.get(12).Back = '我写的'; anki.state.css = '我的样式'; anki.state.version = 'v2';
-  publishNext({ notes: [[11, 'a'], [12, 'b'], [13, 'c']], stamp: 20, model: { id: 500, mod: 200, flds: ['Front', 'Back'] } });
+  publishNext({ notes: [[11, 'a'], [12, 'b'], [13, 'c']], stamp: 20, model: { id: 500, mod: 200, flds: ['Front', 'Back'], css: 'v2' } });
   assert.equal((await shown()).update, true);
   anki.decks.add(deck.id, { update: true });
   assert.deepEqual(await anki.finish(), { id: deck.id, update: true, phase: 'done', updated: true, fresh: 1, mine: 1, profile: 'User 1' });
@@ -174,6 +198,89 @@ test('卡组出了新版本：加过的显示更新，更新后老卡还在、�
   fs.rmSync(anki.decks.versionsFile);
   assert.deepEqual([(await shown()).added, (await shown()).update], [true, undefined], '以前就加过、没有记录的');
   anki.decks.add(deck.id, { update: true }); assert.equal((await anki.finish()).phase, 'error');
+});
+
+/* 加过 1.0，用户改了第二条（内容和标签）和卡片样式，作者出了 2.0：多一条，标签也换了。again()：重开 MeguLit */
+async function readyToUpdate(t, { notes = [[1, 'mine'], [11, 'a'], [12, 'b', 15]], next = {}, ...options } = {}) {
+  const anki = fakeAnki(t), deck = catalog()[0].decks.find(one => one.file), kept = deck.file, home = path.join(anki.root, 'Anki2', 'User 1', 'collection.anki2');
+  t.after(() => { deck.file = kept; });
+  const publishOne = more => { const bytes = fs.readFileSync(makePackage(anki.root, more)); deck.file = { name: 'deck.apkg', size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), urls: ['https://github.com/x/deck.apkg'] }; anki.decks.fetcher = async () => new Response(bytes, { headers: { 'content-length': String(bytes.length) } }); };
+  publishOne(); anki.decks.add(deck.id); await anki.finish();
+  fs.rmSync(home); makeCollection(home, { notes, notetypes: [{ id: 500, changed: 100, fields: ['Front', 'Back'] }] });
+  for (const [id] of notes) if (!anki.state.notes.has(id)) { anki.state.notes.set(id, '我的'); anki.state.fields.set(id, { Back: '自己的' }); }
+  anki.state.fields.get(12).Back = '我写的'; anki.state.tags.set(12, ['常错']); anki.state.css = '我的样式'; anki.state.version = 'v2';
+  Object.assign(anki.state, options);
+  publishOne({ notes: [[11, 'a'], [12, 'b'], [13, 'c']], stamp: 20, model: { id: 500, mod: 200, flds: ['Front', 'Back'], css: 'v2' }, ...next });
+  const shown = async () => (await anki.decks.list()).languages[0].decks.find(one => one.id === deck.id);
+  const back = id => anki.state.fields.get(id).Back, saved = () => { try { return Object.values(JSON.parse(fs.readFileSync(path.join(anki.root, 'data', 'config', 'anki-deck-restore.json'), 'utf8'))).flatMap(Object.keys).length; } catch { return 0; } };
+  return { anki, state: anki.state, shown, back, saved, id: deck.id, update: () => { anki.decks.add(deck.id, { update: true }); return anki.finish(); },
+    again: () => { const { fetcher } = anki.decks; anki.decks = new AnkiDecks({ root: anki.root, account: anki.account, runner: anki.runner, fetcher }); } };
+}
+
+test('更新导完、还没放回用户改过的就断了：说实话，重开以后自己放回去，再更新一次也还在', async t => {
+  const { anki, state, shown, back, saved, update, again } = await readyToUpdate(t);
+  let seen = 0;
+  state.imported = () => { seen = saved(); state.broken = action => /^(multi|update|addTags|removeTags)/.test(action); };
+  const cut = await update();
+  assert.deepEqual([cut.phase, back(12), state.css], ['error', 'v2', 'v2'], '新版已经盖过去了');
+  state.broken = () => false; state.imported = () => {};
+  again(); await shown(); const done = await anki.finish();
+  assert.deepEqual([back(11), back(12), state.tags.get(12), state.css], ['v2', '我写的', ['常错'], '我的样式']);
+  assert.deepEqual([cut.error, seen, done.restored, saved()], ['DECK_UPDATE_PENDING', 1, true, 0], '导入前就存好了，放完才删');
+  assert.equal((await shown()).update, true, '没更新完，还能接着更新');
+  assert.equal((await update()).updated, true);
+  assert.deepEqual([back(12), state.tags.get(12), state.css, (await shown()).update], ['我写的', ['常错'], '我的样式', undefined]);
+});
+
+test('放回到一半断了：接着放剩下的，用户后来又改的不盖', async t => {
+  const { anki, state, shown, back, update, again } = await readyToUpdate(t, { notes: [[1, 'mine'], [11, 'a', 15], [12, 'b', 15]] });
+  state.fields.get(11).Back = '第一条';
+  state.broken = (action, params) => action === 'updateNoteFields' && params.note.id === 12;
+  assert.equal((await update()).phase, 'error');
+  assert.deepEqual([back(11), back(12)], ['第一条', 'v2']);
+  state.broken = () => false;
+  await anki.account.call('updateNoteFields', { note: { id: 11, fields: { Back: '后来又改的' } } });
+  again(); await shown(); await anki.finish();
+  assert.deepEqual([back(11), back(12), state.css], ['后来又改的', '我写的', '我的样式']);
+});
+
+test('导入时 Anki 换了用户：不往别的用户里写，换回来再放', async t => {
+  const { anki, state, shown, back, saved, update } = await readyToUpdate(t);
+  state.imported = () => { state.profile = 'Work'; };
+  const cut = await update(), writes = () => state.calls.filter(([action]) => /^(updateNote|updateModel|addTags|removeTags)/.test(action)).length;
+  await shown();
+  assert.equal(writes(), 0);
+  state.profile = 'User 1'; await shown(); await anki.finish();
+  assert.deepEqual([back(12), state.css, cut.error, saved()], ['我写的', '我的样式', 'DECK_UPDATE_PENDING', 0]);
+});
+
+test('更新后标签和原来一模一样；卡片模板改过名字的，样式也放得回去', async t => {
+  const { state, back, update } = await readyToUpdate(t, { model: '我的模板' });
+  const done = await update();
+  assert.deepEqual([state.tags.get(12), back(12), state.css, done.phase], [['常错'], '我写的', '我的样式', 'done']);
+});
+
+test('更新里新词的编号被用户的笔记占了：认得出哪条是新来的，没成时只删它', async t => {
+  const taken = { notes: [[1, 'mine'], [11, 'a'], [12, 'b', 15], [13, 'theirs']] }, good = await readyToUpdate(t, taken), done = await good.update();
+  assert.deepEqual([done.updated, done.fresh, good.back(13), good.back(1012)], [true, 1, '自己的', 'v2']);
+  const bad = await readyToUpdate(t, taken);
+  bad.state.imported = () => { throw Error('AnkiConnect：broken'); };
+  const failed = await bad.update();
+  assert.deepEqual([failed.error, bad.anki.did('deleteNotes').map(call => call[1].notes), bad.back(13), bad.back(12)], ['DECK_UPDATE_FAILED', [[1012]], '自己的', '我写的']);
+});
+
+test('新版换了另一种卡片模板：Anki 不会换旧笔记的内容，不当作更新', async t => {
+  const { anki, update } = await readyToUpdate(t, { next: { model: { id: 600, mod: 200, flds: ['Front', 'Back'] } } });
+  const imported = anki.did('importPackage').length;
+  assert.equal((await update()).error, 'DECK_OVERLAPS');
+  assert.equal(anki.did('importPackage').length, imported);
+});
+
+test('存下用户改过的内容没成功就不导入', async t => {
+  const { anki, state, update } = await readyToUpdate(t), imported = anki.did('importPackage').length;
+  fs.mkdirSync(path.join(anki.root, 'data', 'config', 'anki-deck-restore.json.new'));
+  assert.equal((await update()).error, 'DECK_NOT_IMPORTED');
+  assert.deepEqual([anki.did('importPackage').length, state.fields.get(12).Back], [imported, '我写的']);
 });
 
 test('下载到的文件和登记的不一样就不导入', async t => {
