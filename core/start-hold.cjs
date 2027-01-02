@@ -23,7 +23,7 @@ async function arm({root,exes,trace=()=>{},spawn=require('node:child_process').s
 }
 async function watch({root,bits,exes,trace,spawn}){
  const file=name=>path.join(root,'native',name),launcher=file(`MeguLitLaunch${bits}.exe`),dll=file(`MeguLitFont${bits}.dll`);
- if(!fs.existsSync(launcher)||!fs.existsSync(dll))return null;
+ const gone=[launcher,dll].find(file=>!fs.existsSync(file));if(gone){trace('start-hold-missing',{file:path.basename(gone)});return null;}
  let child;try{child=spawn(launcher,['--hold',dll,String(SECONDS),...exes],{windowsHide:true,stdio:['ignore','pipe','ignore']});}
  catch(error){trace('start-hold-failed',{error:error.code||'spawn'});return null;}
  let running=true,stopped=false,rest='';

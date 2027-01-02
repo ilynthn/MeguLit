@@ -21,8 +21,8 @@ test('starting a game',async t=>{
   });
   t.mock.method(require('../services/self-check-live.cjs'),'launchProfile',async()=>profile);
   f.start.mock.mockImplementation(async()=>{order.push('game');if(fails)throw Error('GAME_LAUNCH_FAILED');return {pid:42};});
-  let error=null;try{await f.run(playOnly,runtime);}catch(e){error=e;}
-  return {order,error,programs:watched.slice(3),args:watched};
+  let error=null,result=null;try{result=await f.run(playOnly,runtime);}catch(e){error=e;}
+  return {order,error,result,programs:watched.slice(3),args:watched};
  }
  await t.test('a game nobody calibrated is watched before it is started, so its first window waits for the hooks',async t=>{
   const {order,args,error}=await start(t);
@@ -33,6 +33,15 @@ test('starting a game',async t=>{
  });
  await t.test('a watcher that cannot start leaves the launch alone',async t=>{
   const {order,error}=await start(t,{refuse:Object.assign(Error('no'),{code:'EPERM'})});assert.equal(error,null);assert.deepEqual(order,['watch','game']);
+ });
+ /* 2027-01-02: Defender took MeguLitLaunch32.exe for a virus and removed it. The game started, its first line was the game's own, and neither the
+    log nor the page had a word of it */
+ await t.test('the helper is gone (an antivirus took it): the game starts, and the player is told what is missing',async t=>{
+  const kept=fs.readFileSync(f.launcher);fs.rmSync(f.launcher);t.after(()=>fs.writeFileSync(f.launcher,kept));
+  const {order,error,result}=await start(t);assert.equal(error,null);assert.deepEqual(order,['game']);assert.equal(result.notice,'LAUNCH_HELPER_MISSING');
+  const {launchReason}=await import('../web/launch-feedback.js');
+  const said=['zh','en','ja'].map(l=>launchReason(result.notice,l));assert.equal(new Set(said).size,3);for(const text of said)assert.match(text,/MeguLitLaunch/);
+  assert.equal((await start(t,{playOnly:true})).result.notice,undefined,'nothing is hidden in 只玩, so nothing is missing');
  });
  await t.test('a launcher in front of the game is not held: nothing joins it, so nothing would let it go on',async t=>{
   t.mock.method(require('../services/original-engines/krkr-lang.cjs'),'gameProgram',()=>game);
