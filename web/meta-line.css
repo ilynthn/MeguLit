@@ -1,0 +1,3 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* web/meta-line.js：两项之间约 12px（一个空格加 8px）。用行内元素，外面照样可以一行省略，也可以换行 */
+.meta-line>span:not(:last-child){margin-inline-end:8px}
