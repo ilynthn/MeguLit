@@ -991,7 +991,9 @@ async function dispatch(request,runtime=null) {
            (services/launch-script.cjs); a script that cannot be read that far keeps itself until its first start finds the game */
         const scriptPlan=require('./launch-script.cjs').plan(executable),launchScript=scriptPlan?executable:'';if(scriptPlan)executable=scriptPlan.exe||executable;
         if(!path.isAbsolute(executable)||!(launchScript||executable.toLowerCase().endsWith('.exe'))||!fs.existsSync(executable)||!fs.statSync(executable).isFile())throw Error('INVALID_EXECUTABLE');
-        const withScript=library=>{const next={...library};if(launchScript){next.launchScript=launchScript;next.executableChosen=true;}else delete next.launchScript;return next;};
+        const withScript=library=>{const next={...library};if(launchScript){next.launchScript=launchScript;next.executableChosen=true;}else delete next.launchScript;
+          /* the scan's answer for this program (core/library.cjs); a script sets its own locale */
+          next.localeJapanese=!launchScript&&require('../core/library.cjs').localeAdvice(executable,next.source);return next;};
         if(request.id){
           const existing=db.prepare('SELECT id,title,executable,original FROM games WHERE id=?').get(String(request.id));if(!existing)throw Error('GAME_NOT_FOUND');
           const original=JSON.parse(existing.original);if(original.library)original.library.exe=executable;
