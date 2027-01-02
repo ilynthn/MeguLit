@@ -22,6 +22,7 @@ mod video_web;
 #[tauri::command]
 /* Off the UI thread: GetClipboardData waits on the owner when it renders lazily, and a stalled owner froze every window. */
 async fn read_clipboard()->Result<String,String>{tauri::async_runtime::spawn_blocking(clipboard::read).await.map_err(|e|e.to_string())?}
+#[cfg(windows)] mod admin_drop;
 mod window_policy;
 mod window_memory;
 mod home_transition;
@@ -316,15 +317,23 @@ async fn pick_patch_file(app:tauri::AppHandle,title:String,directory:Option<Stri
     }).await.map_err(|e|e.to_string())?
 }
 
+// The add window: any files, several at once. An older window program has no such command; the page then uses pick_patch_file.
+#[tauri::command]
+async fn pick_files(app:tauri::AppHandle,title:String) -> Result<Vec<String>,String> {
+    tauri::async_runtime::spawn_blocking(move || app.dialog().file().set_title(title).blocking_pick_files().unwrap_or_default().into_iter()
+        .map(|p|p.into_path().map(|v|v.to_string_lossy().to_string()).map_err(|e|e.to_string())).collect::<Result<Vec<_>,_>>()).await.map_err(|e|e.to_string())?
+}
+
 #[tauri::command]
 async fn pick_image(app:tauri::AppHandle) -> Result<Option<String>,String> {
     tauri::async_runtime::spawn_blocking(move || app.dialog().file().add_filter("Image",&["png","jpg","jpeg","jfif","jpe","webp","gif","bmp","avif"]).blocking_pick_file().map(|p|p.into_path().map(|v|v.to_string_lossy().to_string()).map_err(|e|e.to_string())).transpose()).await.map_err(|e|e.to_string())?
 }
 
 #[tauri::command]
-async fn pick_directories(app:tauri::AppHandle,multiple:Option<bool>,initial:Option<String>)->Result<Vec<String>,String>{
+async fn pick_directories(app:tauri::AppHandle,multiple:Option<bool>,initial:Option<String>,title:Option<String>)->Result<Vec<String>,String>{
     tauri::async_runtime::spawn_blocking(move||{
         let mut picker=app.dialog().file();
+        if let Some(title)=title{picker=picker.set_title(title);}
         if let Some(folder)=initial.as_deref().map(std::path::Path::new).filter(|p|p.is_dir()){picker=picker.set_directory(folder);}
         let selected=if multiple==Some(true){picker.blocking_pick_folders()}else{picker.blocking_pick_folder().map(|p|vec![p])};
         selected.unwrap_or_default().into_iter().map(|p|p.into_path().map(|p|p.to_string_lossy().to_string()).map_err(|e|e.to_string())).collect::<Result<Vec<_>,_>>()
@@ -383,7 +392,7 @@ async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri:
     if update_keys { macos_reader::keys(&_window, &result); }
     // E215.9 (user: Anki's add-ons window never appeared): only the process that holds the foreground may hand it on,
     // and after the click that is MeguLit itself. So this window process brings Anki forward and presses Anki's own
-    // shortcut (Ctrl+Shift+A add-ons; on a deck overview O options, C custom study).
+    // shortcut (Ctrl+Shift+A add-ons; on a deck overview O options, C custom study; Y syncs, or asks for the AnkiWeb login).
     #[cfg(windows)]
     if anki_open {
         let shortcut = result.get("shortcut").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -437,7 +446,7 @@ fn anki_focus(shortcut: &str) -> bool {
         std::thread::sleep(std::time::Duration::from_millis(250));
         if GetForegroundWindow() != window { return false; }
         let press = |keys: &[u8]| { for k in keys { keybd_event(*k, 0, 0, 0); } for k in keys.iter().rev() { keybd_event(*k, 0, 2, 0); } };
-        match shortcut { "addons" => press(&[0x11, 0x10, 0x41]), "options" => press(&[0x4F]), "custom" => press(&[0x43]), _ => {} }
+        match shortcut { "addons" => press(&[0x11, 0x10, 0x41]), "options" => press(&[0x4F]), "custom" => press(&[0x43]), "sync" => press(&[0x59]), _ => {} }
     }
     true
 }
@@ -872,7 +881,7 @@ fn main() {
     let builder=tauri::Builder::default();
     #[cfg(windows)] let builder=builder.plugin(window_policy::no_key_menu());
     let app = builder.manage(state).plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, source_verify::source_verify, video_web::video_web, app_exit_for_update, hot_reload])
+        .invoke_handler(tauri::generate_handler![yui::yui_stage, yui::yui_detail, service, tray_menu::tray_menu_action, window_action, set_ui_zoom, pick_executable, pick_patch_file, pick_files, pick_image, pick_directories, pick_backup, set_tray_language, reader_open, reader_standby, reader_connect, reader_restart, read_clipboard, moji_login, kanji_go_open, kanji_go_embed, kanji_go_hide, source_verify::source_verify, video_web::video_web, app_exit_for_update, hot_reload])
         .setup(move |app| {
             broker::attach(app.handle().clone());
             #[cfg(all(target_os = "macos", feature = "macos-reader-test"))]
@@ -959,6 +968,7 @@ fn main() {
                 yui::watch_webview(&home);
                 window_policy::follow_page_fullscreen(&home);
                 window_policy::follow_home_visibility(&home);
+                #[cfg(windows)] admin_drop::accept(&home);
             }
             Err(error) => {
                 let _ = std::fs::write(&stage, format!("WebView creation failed: {error}"));

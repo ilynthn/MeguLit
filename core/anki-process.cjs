@@ -537,8 +537,8 @@ class AnkiProcess{
    if(!this.started||!this.hidden)throw Error('ANKI_OFFLINE');
    await this.show();return {opened:true,focused:false,shortcut:'overview'};
   }
-  const c=this.config();if(!deck&&target!=='addons')deck=c.ankiDeck;if(deck&&target!=='addons')await this.anki.call(c,'guiDeckOverview',{name:deck});else if(target==='addons')await this.anki.call(c,'guiDeckBrowser').catch(()=>{});
-  const keys={addons:'^+a',options:'o',custom:'c',overview:''}[target];if(keys===undefined)throw Error('ANKI_INVALID_TARGET');
+  const c=this.config();const main=target==='addons'||target==='sync';if(!deck&&!main)deck=c.ankiDeck;if(deck&&!main)await this.anki.call(c,'guiDeckOverview',{name:deck});else if(main)await this.anki.call(c,'guiDeckBrowser').catch(()=>{});
+  const keys={addons:'^+a',options:'o',custom:'c',sync:'y',overview:''}[target];if(keys===undefined)throw Error('ANKI_INVALID_TARGET');
   // E215.9: a background helper may not take the foreground, so MeguLit's own window process (in front after the
   // click) focuses Anki and presses the shortcut; this only makes sure Anki's window is shown.
   await this.show();return {opened:true,focused:false,shortcut:target};

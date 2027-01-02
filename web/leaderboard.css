@@ -285,11 +285,6 @@ button.lb-mychip:active{transform:scale(.98)}
 .lb-mychip strong{display:block;max-width:12em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .profile-page-intro h3{margin:4px 0 6px;font-family:var(--g-serif,serif);font-size:17px}
-.profile-perks{list-style:none;margin:14px 0 18px;padding:0;display:grid;gap:8px}
-.profile-perks li{position:relative;padding:10px 12px 10px 34px;border-radius:10px;font-size:13px;line-height:1.5;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px var(--g-rule,rgba(255,255,255,.08))}
-.profile-perks li::before{content:"";position:absolute;left:13px;top:50%;width:8px;height:8px;margin-top:-4px;transform:rotate(45deg);background:var(--g-gold,var(--accent))}
-.profile-page-login{margin-top:6px}
-.profile-privacy{margin:14px 0 0;font-size:11.5px;color:var(--g-t3,var(--muted))}
 
 /* E418 geometric pass: chamfered slabs, giant outlined numerals, diamond avatars, hard-edged tags, value bars.
    No glow, no blur; medal colours only as flat fills, hairlines and hatching. */

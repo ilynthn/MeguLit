@@ -208,11 +208,11 @@ test('client: a code-only account sets its first password with a code mailed to 
 });
 
 test('UI: two sign-in modes, the user name warning, the password section, the suggestion after a code sign-in',()=>{
- const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8'),ui=read('web/account-ui.js');
- for(const s of ['验证码登录','密码登录','邮箱或登录 ID','登录 ID 只能设置一次，设置后永远不能更改','设置密码','修改密码','当前密码','正在发送验证码','忘记当前密码？用邮箱验证码重设','改密码后，其他已登录的设备不会被退出','パスワードでログイン','Sign in with a password','can never be changed'])assert.ok(ui.includes(s),s);
- for(const action of ['account_password_login','account_username','account_password','account_password_code'])assert.ok(ui.includes(`'${action}'`),action);
- assert.match(ui,/suggestPassword/);assert.match(ui,/autocomplete="current-password"/);assert.match(ui,/autocomplete="new-password"/);
- assert.doesNotMatch(ui,/store\.set\([^)]*password\.value/,'the password is never kept in localStorage');
- assert.match(read('web/unify.css'),/\.login-modes\{/);
- for(const f of ['services/account.cjs','web/account-ui.js'])assert.doesNotMatch(read(f).split('\n').slice(1).join('\n'),/(^|[;{}])\s*\/\/(?!\/)/m,f+' has no inline // comments');
+ const root=path.join(__dirname,'..'),read=f=>fs.readFileSync(path.join(root,f),'utf8'),ui=read('web/account-ui.js'),dialog=read('web/account-dialog.js');
+ for(const s of ['登录 ID 只能设置一次，设置后永远不能更改','设置密码','修改密码','当前密码','正在发送验证码','忘记当前密码？用邮箱验证码重设','改密码后，其他已登录的设备不会被退出','can never be changed'])assert.ok(ui.includes(s),s);
+ for(const action of ['account_username','account_password','account_password_code'])assert.ok(ui.includes(`'${action}'`),action);
+ assert.match(ui,/autocomplete="current-password"/);assert.match(ui,/autocomplete="new-password"/);
+ for(const s of ['用验证码登录','用密码登录','邮箱或登录 ID','パスワードでログイン','Use my password'])assert.ok(dialog.includes(s),s);
+ for(const source of [ui,dialog])assert.doesNotMatch(source,/setItem\([^)]*password/,'the password is never kept in localStorage');
+ for(const f of ['services/account.cjs','web/account-ui.js','web/account-dialog.js'])assert.doesNotMatch(read(f).split('\n').slice(1).join('\n'),/(^|[;{}])\s*\/\/(?!\/)/m,f+' has no inline // comments');
 });

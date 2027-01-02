@@ -391,6 +391,36 @@ async function chapterOnce(root, request, options) {
   return result;
 }
 
+/* 库的大卡上读到的那一段：这一话读过就在 30 天的页面缓存里，没有才向来源取一次（和打开这一话同一个请求）。
+   place 是阅读页记下的那一块原文和第几次出现，找不到就从这一话开头。取不到、等太久都返回空，页面退回章名 */
+const EXCERPT_CHARS = 240, EXCERPT_WAIT = 10e3;
+async function excerpt(root, { id, index, place }, options = {}) {
+  if (!readSettings(root).enabled.syosetu) return [];
+  const ncode = syosetu.ncodeOf(id), toc = savedWork(root, ncode)?.ja.chapters;
+  let timer;
+  const late = new Promise(resolve => { timer = setTimeout(resolve, EXCERPT_WAIT, null); });
+  const page = await Promise.race([sources(root, options).syosetu.chapter(ncode, toc?.[index]?.id ?? String(index + 1)).catch(() => null), late]);
+  clearTimeout(timer);
+  const lines = (page?.blocks || []).filter(block => block.t === 'p' && block.text.trim());
+  let seen = 0, from = lines.findIndex(block => block.text === place?.text && seen++ === (Number(place.nth) || 0));
+  if (from < 0 && place?.text) from = lines.findIndex(block => block.text.startsWith(place.text) || String(place.text).startsWith(block.text));
+  const out = [];
+  for (let at = Math.max(0, from), taken = 0; at < lines.length && taken < EXCERPT_CHARS; taken += lines[at++].text.length) out.push({ text: lines[at].text, ruby: rubySpans(lines[at]) });
+  return out;
+}
+/* 作者注音换成书架正文的区间写法：[字头, 字尾, 读音, 括号尾] */
+function rubySpans({ text, ruby }) {
+  const spans = [];
+  let at = 0;
+  for (const part of ruby || []) {
+    const start = text.indexOf(part.text, at);
+    if (start < 0) return [];
+    at = start + part.text.length;
+    if (part.rt) spans.push([start, at, part.rt, at]);
+  }
+  return spans;
+}
+
 /* 导入汉化：request { id, paths }。paths 是用户选的文件或文件夹；读出章节存在本机，这部作品从此用这份汉化。
    换了汉化，原来手动配的话和按话记的判定都作废 */
 function forgetPairing(root, id) {
@@ -603,4 +633,4 @@ async function shelfEntry(root, request, options) {
     intro: listed.find(item => item.id === toc.id)?.intro || '', chapters: toc.chapters };
 }
 
-module.exports = { verifyRules, shelfEntry, config, work, pair, chapter, cancel, image, savePages, importTranslation, removeTranslation, check, test, search, open, readSettings, sources, IMAGE_HOSTS };
+module.exports = { verifyRules, excerpt, shelfEntry, config, work, pair, chapter, cancel, image, savePages, importTranslation, removeTranslation, check, test, search, open, readSettings, sources, IMAGE_HOSTS };

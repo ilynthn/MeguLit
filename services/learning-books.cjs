@@ -17,7 +17,9 @@ function cardSource(db, root, id) {
   const book = typeof id === 'string' && id && db.prepare('SELECT * FROM novels WHERE id=?').get(id);
   if (!book) return null;
   const { kind } = require('./novel/classification.cjs').forBooks(db, root, [book]).get(book.id);
-  return { kind: kind === 'comic' ? 'manga' : 'novel', workId: book.id, title: book.title };
+  /* the volumes of a series are one work: a deck for the series, not one for each volume */
+  const { volume, name, key } = require('./novel/editions.cjs').label(book.title);
+  return { kind: kind === 'comic' ? 'manga' : 'novel', ...(volume != null && key ? { workId: 'series:' + key, title: name } : { workId: book.id, title: book.title }) };
 }
 
 const japaneseBooks = `(lower(replace(COALESCE(n.languages,''),'_','-')) IN ('ja','jpn','japanese','日本語','日文','日语','日語')

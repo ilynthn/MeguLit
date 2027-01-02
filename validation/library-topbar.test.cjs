@@ -58,7 +58,7 @@ test('顶栏：管理视图里只有一个「库」，旧库入口进库的「�
   const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(card=>card.dataset.bookId||card.dataset.memberId).sort().join()";
   const libraryCurrent = "document.querySelector('.top-tab[data-route=\"library\"]').getAttribute('aria-current')==='page'";
 
-  assert.equal(await edge.evaluate(tabs), 'home:首页,library:库,learning:学习,leaderboard:社区,daily:日报', '没选过视图：库标签收进库，历史挪到第一行');
+  assert.equal(await edge.evaluate(tabs), 'home:首页,library:库,learning:学习,leaderboard:社区', '没选过视图：库标签收进库，历史挪到第一行');
   /* 第一行照 Steam：「图标 + MeguLit」打头，后面是文字入口；「关于」第一行和应用菜单里都有（店主 12-16） */
   const utilRow = "[document.querySelector('.titlebar-end .brand-menu'),...document.querySelectorAll('.top-tabs-util .top-tab:not(.dl-entry)')].filter(b=>b&&b.offsetParent).map(b=>b.textContent.trim()).join()";
   assert.equal(await edge.evaluate(utilRow), 'MeguLit,历史,教程,工具,设置,关于,遇到问题？点这里反馈', '第一行：图标 + MeguLit，历史、教程、工具、设置、关于，反馈在最右');
@@ -78,7 +78,7 @@ test('顶栏：管理视图里只有一个「库」，旧库入口进库的「�
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"library\"]').click();1");
   await until(libraryCurrent, '回到库');
   const navLayout = `(()=>{const r=sel=>document.querySelector(sel).getBoundingClientRect(),main=r('.top-tabs-main'),
-      util=r('.top-tabs-util'),logo=r('.brand-menu > i'),brand=r('.brand-menu'),first=r('.top-tabs-util .top-tab'),actions=r('.window-actions'),history=r('.nav-history'),end=r('[data-route=daily]'),
+      util=r('.top-tabs-util'),logo=r('.brand-menu > i'),brand=r('.brand-menu'),first=r('.top-tabs-util .top-tab'),actions=r('.window-actions'),history=r('.nav-history'),end=r('.top-tabs-main [data-route=leaderboard]'),
       ink=r('.tab-ink'),tab=r('.top-tab[aria-current=page]'),center=tab.x+tab.width/2;
     return { two:util.bottom<=main.top+1 && brand.top>=0 && brand.bottom<=util.bottom+1 && brand.right<=first.left+1 && history.top>=brand.bottom-1 && history.left<=logo.left, fits:history.right<=main.left && end.right<=innerWidth &&
       r('.top-me').right<=actions.left+1 && actions.right<=innerWidth+1, aligned:Math.abs(center-ink.x)<2 };})()`;
@@ -156,23 +156,21 @@ test('顶栏：管理视图里只有一个「库」，旧库入口进库的「�
   await edge.evaluate("document.querySelectorAll('dialog.dl-panel').forEach(d=>{try{d.close()}catch{}d.remove()});1");
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until(`window.__megulitRoute().route==='library'&&${grid}==='novel-aaaaaaaaaaaaaaaa,novel-bbbbbbbbbbbbbbbb'`, '旧的库入口进库，只列书');
-  assert.equal(await edge.evaluate("document.querySelector('#library-results .lm-scope span').textContent"), '小说、漫画', '原库入口对应两种书');
+  assert.equal(await edge.evaluate("document.querySelector('[data-section][aria-checked=true]').dataset.section + JSON.stringify(JSON.parse(localStorage.getItem('megulit-library-filters')).kind) + document.querySelectorAll('.lm-side-chips button').length"), 'all["novel","comic"]3', '原库入口对应两种书');
   assert.equal(await edge.evaluate(libraryCurrent), true);
   assert.equal(await edge.evaluate("document.querySelector('#game-search').placeholder"), '搜索');
   assert.equal(await edge.evaluate("document.querySelector('#game-search').getAttribute('aria-label')"), '在库中搜索');
 
   await edge.evaluate("document.querySelector('#library-results [data-add]').click();1");
-  await until("document.querySelectorAll('.lm-menu .lm-menu-item').length>=3", '添加菜单');
-  /* 统一库阶段 3 起最后多一项「新建收藏夹」（收藏夹表取到时才有） */
-  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-menu .lm-menu-item')].map(b=>b.textContent).slice(0,3).join()"), '添加游戏,导入小说和漫画,找小说和漫画');
-  assert.equal(await edge.evaluate("document.activeElement.dataset.menu"), 'game', '焦点在第一项');
-  await edge.evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown',bubbles:true}));document.activeElement.click();1");
-  await until("JSON.stringify(window.__megulitRoute())===JSON.stringify({route:'novel',tab:'local'})", '导入小说和漫画打开库的导入页');
-  assert.equal(await edge.evaluate("document.querySelector('.lm-menu')"), null, '菜单关掉了');
+  await until("document.querySelector('.rs-dialog')?.open", '「添加」直接打开添加窗口，不先弹菜单');
+  assert.equal(await edge.evaluate("document.querySelector('.lm-menu')"), null);
+  await edge.evaluate("document.querySelector('.rs-dialog [data-find-kind=book]').click();1");
+  await until("JSON.stringify(window.__megulitRoute())===JSON.stringify({route:'novel',tab:'discover'})", '找小说和漫画');
+  assert.equal(await edge.evaluate("document.querySelector('.rs-dialog')"), null, '窗口关掉了');
   assert.equal(await edge.evaluate(libraryCurrent), true, '在库的页面里顶栏亮库');
 
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');dispatchEvent(new Event('megulit:library-view'));1");
-  await until(`${tabs}==='home:首页,library:库,novel:小说,history:历史,learning:学习,leaderboard:社区,daily:日报'`, '选回旧视图，两个标签都回来，历史回到主导航');
+  await until(`${tabs}==='home:首页,library:库,novel:小说,history:历史,learning:学习,leaderboard:社区'`, '选回旧视图，两个标签都回来，历史回到主导航');
   assert.equal((await edge.evaluate(navLayout)).two, false, '旧版仍然只有一行');
   await edge.evaluate("document.querySelector('.top-tab[data-route=\"novel\"]').click();1");
   await until("window.__megulitRoute().route==='novel'&&window.__megulitRoute().tab===''", '旧视图里库标签照旧打开库');

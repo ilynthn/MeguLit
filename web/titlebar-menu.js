@@ -23,7 +23,7 @@ const whenShown = (selector, ms = 2000) => new Promise(resolve => {
   look();
 });
 
-export function mountTitlebarMenu({ locale = 'zh', openSettings } = {}) {
+export function mountTitlebarMenu({ locale = 'zh', openSettings, openProfile } = {}) {
   const bar = document.querySelector('.titlebar');
   if (!bar || bar.querySelector('.brand-menu')) return;
   const w = WORDS[locale] || WORDS.zh;
@@ -42,7 +42,7 @@ export function mountTitlebarMenu({ locale = 'zh', openSettings } = {}) {
 
   const click = selector => bar.querySelector(selector)?.click();
   const run = {
-    profile: () => click('[data-top-me]'),
+    profile: () => openProfile ? openProfile() : click('[data-top-me]'),
     account: () => openSettings?.('account'),
     update: () => { click('.top-tabs-util [data-route="about"]'); whenShown('main [data-update]').then(button => button?.click()); },
     backup: () => openSettings?.('data'),

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
 /* 2026-12-07 (user: 这个地方的发光边缘渐变有无问题): hovering the glass pill in a window's foot row (使用教程 完成, the start
-   notice 下一步, the close and adult confirms, first run, 我的网盘) lit a red glow 12px below the pill with a 32px blur. The window
+   notice 下一步, the close and adult confirms, first run, 添加资源) lit a red glow 12px below the pill with a 32px blur. The window
    clips its content, so the glow was cut off in a straight line along the window's bottom edge and its corner; and the pill's top
    rim was a white sheen over the red line while the bottom rim was red only. This test opens the real windows (every stylesheet
    of web/index.html, headless Edge with its own temporary profile), hovers each primary with the mouse and checks that its whole
@@ -24,7 +24,7 @@ const WINDOWS={
  close:`(await import(o+'/grimoire.js')).closeDialog('zh');return '.grimoire-modal [data-x=ok]';`,
  adult:`(await import(o+'/nsfw.js')).confirmAdult({locale:'zh',esc});return 'dialog.nsfw-ask [data-yes]';`,
  first:`(await import(o+'/first-run.js')).maybeFirstRun({gamesCount:0,api,invoke:async()=>null,locale:'zh',esc,toast:()=>{}});const b=document.querySelector('dialog.first-run [data-scan]');b.disabled=false;return 'dialog.first-run [data-scan]';`,
- nas:`(await import(o+'/remote-connections.js')).openConnections('books',null,{api,locale:'zh'});return 'dialog.remote-connections-dialog .rc-actions button[type=submit]';`,
+ nas:`(await import(o+'/resources.js')).openResources({api:async()=>({items:[]}),locale:'zh',esc});return 'dialog.rs-dialog .rs-line .rg-cta';`,
 };
 /* sRGB channels 0-255 of a computed colour, whether it reads rgb(...) or color(srgb 0-1 ...) */
 const channels=c=>{const n=(c.match(/-?\d+(\.\d+)?/g)||[]).map(Number);return /^color\(srgb/.test(c)?n.slice(0,3).map(v=>v*255):n.slice(0,3);};

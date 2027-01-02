@@ -3,10 +3,10 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const read=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
 
-test('daily page keeps one online-recovery listener and never paints after the route changed',()=>{
- const s=read('web/daily-view.js');
+test('community front page (日报) keeps one online-recovery listener and never paints after the route changed',()=>{
+ const s=read('web/community-front.js');
  assert.match(s,/if\(onlineBack\)window\.removeEventListener\('online',onlineBack\)/);
- assert.match(s,/setTimeout\(\(\)=>\{if\(isCurrent\(\)\)paint\(\);\},160\)/);
+ assert.match(s,/setTimeout\(\(\)=>\{if\(n!==swap\|\|!isCurrent\(\)\)return;news\(\)/);
 });
 
 test('Anki HUD drops its document listeners as soon as its page is gone',()=>{

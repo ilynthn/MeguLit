@@ -41,6 +41,9 @@ const web = (extra = () => false) => serve((req, res) => {
 const real = component.command;
 const fake = () => { component.command = () => ({ file: process.execPath, before: [path.join(__dirname, 'helpers', 'fake-ytdlp.cjs')] }); };
 
+/* 显示出来的某种语言的那条轨 */
+const track = (data, tag) => data.lines?.find(one => !one.auto && !one.hidden && one.language.split('-')[0] === tag) || null;
+
 test('贴网页：没装组件先说要装，装了就认出视频，日文字幕能点，日志里没有网址', async () => {
   const home = await web();
   component.command = () => null;
@@ -50,14 +53,14 @@ test('贴网页：没装组件先说要装，装了就认出视频，日文字�
   assert.deepEqual([detail.work.title, detail.episodes[0].number], ['公開サンプル', 3]);
   const play = await ask('video_play', { id, episode });
   assert.deepEqual(play.qualities, ['720p', '360p']);
-  assert.deepEqual(play.tracks.study.cues.map(one => one.text), LINES.map(one => one.text), '人工字幕优先');
-  assert.equal(play.tracks.assist.cues.length, 2);
+  assert.deepEqual(track(play, 'ja').cues.map(one => one.text), LINES.map(one => one.text), '人工字幕优先');
+  assert.equal(track(play, 'zh').cues.length, 2);
   assert.deepEqual(play.subtitles.map(one => [one.language, one.automatic]), [['zh', false], ['ja', false], ['ja', true]], '自动生成的标出来，别的语言的自动字幕不列');
   assert.equal(JSON.stringify(play).includes('SECRET'), false);
   assert.equal((await read(play.source.url)).length, MP4.length);
   assert.equal((await ask('video_open_link', { url: home + '/one' })).id, id, '再贴一次还是同一部');
   const heard = await ask('video_open_link', { url: home + '/heard' }), auto = await ask('video_play', heard);
-  assert.deepEqual(auto.tracks.study.cues.map(one => [one.start, one.text]), [[1, '今日は'], [3.01, 'いい天気'], [5, 'ですね']], '滚动的自动字幕不重复');
+  assert.deepEqual(track(auto, 'ja').cues.map(one => [one.start, one.text]), [[1, '今日は'], [3.01, 'いい天気'], [5, 'ですね']], '滚动的自动字幕不重复');
   assert.equal(auto.subtitles.filter(one => one.automatic).length, 1);
   assert.equal(db.prepare('SELECT ref FROM video_episodes').all().some(one => one.ref.includes('127.0.0.1')), false);
 });
@@ -84,7 +87,7 @@ test('播放列表只取前一页，每一集各自再认', async () => {
   fake();
   const home = await web(), { id } = await ask('video_open_link', { url: home + '/list' }), { episodes } = await ask('video_detail', { id });
   assert.deepEqual([episodes.length, episodes[2].title, episodes[2].number], [30, '第3話', 3]);
-  assert.equal((await ask('video_play', { id, episode: episodes[4].id })).tracks.study.cues.length, 2);
+  assert.equal(track(await ask('video_play', { id, episode: episodes[4].id }), 'ja').cues.length, 2);
 });
 
 test('认不出、要登录、有版权保护、返回内网地址，各说各的，不带网址', async () => {
@@ -279,7 +282,7 @@ test('整集字幕是播放开始以后才取完的：在真的线程里也记�
     sent = 0; let now = await inThread('video_play', { id, episode, can: {} }); const { session } = now;
     for (let turn = 0; turn < 60 && now.filling !== false; turn++) { await pause(100); now = { ...now, ...await inThread('video_cues', { session, version: now.version }) }; }
     await inThread('video_stop', { session });
-    assert.deepEqual(now.tracks.study.cues.map(one => one.text), say.map(one => one.text)); return sent;
+    assert.deepEqual(track(now, 'ja').cues.map(one => one.text), say.map(one => one.text)); return sent;
   };
   const first = await watch();
   assert.equal(db.prepare("SELECT COUNT(*) n FROM video_subtitles WHERE work_id=? AND role LIKE 'inside:%'").get(id).n, 1, '取全的字幕没有记下来');
@@ -306,11 +309,11 @@ test('贴的链接：索引里写着字幕在哪时，不用放完就有整集�
   const whole = async (url, wanted) => {
     const { id, episode } = await ask('video_open_link', { url, title: '未命名视频' }), play = await ask('video_play', { id, episode, can: {} });
     let now = play; for (let turn = 0; turn < 60 && now.filling !== false; turn++) { await pause(200); now = { ...now, ...await ask('video_cues', { session: play.session, version: now.version }) }; }
-    assert.equal(now.filling, false); assert.equal(now.tracks.study?.cues.length || 0, wanted); return { id, now, session: play.session };
+    assert.equal(now.filling, false); assert.equal(track(now, 'ja')?.cues.length || 0, wanted); return { id, now, session: play.session };
   };
   const { now, session, id } = await whole(home + '/a', 9);
-  assert.equal(now.tracks.study.cues[8].text, 'これは台詞です8'); assert.equal(now.tracks.study.cues[8].start, 75);
-  assert.deepEqual(now.tracks.assist.cues.map(one => one.text), say('这是一句台词', 9).map(one => one.text));
+  assert.equal(track(now, 'ja').cues[8].text, 'これは台詞です8'); assert.equal(track(now, 'ja').cues[8].start, 75);
+  assert.deepEqual(track(now, 'zh').cues.map(one => one.text), say('这是一句台词', 9).map(one => one.text));
   assert.ok(sent < MKV.length * 0.7, `取了 ${sent} / ${MKV.length}`);
   await ask('video_stop', { session });
   assert.equal((await ask('video_detail', { id })).work.title, '未命名视频', '认不出名字时不写日期，也不写文件编号');
@@ -326,8 +329,8 @@ test('片名跟库里叫一样的，季和集按界面语言写', async () => {
   assert.equal(seasonName('Specials', 0, 'zh'), '特别篇'); assert.equal(seasonName('無限列車編', 2, 'zh'), '無限列車編');
   assert.equal(parse('葬送のフリーレン シーズン 2').season, 2);
   const { episodeName, episodeAbout, workSummary } = await import(require('node:url').pathToFileURL(path.join(__dirname, '..', 'web', 'video-i18n.js')).href);
-  const work = { source: 'server', summary: 'An elf travels.', info: { summary: '精灵踏上旅程。', episodes: [{ n: 1, cn: '冒险的结束', name: '冒険の終わり', about: '故事开始了。' }] } }, one = { number: 1, title: "1. The Journey's End", about: 'It begins.' };
-  assert.deepEqual(['zh', 'ja', 'en'].map(locale => episodeName(one, work, locale)), ['冒险的结束', '冒険の終わり', "The Journey's End"]);
+  const work = { source: 'server', summary: 'An elf travels.', info: { summary: '精灵踏上旅程。', titles: { origin: 'ja', rows: { a: { own: '冒険の終わり', ja: '冒険の終わり', zh: '冒险的结束', about: '故事开始了。' } } } } }, one = { id: 'a', number: 1, title: "1. The Journey's End", about: 'It begins.' };
+  assert.deepEqual(['zh', 'ja', 'en'].map(locale => episodeName(one, work, locale)), ['冒険の終わり', '冒険の終わり', '冒険の終わり'], '只放得下一行的地方写原文');
   assert.deepEqual([episodeAbout(one, work, 'zh'), episodeAbout(one, work, 'en'), workSummary(work, 'zh'), workSummary(work, 'ja')], ['故事开始了。', 'It begins.', '精灵踏上旅程。', 'An elf travels.']);
   assert.equal(episodeName({ number: 3, title: '[Group] Some.Show - 03 [1080p]' }, { source: 'link', info: null }, 'zh'), '第 3 集', '文件名不当集名');
   const home = await web(), open = name => ask('video_open_link', { url: `${home}/whole.mp4?n=${name}`, title: '未命名视频' });

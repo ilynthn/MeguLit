@@ -73,8 +73,10 @@ export function decorate(root = document) {
 
 let asking = null;
 /* the first visit of a page: one line, once */
-/* something else is asking the user now (a dialog, the learning level picker): the question waits for it, on the same page */
-const busy = () => !!document.querySelector('dialog[open],[aria-modal="true"],.lv-backdrop');
+/* a film fills the window: nothing may lie on its progress bar and buttons */
+const watching = () => !!document.querySelector('body > .vp');
+/* something else is asking the user now (a dialog, the learning level picker), or a film is on: the question waits for it, on the same page */
+const busy = () => watching() || !!document.querySelector('dialog[open],[aria-modal="true"],.lv-backdrop');
 export async function firstVisit(route, tries = 0) {
   const topic = FIRST_VISIT[route];
   if (!topic || asking?.isConnected) return;
@@ -82,6 +84,7 @@ export async function firstVisit(route, tries = 0) {
   await loadTutorialState();
   const s = tutorialState();
   if (s.quiet || s.asked[route] || isLearned(topic) || tourState()) return;
+  if (busy()) return void firstVisit(route, tries);
   changeTutorial({ op: 'asked', id: route });
   const w = words(loc()), page = ({ zh: { library: '库', novel: '小说', learning: '学习', settings: '设置', game: '作品页' }, en: { library: 'Library', novel: 'Novels', learning: 'Learn', settings: 'Settings', game: 'the game page' }, ja: { library: 'ライブラリ', novel: '小説', learning: '学習', settings: '設定', game: '作品ページ' } }[loc()] || {})[route] || '';
   const box = document.createElement('aside');
@@ -116,7 +119,7 @@ export function bindHelp({ locale = 'zh', open, tour, route }) {
   }, true);
   /* a page redrawn often (a timer, an animation) is looked at no more than four times a second */
   let queued = 0;
-  const later = () => { if (queued) return; queued = setTimeout(() => { queued = 0; decorate(); }, 250); };
+  const later = () => { if (asking && watching()) { asking.remove(); asking = null; } if (queued) return; queued = setTimeout(() => { queued = 0; decorate(); }, 250); };
   new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
   addEventListener('megulit-route', e => { later(); setTimeout(() => firstVisit(e.detail?.route), 900); });
   later();
