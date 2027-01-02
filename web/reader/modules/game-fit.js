@@ -168,152 +168,60 @@
    for(const n of [win,...win.querySelectorAll('.sentence-text,.megulit-cn-output')]){if(n.hidden)continue;const r=n.getBoundingClientRect();if(!(r.height>0))continue;top=Math.min(top,r.top);bottom=Math.max(bottom,r.bottom);}
    return Number.isFinite(top)?{top,bottom}:null;
   }
-  // The pending translation reserves space using earlier lines. It is not the height of this translation.
-  // Measure the actual output at its live width, with the Japanese already pinned in normal flow.
-  /* one row of the translation at its present size, with its padding (b.translationRows gives it back as one row) */
-  const oneRow=cn=>{const cs=w.getComputedStyle(cn);return (parseFloat(cs.lineHeight)||(parseFloat(cs.fontSize)||16)*1.4)+(parseFloat(cs.paddingTop)||0)+(parseFloat(cs.paddingBottom)||0)+.5;};
-  /* stay: the translation keeps its place under the line (cover mode in place, cover-frame.js): never moved above it. The same for every
-     game unless 「译文放不下时自动挪开」 is on; one that does not fit then shows one row, the wheel brings the rest (2026-12-27, maintainer) */
-  function fitTranslation(cn,limit,win,client,engineBox,stay=false,icons=null){
-   let next=1,cap=0,offset=0;const above=b.translationAbove?.()===true;
-   const cnRow=cn?.closest('.megulit-cn-row');
-   const scrolledTo=cn?.scrollTop||0;
+  /* Measures the output at its live width, asks translation-place.js, applies the answer. limit: the end of the text's room. stay: the
+     line stands in the game's own box (cover-frame.js in place, a window whose data says where its text ends): the translation never leaves it */
+  function fitTranslation(cn,limit,win,client,engineBox,stay=false){
+   let next=1,cap=0,offset=0;
+   const cnRow=cn?.closest('.megulit-cn-row'),scrolledTo=cn?.scrollTop||0;
    clearBlock();relax(false,false);d.body.classList.remove('megulit-fit-beside');
-   if(cn?.dataset.state==='ready'&&!cn.hidden&&cn.textContent.trim()&&cn.getClientRects().length){
-    const current=cn.getBoundingClientRect();
-    const left=Math.max(0,client.left),right=Math.min(w.innerWidth,client.right),top=Math.max(0,client.top);
-    if(!above&&fit===1&&cnOffset===0&&shift===0&&room===0&&current.bottom<=limit&&current.top>=top&&current.left>=left&&current.right<=right)return;
-    const base=parseFloat(w.getComputedStyle(cn).getPropertyValue('--megulit-gal-cn-size'));
-    if(!(base>0))return;
-    const inline=cn.style;
-    const saved=['font-size','--megulit-fit','min-height','max-height'].map(k=>[k,inline.getPropertyValue(k),inline.getPropertyPriority(k)]);
+   const base=cn?.dataset.state==='ready'&&!cn.hidden&&cn.textContent.trim()&&cn.getClientRects().length?parseFloat(w.getComputedStyle(cn).getPropertyValue('--megulit-gal-cn-size')):0;
+   if(base>0){
+    const inline=cn.style,saved=['font-size','--megulit-fit','min-height','max-height'].map(k=>[k,inline.getPropertyValue(k),inline.getPropertyPriority(k)]);
     /* measuring lifts the height cap, which would put a scrolled translation back at its top on every frame */
     cn.removeAttribute('data-scroll');
     try{
      inline.setProperty('min-height','0','important');inline.setProperty('max-height','none','important');
-     const measureAt=scale=>{
-      inline.setProperty('--megulit-fit',String(scale));
-      inline.setProperty('font-size',base*scale+'px','important');
-      return cn.getBoundingClientRect();
-     };
-     const prefs=b.galPreferences?.()||{};
-     const adaptive=prefs.translationAutoShrink!==false,moves=prefs.translationAutoPlace===true;
-     const jp=win.querySelector('.sentence-text');
+     const narrow=length=>{d.body.classList.toggle('megulit-fit-beside',length>0);if(length>0)d.documentElement.style.setProperty('--megulit-fit-beside',length+'px');};
+     let natural=Infinity,from=NaN;/* from: an inline box begins lower the smaller its characters are */
+     const measure=(scale,length)=>{inline.setProperty('--megulit-fit',String(scale));inline.setProperty('font-size',base*scale+'px','important');narrow(length<natural-.01?length:0);
+      const {pad,line}=b.translationRowMetrics(cn);const r=cn.getBoundingClientRect();return {full:from===from?Math.max(r.height,r.bottom-from):r.height,pad,pitch:line,row:pad+line,lead:from===from?0:Math.max(0,pad+line-base*scale)/2};};
+     const prefs=b.galPreferences?.()||{},adaptive=prefs.translationAutoShrink!==false,moves=prefs.translationAutoPlace===true,above=b.translationAbove?.()===true&&!stay;
+     const jp=win.querySelector('.sentence-text'),jpSize=parseFloat(w.getComputedStyle(jp).fontSize)||base;
      const compact=adaptive&&w.MeguLitProfile?.get?.('placement.translationAbove',true)===false;
-     const jpSize=parseFloat(w.getComputedStyle(jp).fontSize)||base;
-     const min=!adaptive?1:compact?Math.min(1,.55*jpSize/base):MIN;
-     // A non-replaced inline cannot be translated or scrolled. Keep inline wrapping
-     // while it fits, then measure only the overflowing translation as its own block.
-     const inlineFlow=cnRow&&w.getComputedStyle(cn).display==='inline';
-     // A span in a block row (TMP) moves with the row even before it becomes
-     // scrollable. A genuinely inline row ignores translate until it is a block.
-     const rowOffset=()=>cnRow&&w.getComputedStyle(cnRow).display!=='inline'?cnOffset:0;
-     /* 「译文位置」 on 日文上面: right over the first row, at the user's size; what does not fit there shows one row (自动挪开 on: the rows that
-        fit), the wheel brings the rest. Without room for a row it goes under the line as ever */
-     const overLine=()=>{
-      const chars=[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height&&q.width);
-      if(!chars.length)return false;
-      if(inlineFlow&&!blockRow){blockRow=cnRow;blockRow.classList.add('megulit-fit-block');}
-      const head=Math.min(...chars.map(q=>q.top)),foot=Math.max(...chars.map(q=>q.bottom)),row=oneRow(cn),lead=Math.max(0,(row-base)/2);
-      let rect=measureAt(1);const previous=rowOffset();
-      const edge=b.translationEdgeOver(head,b.readingTop(jp,head),rect.top-previous-foot,jpSize*.2,lead);
-      const found=b.roomOver(rect,top,head,edge,row-lead,jpSize);if(!found)return false;
-      const space=found.to-found.from+lead;next=1;
-      if(rect.height>space&&adaptive){let low=min*1000,high=1000;next=min;
-       if(measureAt(min).height<=space)while(high-low>1){const mid=Math.floor((low+high)/2);if(measureAt(mid/1000).height<=space)low=mid;else high=mid;next=low/1000;}
-       rect=measureAt(next);}
-      if(rect.height>space){cap=b.translationRows(cn,space);if(!moves)cap=Math.min(cap,b.translationRows(cn,oneRow(cn)));if(!cap)return false;}
-      offset=found.to-(cap||rect.height)-(rect.top-previous);return true;
+     const least=!adaptive?1:compact?Math.min(1,.55*jpSize/base):MIN;
+     const letters=[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height&&q.width).map(q=>({mid:(q.top+q.bottom)/2,top:q.top,bottom:q.bottom,right:q.right}));
+     const low=Math.max(...letters.map(q=>q.mid)),high=Math.min(...letters.map(q=>q.mid)),head=high-jpSize/2;
+     const box=r=>({i0:r[0],i1:r[0]+r[2],b0:r[1],b1:r[1]+r[3]}),buttons=b.textPlaceButtonArea?.({left:client.left,top:client.top,width:client.right-client.left,height:client.bottom-client.top});
+     const things=(b.gameButtonBoxes?.()||[]).concat(b.drawnBoxes?.()||[]).map(box).concat(buttons?{i0:buttons.left,i1:buttons.right,b0:buttons.top,b1:buttons.bottom}:[]);
+     const ask=(smallest,line=true)=>{
+      from=NaN;measure(1,Infinity);const r=cn.getBoundingClientRect(),moved=cnRow&&w.getComputedStyle(cnRow).display!=='inline'?cnOffset:0,margin=(n,side)=>n&&w.getComputedStyle(n).display!=='inline'?parseFloat(w.getComputedStyle(n)['margin'+side])||0:0,
+       at=r.top-moved,over=margin(jp,'Bottom'),gap=margin(cnRow,'Top'),
+       /* where the two margins lie in one another the user's distance counts whole */
+       start=at+(line&&over>0&&gap>0?Math.max(0,Math.min(over,gap,jp.getBoundingClientRect().bottom+over+gap-at)):0);natural=r.width;from=line?NaN:start;
+      const got=w.MeguLitTranslationPlace.place({line:line&&letters.length?{b0:low-jpSize/2,b1:low+jpSize/2,i1:Math.max(...letters.filter(q=>Math.abs(q.mid-low)<jpSize/2).map(q=>q.right)),foot:moves?Infinity/* it goes elsewhere before it gives up the distance */:jp.getBoundingClientRect().bottom,em:jpSize,head,read:Math.min(above?Infinity:jp.getBoundingClientRect().top,b.readingTop?.(jp,Math.min(...letters.map(q=>q.top)))??Infinity)}:null,
+       start,i:r.left,length:r.width,room:{b0:Math.max(0,client.top),b1:line?Math.min(client.bottom,w.innerHeight):limit,foot:limit,slack:0,strip:w.MeguLitProfile?.get?.('placement.translationAboveFirst',false)!==true,i1:Math.min(w.innerWidth,client.right)},things,names:(b.namesOverLine?.(head,jpSize,r.left)||[]).map(box),
+       can:{over:!stay,stay},set:{above,moves,least:smallest,rest:smallest},measure});
+      return {...got,offset:got.b-at};
      };
-     if(!above||!overLine()){
-     if(inlineFlow){
-      const r=measureAt(min);
-      if(r.bottom>limit+rowOffset()||r.top<top+rowOffset()||r.left<left||r.right>right){
-       blockRow=cnRow;blockRow.classList.add('megulit-fit-block');
+     // A non-replaced inline cannot be moved or scrolled: it keeps following the line while it fits there, at a smaller size if that is allowed
+     let got=null;
+     if(cnRow&&w.getComputedStyle(cn).display==='inline'){
+      const r=measure(1,Infinity)&&cn.getBoundingClientRect();
+      if(!above&&r.left>=client.left&&r.right<=client.right){got=ask(least,false);if(!got.whole||got.at!=='under')got=null;}
+      if(!got){blockRow=cnRow;blockRow.classList.add('megulit-fit-block');}
+     }
+     const fits=g=>g.whole&&(g.at==='under'||above&&g.at==='over');
+     if(!got){got=ask(least);
+      // A measured dialogue box may hold all of it at a smaller size; Artemis tries tighter, then wider rows
+      if(!fits(got)&&engineBox&&adaptive&&!compact&&12/prefs.translationSize<least){const g=ask(12/prefs.translationSize);if(fits(g))got=g;}
+      if(!fits(got)&&compact){
+       d.documentElement.style.setProperty('--megulit-fit-wide-width',Math.max(1,Math.floor(client.right-(cnRow||cn).getBoundingClientRect().left-MARGIN*2))+'px');
+       const ways=[[false,false],[true,false],[true,true]].map(way=>{relax(...way);return [way,ask(least)];}),[way]=ways.find(([,g])=>fits(g))||ways.find(([,g])=>g.whole)||ways[0];
+       relax(...way);got=ask(least);
       }
      }
-     const previous=rowOffset();
-     offset=Math.max(0,top+previous-cn.getBoundingClientRect().top);
-     if(icons&&!offset){
-      /* the blank over and under its characters is no room lost: a row that would reach the icons moves up under the line */
-      const one=measureAt(min),row=oneRow(cn),lead=Math.max(0,(row-base*min)/2);
-      limit=Math.min(icons.limit,icons.y+lead);
-      offset=-Math.max(0,Math.min(one.top-previous+lead-icons.foot-2,one.top-previous+row-limit+4/* and not touching them, where the line leaves room */));
-     }
-     const at=limit+previous-offset;
-     // Breaks are discrete. Find the largest fitting size rather than scaling by height.
-     function largest(floor){
-      if(measureAt(1).bottom<=at)return 1;
-      if(floor>=1||measureAt(floor).bottom>at)return 0;
-      let low=floor*1000,high=1000;
-      while(high-low>1){
-       const mid=Math.floor((low+high)/2);
-       if(measureAt(mid/1000).bottom<=at)low=mid;else high=mid;
-      }
-      return low/1000;
-     }
-     next=largest(min);
-     // A measured dialogue box may fit the entire translation at a supported smaller size.
-     if(!next&&engineBox&&adaptive&&!compact&&12/prefs.translationSize<min)next=largest(12/prefs.translationSize);
-     if(!next&&compact){
-      // Artemis can try tighter and then wider rows, still respecting its 55 % floor.
-      const left=(cnRow||cn).getBoundingClientRect().left;
-      d.documentElement.style.setProperty('--megulit-fit-wide-width',Math.max(1,Math.floor(client.right-left-MARGIN*2))+'px');
-      relax(true,false);next=largest(min);
-      if(!next){relax(true,true);next=largest(min);}
-     }
-     if(!next){
-      next=min;
-      const smallest=measureAt(min);
-      cap=b.translationRows(cn,at-smallest.top);
-      if(!moves)cap=Math.min(cap,b.translationRows(cn,oneRow(cn)));
-      /* 2026-12-18 live test (WHITE ALBUM2, cover mode in place, a line of three rows): with no room for a row under the line the
-         translation went above it, onto the scene with nothing under it. In place it stays in the box under the line: a row of it at
-         least, the rest scrolled with the wheel (the owner: 放不下就原位露一两行，下沿渐隐，可以滚轮看，不搬到上方，不挪到框外) */
-      /* 2026-12-26 (WHITE ALBUM2 without text recognition, a line of three rows): that row ran out of the window, over its buttons */
-      /* what must lie inside the window is its characters: the blank over them may reach up to the Japanese, the blank under them past the edge */
-      let room=stay||!moves;
-      if(!cap&&room){
-       const row=oneRow(cn),lead=moves?0:Math.max(0,(row-base*min)/2),start=smallest.top-previous+offset,past=start+row-lead-Math.min(client.bottom,w.innerHeight);
-       const foot=Math.max(...[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height).map(q=>(q.top+q.bottom+jpSize)/2));
-       /* 2027-01-01 (サクラノ詩（樱之诗）, three rows down to the edge of the window: the translation went above the box, over the name): with
-          the switch off it stays under the line. Where not even the characters of one row fit there, they end at the window's edge. Only a
-          line that leaves less than half a character under it (it ends on that edge itself) has no under: the row would lie on the Japanese */
-       room=past<=1||!moves&&past<=start+lead-foot+base*.5;
-       /* and off the game's own buttons (told, or the strip kept for them), as far as the line leaves room */
-       const keys=moves?[]:(b.gameButtonBoxes?.()||[]).filter(k=>k[0]<smallest.right&&k[0]+k[2]>smallest.left&&k[1]>foot).map(k=>k[1]);
-       if(room)offset-=Math.max(past>1?past:0,0,Math.min(start+row-lead-Math.min(...keys,moves?Infinity:limit),start+lead-foot-2));
-      }
-      if(!cap&&room){
-       cap=b.translationRows(cn,oneRow(cn));
-       /* beside the game's own buttons, not over them */
-       const buttons=b.textPlaceButtonArea?.({left:client.left,top:client.top,width:client.right-client.left,height:client.bottom-client.top}),start=smallest.left;
-       if(buttons&&start<buttons.left&&smallest.right>buttons.left-MARGIN){
-        d.documentElement.style.setProperty('--megulit-fit-beside',Math.max(1,Math.floor(buttons.left-start-MARGIN))+'px');
-        d.body.classList.add('megulit-fit-beside');
-       }
-      }
-      if(!cap){
-       // Restore the user width, pitch and size when moving above. A compact trial
-       // must not widen the next line or change the position of the Japanese.
-       relax(false,false);
-       next=1;
-       let rect=measureAt(1);
-       const edge=Math.min(limit,jp.getBoundingClientRect().top-MARGIN);
-       const upper=b.translationUpperEdge?.(edge,rect,MARGIN)??edge;
-       const first=Math.max(0,client.top)+MARGIN;
-       const above=upper-first;
-       if(rect.height>above&&adaptive){next=min;rect=measureAt(min);}
-       if(rect.height>above)cap=b.translationRows(cn,above);
-       if(!cap&&rect.height>above){
-        // A page filling the client can leave neither a line below nor one above.
-        const h=limit-first;
-        cap=rect.height>h?b.translationRows(cn,h)||Math.max(1,h):0;
-        offset=first-(rect.top-previous);
-       }else offset=upper-(rect.top-previous)-(cap||rect.height);
-      }
-     }
-     }
+     narrow(got.length<natural-.01?got.length:0);
+     next=got.scale;cap=got.whole?0:got.depth;offset=Math.abs(got.offset)<.01?0:got.offset;
     }finally{for(const [k,v,p] of saved){if(v)inline.setProperty(k,v,p);else inline.removeProperty(k);}}
    }
    if(next!==fit||shift!==0||cap!==room||offset!==cnOffset){fit=next;shift=0;room=cap;cnOffset=offset;set();}
@@ -354,7 +262,7 @@
     const inner=Math.max(1,box.width-pad*2);
     if(share>0){
      const available=Math.min(room-8,pastBox?Infinity:inner);
-     next=Math.min(room,Math.round(Math.max(80,Math.min(available,width*share/100))));
+     next=Math.min(room,Math.round(w.MeguLitTranslationPlace.width({share,window:width,room:available})));
      cut=Math.max(0,Math.floor(available-next));
     }else if(dx||inner>room)next=Math.min(inner,room);
    }
@@ -399,14 +307,8 @@
     const inPlace=b.coverFrameInPlace?.()||null;
     /* a window whose own data says where its text ends has no button of its own above that, and keeps the translation under the line */
     const own=b.textPlaceOwnBottom?.(win)??null;
-    let limit=Math.min(Math.max(own??edge,edge),client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity,inPlace?.bottom??Infinity);
-    /* ... but its data does not say where the menu's icons are (2026-12-25, a CatSystem2 game: they lie inside the text's own end) */
-    let icons=null;
-    if(own!=null&&cn&&b.drawnUnder){const c=cn.getBoundingClientRect(),foot=Math.max(...[...jp.querySelectorAll('.char-token')].map(n=>n.getBoundingClientRect()).filter(q=>q.height).map(q=>(q.top+q.bottom+glyph)/2)),y=b.drawnUnder(foot,c.left,c.right);
-     if(y-4<limit){icons={foot,y:y-4,limit};limit=y-4;}
-     /* an area measured on the game's window ends where its buttons begin: they count like the icons seen on a picture */
-     else if(b.textPlaceMeasuredArea?.())icons={foot,y:limit,limit:Infinity};}
-    fitTranslation(cn,limit,win,client,engineBox,!!inPlace||own!=null,icons);return;
+    const limit=Math.min(Math.max(own??edge,edge),client.bottom-inset,w.innerHeight-inset,b.textPlaceDialogueBottom?.(win)??Infinity,inPlace?.bottom??Infinity);
+    fitTranslation(cn,limit,win,client,engineBox,!!inPlace||own!=null);return;
    }
    /* measured with the current shift taken out, so moving up is decided again from the real place */
    const m=measure(win);if(!m)return;const box={top:m.top-shift,bottom:m.bottom-shift};
