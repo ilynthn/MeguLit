@@ -51,6 +51,23 @@ test('对话框收起后出选项：阅读层出来画选项，不画旧台词�
  now+=1000;immersion.window(true);immersion.source('ふふ……、どうしたのですか、そんなにぼんやりされて。','krkr','live');assert.deepEqual([immersion.visible,immersion.choiceOnly===true],[true,false]);
 });
 
+/* 2027-01-02 陰キャラブコメ (Ren'Py, nobody calibrated), live: the options were picked and every line after them was an empty box. The items a layer
+   takes away carry their id alone, and the reader asked them for their role. Said here as the plug-in says it, through the tracker. */
+test('选完以后：引擎层收走选项的消息只有编号，后面的台词照样显示',()=>{
+ const {Reader}=require('../services/reader.cjs'),{Immersion}=require('../core/immersion.cjs');let now=1e6;
+ for(const immersive of [true,false]){
+  const immersion=new Immersion(()=>{},()=>now);immersion.configure({immersion:immersive,dialogDetection:'hook'});
+  const reader=Object.assign(Object.create(Reader.prototype),{immersion,emit(){},targetLanguage:()=>'zh',zeroLatencyEnabled:()=>false,localTranslation:()=>'好',embedCached(){}});
+  const tracker=new ED.UiTracker({defer:fn=>fn()}),say=rec=>{for(const m of tracker.feed(rec,gone=>{for(const g of gone)reader.artText(g);}))reader.artText(m);};
+  const shown=()=>immersion.visible&&immersion.choiceOnly!==true;
+  immersion.source('このゲーム…やりますか…？','renpy','live');now+=2000;assert.equal(shown(),true);
+  for(const [i,text] of ['やります。','やめときます！'].entries())say({role:'choice',id:'C:'+i,line:1,text,hidden:true,rects:[...text].map((_,k)=>[600+k*30,300+i*60,30,40])});
+  immersion.window(false,'scene text window hidden');assert.equal(shown(),false,'选项在，旧台词不画');
+  say({role:'choice',id:'C:0',line:2,text:'',box:[0,0,0,0]});
+  now+=300;immersion.source('よかった～！','renpy','live');now+=800;immersion.tick();assert.equal(shown(),true,'下一句显示');
+ }
+});
+
 test('玩家藏起对话框（右键）：插件说出来、过得了插件自己的筛子，阅读层跟着消失，回来再出现；从没算作「在画面上」的层不报',async t=>{
  const {PassThrough}=require('node:stream'),{EventEmitter}=require('node:events'),dir=fs.mkdtempSync(path.join(process.env.MEGULIT_TEST_TMP||require('node:os').tmpdir(),'krkr-away-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  for(const n of ['HookBridge.exe','LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'])fs.writeFileSync(path.join(dir,n),'');

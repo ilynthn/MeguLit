@@ -28,6 +28,9 @@ function ranged(req, res, type, data) {
 const read = async (url, headers) => { const answer = await fetch(url, { headers }); return { status: answer.status, type: answer.headers.get('content-type'), bytes: Buffer.from(await answer.arrayBuffer()) }; };
 const every = folder => fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter(one => one.isFile()).map(one => path.join(one.parentPath, one.name));
 
+/* 显示出来的某种语言的那条轨 */
+const track = (data, tag) => data.lines?.find(one => !one.auto && !one.hidden && one.language.split('-')[0] === tag) || null;
+
 test('字幕：srt / vtt / ass，UTF-8、Shift_JIS、GBK 都认得出来', () => {
   const iconv = (text, table) => Buffer.from(table);
   assert.equal(subtitles.read(srt(LINES)).ja[1].text, '今日はいい天気ですね');
@@ -72,15 +75,16 @@ test('粘贴的链接：没有扩展名、带口令、会跳转，照样能放�
   assert.ok([...whole.bytes].filter((one, at) => one !== MKV[at]).length <= 8);
   /* 字幕是从流过的字节里取出来的 */
   const got = await ask('video_cues', { session: play.session, version: play.version });
-  assert.deepEqual(got.tracks.study.cues.map(one => [one.start, one.text]), LINES.map(one => [one.start, one.text]));
-  assert.deepEqual(got.tracks.assist.cues.map(one => one.text), CHINESE.map(one => one.text));
+  assert.deepEqual(track(got, 'ja').cues.map(one => [one.start, one.text]), LINES.map(one => [one.start, one.text]));
+  assert.deepEqual(track(got, 'zh').cues.map(one => one.text), CHINESE.map(one => one.text));
   const hits = seen.length, part = await read(play.source.url, { Range: 'bytes=1000000-1000099' });
   assert.deepEqual(part.bytes, MKV.subarray(1000000, 1000100));
   assert.equal(seen.length, hits + 1, '拖动时直接去跳转后的地址');
   const chinese = await ask('video_switch', { session: play.session, audio: 2 });
   assert.equal(chinese.chosen, 2);
-  await ask('video_subtitle', { session: play.session, role: 'assist', subtitle: 'off' });
-  assert.equal((await ask('video_cues', { session: play.session, version: -1 })).tracks.assist, null);
+  await ask('video_lines', { session: play.session, lines: got.lines.filter(one => one.language === 'ja').map(({ key }) => ({ key })) });
+  assert.equal(track(await ask('video_cues', { session: play.session, version: -1 }), 'zh'), null);
+  await ask('video_lines', { session: play.session, lines: got.lines.map(({ key }) => ({ key })) });
   /* 数据库里只有编号，硬盘上只有密文 */
   assert.equal(JSON.stringify(db.prepare('SELECT * FROM video_works').all()).includes('SECRET'), false);
   assert.equal(JSON.stringify(db.prepare('SELECT * FROM video_episodes').all()).includes('127.0.0.1'), false);
@@ -146,7 +150,7 @@ test('本机的播放口子只认自己给出去的地址', async () => {
   const { id } = await ask('video_open_local', { path: folder }), detail = await ask('video_detail', { id });
   assert.deepEqual(detail.episodes.map(one => one.title), ['第2話', '第10話']);
   const play = await ask('video_play', { id, episode: detail.episodes[0].id });
-  assert.deepEqual([play.tracks.study.cues.length, play.tracks.assist.cues[0].text], [3, '早上好'], '同名字幕自动带上');
+  assert.deepEqual([track(play, 'ja').cues.length, track(play, 'zh').cues[0].text], [3, '早上好'], '同名字幕自动带上');
   const url = new URL(play.source.url);
   assert.equal((await read(url.origin + '/' + 'x'.repeat(48) + url.pathname.slice(49))).status, 404);
   const foreign = await new Promise((done, fail) => http.get({ host: '127.0.0.1', port: url.port, path: url.pathname, headers: { Host: 'evil.example' } }, res => { res.resume(); done(res.statusCode); }).on('error', fail));
@@ -154,21 +158,21 @@ test('本机的播放口子只认自己给出去的地址', async () => {
   /* 用户自己拖进来的字幕：记住，下次打开还在 */
   const own = path.join(root, 'own.srt'); fs.writeFileSync(own, srt([{ start: 0, end: 2, text: 'これは別の字幕です' }]));
   await ask('video_subtitle', { session: play.session, path: own });
-  assert.equal((await ask('video_play', { id, episode: detail.episodes[0].id })).tracks.study.cues[0].text, 'これは別の字幕です');
+  assert.equal(track(await ask('video_play', { id, episode: detail.episodes[0].id }), 'ja').cues[0].text, 'これは別の字幕です');
   await assert.rejects(ask('video_cues', { session: play.session, version: 0 }), /VIDEO_SESSION_CLOSED/, '开下一次播放时上一次整个关掉');
   const again = await ask('video_play', { id, episode: detail.episodes[0].id });
   await assert.rejects(ask('video_subtitle', { session: again.session, path: path.join(folder, '第2話.mp4') }), /VIDEO_SUBTITLE_FORMAT/);
   /* 本地 mkv 的内嵌字幕一打开就读完整条 */
   const second = await ask('video_play', { id, episode: detail.episodes[1].id });
-  for (let tries = 0; tries < 50 && (await ask('video_cues', { session: second.session, version: -1 })).tracks.study.cues.length < 3; tries++) await new Promise(done => setTimeout(done, 20));
-  assert.equal((await ask('video_cues', { session: second.session, version: -1 })).tracks.study.cues[2].text, 'また明日');
+  for (let tries = 0; tries < 50 && track(await ask('video_cues', { session: second.session, version: -1 }), 'ja').cues.length < 3; tries++) await new Promise(done => setTimeout(done, 20));
+  assert.equal(track(await ask('video_cues', { session: second.session, version: -1 }), 'ja').cues[2].text, 'また明日');
 });
 
 test('字幕也可以贴链接', async () => {
   const home = await serve((req, res) => req.url === '/s?k=1' ? ranged(req, res, 'text/plain', Buffer.from(srt(CHINESE))) : ranged(req, res, 'video/mp4', MP4));
   const { id } = await ask('video_open_link', { url: home + '/v' }), play = await ask('video_play', { id, episode: (await ask('video_detail', { id })).episodes[0].id });
-  assert.equal(play.tracks.study, null);
-  assert.equal((await ask('video_subtitle', { session: play.session, url: home + '/s?k=1' })).tracks.assist.cues[1].text, '今天天气真好');
+  assert.equal(track(play, 'ja'), null);
+  assert.equal(track(await ask('video_subtitle', { session: play.session, url: home + '/s?k=1' }), 'zh').cues[1].text, '今天天气真好');
 });
 
 test('进度记到哪一集哪一秒，字幕偏移按作品记，移出库再加回来都还在', async () => {
@@ -233,7 +237,7 @@ for (const kind of ['jellyfin', 'emby']) test(`媒体服务器（${kind}）：�
   assert.deepEqual(detail.episodes.map(one => one.title), ['1. はじまり']);
   const play = await ask('video_play', { id, episode: detail.episodes[0].id, can: { hevc: true } });
   assert.equal(play.position, 5, '接着服务器上看到的地方');
-  assert.equal(play.tracks.study.cues[0].text, 'サーバーの字幕です');
+  assert.equal(track(play, 'ja').cues[0].text, 'サーバーの字幕です');
   assert.equal((await read(play.source.url, { Range: 'bytes=0-9' })).bytes.length, 10);
   await ask('video_progress', { session: play.session, id, episode: detail.episodes[0].id, seconds: 7, duration: 12 });
   await ask('video_stop', { session: play.session, seconds: 8 });
@@ -256,7 +260,7 @@ test('视频服务：http 只连本机和局域网，返回的东西逐项校验
   assert.equal(name, 'MeguLit 示例视频服务'); assert.equal(JSON.stringify(found).includes('127.0.0.1'), false, '页面拿不到服务的地址');
   const { id } = await ask('video_add', { connection: service, id: found.items[0].id }), detail = await ask('video_detail', { id });
   const play = await ask('video_play', { id, episode: detail.episodes[1].id });
-  assert.deepEqual(play.qualities, ['MP4', 'HLS']); assert.equal(play.tracks.study.cues.length, 5); assert.equal(play.tracks.assist.cues.length, 5);
+  assert.deepEqual(play.qualities, ['MP4', 'HLS']); assert.equal(track(play, 'ja').cues.length, 5); assert.equal(track(play, 'zh').cues.length, 5);
   assert.equal((await ask('video_switch', { session: play.session, stream: 1 })).kind, 'hls');
 
   let reply = {};

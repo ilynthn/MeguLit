@@ -2153,7 +2153,7 @@ export async function mountNovel(main, ctx) {
   }
 
   const stopShelfEvents = shelfEvents({ page, invoke,
-    canDrop: () => aliveNow() && !reading && !bookId && (tab === 'shelf' || tab === 'local'),
+    canDrop: () => aliveNow() && !document.querySelector('dialog[open]') && !reading && !bookId && (tab === 'shelf' || tab === 'local'),
     onUpdate: () => { shelf = null; if (aliveNow() && tab === 'shelf' && !bookId && !reading) void paintShelf(); },
     onDrop: async paths => {
       const startTab = tab;

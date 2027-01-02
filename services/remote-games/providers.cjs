@@ -154,6 +154,15 @@ async function provider(config, signal, transport) {
       return httpFile(net, url.href, { size:data.size, modified:data.modified, credentials:false, sha256:/^[a-f\d]{64}$/i.test(hash) ? hash : '' }, signal);
     } };
   }
+  /* 一个直接给文件的链接：里面就这一个文件 */
+  if (config.protocol === 'link') {
+    const url = new URL(config.address);
+    let name = url.pathname.split('/').pop();
+    try { name = decodeURIComponent(name); } catch { /* 原样用 */ }
+    const only = entry('/', name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_'), false);
+    if (!only) throw error('ADDRESS');
+    return { async *list() { yield only; }, file:() => httpFile(net, url.href, {}, signal) };
+  }
   const dav = config.protocol === 'webdav';
   return { async *list(key) {
     const url = relativeURL(config.address, key, true);

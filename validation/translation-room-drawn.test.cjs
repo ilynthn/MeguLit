@@ -82,13 +82,14 @@ test('the left edge of the box a line in columns stands in',()=>{
  assert.equal(boxLeft(paint({...COLUMNS,left:0}),boxesOf(COLUMNS)),0);
 });
 
-test('one picture for each place the lines stand at, none for a calibrated game',async()=>{
+test('one picture for each place the lines stand at and one a line for the name tag over it, none for a calibrated game',async()=>{
  const s=SCENES['S32, two rows in a box for three'];let asked=0;
  for(const calibrated of [false,true]){
   asked=0;const p=new OverlayPlacement({send(){},picture:async()=>{asked++;return paint(s);}});p.profile=structuredClone(Profiles.profileFor({engine:s.engine}));if(calibrated)p.profile.placement.translationAboveFirst=false;
   p.configure({hookProfile:'embed',hookHide:true},{bound:true,gameProcessId:7,layout:{clientWidth:1280,clientHeight:720}});
   for(let line=1;line<=3;line++){p.hook({type:'hookCharRects',engine:s.engine,line,hidden:true,sw:1280,sh:720,text:[...JP].slice(line,line+30).join(''),rects:boxesOf(s).slice(0,30)});await wait(250);}
-  assert.equal(asked,calibrated?0:1);p.stop();
+  /* the first line's picture tells the place and its tag; told and spoken lines stand on the same rows, so the tag is looked for under each (drawn-text.cjs nameTags) */
+  assert.equal(asked,calibrated?0:3);p.stop();
  }
 });
 

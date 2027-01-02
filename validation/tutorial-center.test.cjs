@@ -189,25 +189,13 @@ test('the main window: the spotlight lights the real control and waits for it, g
     await cdp.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))`); await sleep(300);
     assert.equal((await tour()).step, 0, 'a step that asks for a click does not go on by itself');
     await click(add);
-    await until(() => rect('.lm-menu [data-menu="game"]'), '新版作品库打开添加菜单');
-    s = await still('.lm-menu [data-menu="game"]');
-    const item = s.control;
-    assert.equal(s.step, 0, '展开菜单不跳到下一步');
-    assert.deepEqual([s.target.left, s.target.top], [item.left, item.top], '引导随菜单移到添加游戏');
-    await click(item);
-    s = await still('dialog:modal #pick-exe', 'prev');
-    assert.equal(s.step, 1, 'the click goes on to the add-game dialog');
+    s = await still('.rs-dialog [data-pick-files]', 'prev');
+    assert.equal(s.step, 1, '点一下就到「添加」窗口，中间没有菜单');
     const pick = s.control;
-    assert.deepEqual([s.target.left, s.target.top], [pick.left, pick.top], 'the next step lights 选择游戏程序 inside it');
+    assert.deepEqual([s.target.left, s.target.top], [pick.left, pick.top], 'the next step lights 选文件 inside it');
     await click(s.button);
     s = await until(async () => { const x = await tour(); return x?.step === 0 && x.target ? x : null; }, '上一步 over the modal dialog goes back');
     assert.equal(await cdp.evaluate(`document.querySelectorAll('dialog[open]').length`), 0, 'back on the library, the dialog it opened is closed');
-    /* ＋ and the menu item clicked before the tour has looked again (a quick hand, a busy machine): the step still counts as done */
-    await still(addSelector);
-    await cdp.evaluate(`(()=>{document.querySelector('.lm-statusbar [data-add]').click();document.querySelector('.lm-menu [data-menu="game"]').click();return 1;})()`);
-    await until(async () => (await tour())?.step === 1, '连点 ＋ 和「添加游戏」，引导跟到添加游戏窗口');
-    await click((await still('dialog:modal #pick-exe', 'prev')).button);
-    await until(async () => { const x = await tour(); return x?.step === 0 && x.target; }, '上一步 goes back again');
     await click((await still(addSelector, 'skip')).button);
     await until(async () => (await tour()) === null, '跳过 ends the tour');
     assert.equal(await cdp.evaluate(`(t=>!t||!t.matches(':popover-open'))(document.querySelector('.tut-tour'))`), true, 'nothing of it stays on screen');

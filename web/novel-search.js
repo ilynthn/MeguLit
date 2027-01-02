@@ -14,7 +14,7 @@ import { downloadLabels, ringHtml, updateRing, taskActive, taskFraction } from '
 import { withLibraryConsent } from './novel-hosted.js';
 import { createFilterBar } from './novel-filter.js';
 import { waitWebsiteAuth } from './novel-discover.js';
-import { failureHtml, failureTitle, bindFailureActions } from './novel-failure.js';
+import { failureHtml, failureLine, failureTitle, bindFailureActions } from './novel-failure.js';
 import { confirmCatalog, confirmDirect, confirmExternal, displayOf, showFailure } from './novel-acquire.js';
 import { languageDownload } from './novel-language-download.js';
 
@@ -244,10 +244,10 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
     });
   }
 
-  /* 结果上方：还在搜的来源、中文名对应的原名、要确认 HTTP 的书库、要登录的网站。失败的来源按原因各一块，带下一步按钮 */
-  const failedSources = reason => sources.filter(source => {
+  /* 结果上方：还在搜的来源、中文名对应的原名、要确认 HTTP 的书库、要登录的网站。失败的来源各占一行，能重试 */
+  const failedSources = () => sources.filter(source => {
     const result = results.get(source.id);
-    return result?.error && !['HOSTED_INSECURE', 'NOVEL_WEBSITE_LOGIN'].includes(result.error) && (!reason || (result.reason || 'unknown') === reason);
+    return result?.error && !['HOSTED_INSECURE', 'NOVEL_WEBSITE_LOGIN'].includes(result.error);
   });
   function paintNotes() {
     const loading = sources.filter(source => !results.has(source.id)).map(sourceTitle);
@@ -262,9 +262,9 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
     ].filter(Boolean);
     notes.innerHTML = lines.join('');
     notes.hidden = !lines.length;
-    const reasons = [...new Set(failedSources().map(source => results.get(source.id).reason || 'unknown'))];
-    fails.innerHTML = reasons.map(reason => failureHtml({ reason, locale, esc, sources: failedSources(reason).map(sourceTitle), skip: ['switch'] })).join('');
-    fails.hidden = !reasons.length;
+    const failed = failedSources();
+    fails.innerHTML = failed.map(source => failureLine({ reason: results.get(source.id).reason, locale, esc, name: sourceTitle(source), id: source.id })).join('');
+    fails.hidden = !failed.length;
   }
 
   /* 2026-12-18 店主：小说和漫画结果要用真封面。小説家になろう的作品自己没有封面图（cover 是空的），服务按书名去 Bangumi 找同一部作品的
@@ -529,9 +529,9 @@ export function createUnifiedSearch(host, { api, esc, locale, downloads, onOpenB
       void signIn(siteId, 'manual', { query }).then(ready => { if (ready && run === generation) void searchSource({ id: 'website:' + siteId }, run); });
     }
   });
-  /* 搜索失败块的「重试」：这个原因下失败的来源重搜一遍 */
+  /* 失败那一行的「重试」：只重搜这个来源 */
   bindFailureActions(fails, failureContext({
-    retry: ({ reason }) => { for (const source of failedSources(reason)) void searchSource(source, generation); },
+    retry: ({ panel }) => { const source = sources.find(one => one.id === panel.dataset.nvFailSource); if (source) void searchSource(source, generation); },
   }));
 
   function repaint() {

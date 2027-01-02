@@ -313,7 +313,9 @@ test('OPDS full entry, relative links, repeated downloads, foreign origins and i
   });
   const api = await f.configure('opds', '/opds/root'), root = await api('browse');
   await api('browse', { ref: root.next }); assert.ok(f.requests.at(-1).url.searchParams.has('page'));
-  await assert.rejects(api('browse', { query: 'not supported' }), /HOSTED_SEARCH/);
+  /* 书库自己没有搜索：把目录翻一遍，在本机按名字找 */
+  assert.deepEqual((await api('browse', { query: 'not supported' })).items, []);
+  assert.deepEqual((await api('browse', { query: 'entry' })).items.map(item => item.title), ['Entry']);
   const { id } = await api('read', { ref: root.items[0].ref });
   assert.deepEqual((await f.call('novel_chapter', { id, index: 0 })).paragraphs, ['猫が空を見ます。']);
   const added = await Promise.all([api('download', { ref: root.items[0].ref }), api('download', { ref: root.items[0].ref })]);

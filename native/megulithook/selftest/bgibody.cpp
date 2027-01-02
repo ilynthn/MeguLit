@@ -69,11 +69,16 @@ static const std::uintptr_t Window=(std::uintptr_t)WindowObject;static unsigned 
 // a chain as the layout makes it: each node linked and reported before the next one exists
 struct Chain{Node n[64];int count=0;
  Chain(){memset(n,0,sizeof n);}
- Node &Add(unsigned code,long x,long y,long w=24,long h=24,bool say=true){Node &m=n[count];At(m,0x10)=x;At(m,0x14)=y;At(m,0x20)=(DWORD)Pixels[count];Pixels[count][w*4*(h>0?h-1:0)]=(unsigned char)(code&0xff);At(m,0x24)=w*4;At(m,0x28)=w;At(m,0x2c)=h;At(m,0x34)=4;
+ Node &Add(unsigned code,long x,long y,long w=24,long h=24,bool say=true,const char *word=nullptr,long wide=24){Node &m=n[count];if(word){At(m,0x38)=(DWORD)word;At(m,0x3c)=wide;}At(m,0x10)=x;At(m,0x14)=y;At(m,0x20)=(DWORD)Pixels[count];Pixels[count][w*4*(h>0?h-1:0)]=(unsigned char)(code&0xff);At(m,0x24)=w*4;At(m,0x28)=w;At(m,0x2c)=h;At(m,0x34)=4;
   std::uintptr_t prev=count?Ptr(n[count-1]):0;if(say)BgiBody::OnLink(Ptr(m),prev,code,0xffffff,x,y);if(prev)At(n[count-1],0x44)=(DWORD)Ptr(m);count++;return m;}
  int Type(int from=0,int to=-1){long out[4]={};int r=0;for(int i=from;i<(to<0?count:to);i++){if(At(n[i],0x40)&0x80000000)continue;for(int fade=0xc0;fade>=0;fade-=0xc0)r|=TypeCall(Window,out,At(n[i],0x10),At(n[i],0x14),Ptr(n[i])+0x20,fade);}return r;}
  void Free(){BgiBody::OnFree(Ptr(n[0]));memset(n,0xdd,sizeof n);memset(Pixels,0xdd,sizeof Pixels);count=0;}
 };
+// the engine's list of words with a reading, as its scripts fill it: {word, .., reading at +0Ch, .., once at +1Ch, used at +20h, next at +24h}
+struct Word{DWORD at[10];};
+static Word Listed[6],Head;
+static void List(std::initializer_list<const char *> pairs,DWORD once=0){int n=0;const char *word=nullptr;memset(&Head,0,sizeof Head);
+ for(const char *p:pairs){if(!word){word=p;continue;}Word &w=Listed[n];memset(&w,0,sizeof w);w.at[0]=(DWORD)word;w.at[3]=(DWORD)p;w.at[7]=once;(n?Listed[n-1].at[9]:Head.at[9])=(DWORD)&w;n++;word=nullptr;}BgiBody::Words=(std::uintptr_t)&Head;}
 static bool AllHidden(){for(auto &d:Drew)if(d.mode==1&&d.fade!=0x100)return false;return !Drew.empty();}
 static bool NoneHidden(){for(auto &d:Drew)if(d.fade==0x100)return false;return !Drew.empty();}
 static int Count(const char *what){int n=0;for(auto &l:Logs)if(l.find(what)!=std::string::npos)n++;return n;}
@@ -86,7 +91,7 @@ int main(){
  Check(MH_Initialize()==MH_OK&&BgiBody::Install(),"both hooks go in");Logs.clear();
  {Chain m;m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);m.Type();Check(NoneHidden()&&Logs.empty(),"nothing is hidden or said while MeguLit does not hide");m.Free();}
  InterlockedExchange(&BgiBody::Hide,1);
- {Drew.clear();Logs.clear();Chain m;Node &a=m.Add(0x89c4,0,10);m.Add(0x82aa,24,10);m.Add(0x8142,0,50);At(a,0x38)=(DWORD)"\x82\xc8\x82\xc2";At(a,0x3c)=24;
+ {Drew.clear();Logs.clear();List({"\x93\xe0","\x82\xa4\x82\xbf","\x89\xc4","\x82\xc8\x82\xc2"});Chain m;m.Add(0x89c4,0,10,24,24,true,"\x89\xc4");m.Add(0x82aa,24,10);m.Add(0x8142,0,50);
   m.Type(0,1);Check(Logs.size()==2,"the whole message is said with its first glyph");
   Check(Logs.size()==2&&Logs[0]=="ToMe_DRAWRUN engine=bgi ruby=1 at=0 n=1 text=\xe3\x81\xaa\xe3\x81\xa4","the reading comes first, over its own character");
   Check(Logs.size()==2&&Logs[1]=="ToMe_DRAWRUN engine=bgi body=1 at=0 canvas=1280,720 size=24 color=ffffffff pen=140,530,24;164,530,24;140,570,24 text=\xe5\xa4\x8f\xe3\x81\x8c\xe3\x80\x82","each character has its place on the screen");
@@ -184,7 +189,7 @@ int main(){
   LayerBits.assign(400*120,0x11223344);DWORD *layer=&WindowObject[0x194/4];const DWORD was[6]={layer[0],layer[1],layer[2],layer[3],layer[4],layer[5]};layer[0]=(DWORD)LayerBits.data();layer[1]=1600;layer[2]=400;layer[3]=120;layer[4]=0;layer[5]=4;
   auto clean=[]{for(DWORD p:Seen)if(p!=0x11223344)return false;return true;};auto on=[]{InterlockedExchange(&BgiBody::Hide,1);Wait();};
   for(int own=0;own<2;own++){ClearWindow(Window);LayerBits.assign(400*120,0x11223344);Seen=LayerBits;layer[0]=(DWORD)LayerBits.data();if(own)Switch(false);else InterlockedExchange(&BgiBody::Hide,1);Logs.clear();
-   {Chain a;Node &r=a.Add(0x82a0,0,0,48);a.Add(0x82a2,24,0,48);At(r,0x38)=(DWORD)"\x82\xc8";At(r,0x3c)=24;a.Type();a.Free();Chain b;b.Add(0x82a4,0,32,48);b.Type();b.Free();
+   {Chain a;List({"\x89\xc4","\x82\xc8"});a.Add(0x82a0,0,0,48,24,true,"\x89\xc4");a.Add(0x82a2,24,0,48);a.Type();a.Free();Chain b;b.Add(0x82a4,0,32,48);b.Type();b.Free();
     Chain f;for(int i=0;i<12;i++)f.Add(0x82a0+i,i*24,64,48);long out[4];for(int fade=0xc0;fade>=0;fade-=0x40)for(int i=0;i<12;i++)TypeCall(Window,out,i*24,64,Ptr(f.n[i])+0x20,fade);f.Free();} // twelve characters fading in at once
    Check(own?!clean()&&Logs.empty():clean()&&Count("body=")==3,own?"off: the game draws its page, nobody is told":"the page is left out");Switch(false);const std::vector<DWORD> page=LayerBits;Check(!clean(),"the game's page");
    for(int i=0;i<2;i++){Logs.clear();Reports=0;on();
@@ -203,9 +208,19 @@ int main(){
  {// a name, an option or a row of the backlog that another part of the engine draws glyph by glyph
   Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);long out[4];DrawCall(Window,out,0,0,Ptr(m.n[0])+0x20,1,0);Check(NoneHidden()&&Logs.empty(),"a glyph some other part of the engine draws is drawn, and is no line");
   Drew.clear();m.Type();Check(AllHidden()&&Count("body=")==1,"the typewriter's own message is still hidden and said");m.Free();}
- {// a build that keeps the reading somewhere else: what is read there is no pointer, or no text
-  for(DWORD bad:{(DWORD)16,(DWORD)"\x81\x01\xff"}){Logs.clear();Drew.clear();Chain m;Node &a=m.Add(0x82a0,0,0);m.Add(0x82a2,24,0);At(a,0x38)=bad;At(a,0x3c)=24;m.Type();
-   Check(AllHidden()&&Count("body=")==1&&!Count("ruby="),"a reading that cannot be read is left out, the line itself is said");m.Free();}}
+ {// 薄紅 with うすくれない over it, 2026-12-31: the node has the word itself, and that was said as its reading. Nothing in the list for it: no reading is said
+  List({"\x94\x96\x8d\x67","\x82\xa4\x82\xb7\x82\xad\x82\xea\x82\xc8\x82\xa2"});Logs.clear();Drew.clear();
+  {Chain m;m.Add(0x9496,0,0,24,24,true,"\x94\x96\x8d\x67",48);m.Add(0x8d67,24,0);m.Add(0x82cd,48,0);m.Type();
+   Check(Count("at=0 n=2 text=\xe3\x81\x86\xe3\x81\x99\xe3\x81\x8f\xe3\x82\x8c\xe3\x81\xaa\xe3\x81\x84")==1&&Count("ruby=")==1,"the reading comes from the engine's own list, over both characters of its word");m.Free();}
+  Logs.clear();{Chain m;m.Add(0x89c4,0,0,24,24,true,"\x89\xc4");m.Type();Check(AllHidden()&&Count("body=")==1&&!Count("ruby="),"a word that is not in the list is never said as its own reading");m.Free();}}
+ {// 人 read two ways in one line: each word is meant for one place, and the engine drops both once they are drawn, before the line is typed
+  List({"\x90\x6c","\x82\xd0\x82\xc6","\x90\x6c","\x82\xb6\x82\xf1"},1);Logs.clear();Drew.clear();Chain m;
+  Listed[0].at[8]=1;m.Add(0x906c,0,0,24,24,true,"\x90\x6c");m.Add(0x82c6,24,0);Listed[1].at[8]=1;m.Add(0x906c,48,0,24,24,true,"\x90\x6c");Head.at[9]=0;m.Type();
+  Check(Count("at=0 n=1 text=\xe3\x81\xb2\xe3\x81\xa8")==1&&Count("at=2 n=1 text=\xe3\x81\x98\xe3\x82\x93")==1,"each place keeps the reading the engine took for it");m.Free();}
+ {// what stands in the list cannot be read
+  for(const char *bad:{(const char *)16,"\x81\x01\xff"}){List({"\x82\xa0",bad});Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0,24,24,true,"\x82\xa0");m.Add(0x82a2,24,0);m.Type();
+   Check(AllHidden()&&Count("body=")==1&&!Count("ruby="),"a reading that cannot be read is left out, the line itself is said");m.Free();}
+  BgiBody::Words=0;Logs.clear();Chain m;m.Add(0x82a0,0,0,24,24,true,"\x82\xa0");m.Type();Check(Count("body=")==1&&!Count("ruby="),"a build whose list was not found says no reading");m.Free();}
  {// MeguLit ended without taking its control file along
   host_connected=false;Logs.clear();Drew.clear();Chain m;m.Add(0x82a0,0,0);m.Type();Check(NoneHidden()&&Logs.empty()&&!EngineBody::Control(),"nobody listens: the game draws its dialogue");m.Free();
   host_connected=true;Drew.clear();Chain n;n.Add(0x82a0,0,0);n.Type();Check(AllHidden(),"connected again: hidden again");n.Free();}

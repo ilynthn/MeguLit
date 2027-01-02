@@ -80,8 +80,13 @@ function inlineCommands(text){return text.replace(/%(?!l)[a-z][^;%\r\n]{0,40};/g
    (%p-1; %fMS ゴシック; %fuser;) and #rrggbb; / #;, RPG Maker / Wolf escapes (\C[2] \V[1] \n \.), Unity / TMP rich tags
    (<color=#f00> </b> <size=30>), KAG inline tags ([r] [l] [p] [font size=30]). %l groups are left to inlineAlternatives. */
 const MARKUP_TAG=/^(?:r|l|p|er|cm|ct|wait|font|resetfont|style|resetstyle|nowait|endnowait|locate|indent|endindent|delay|w|wc)$/i;
+/* 2027-01-02 (うたわれるもの 散りゆく者への子守唄（传颂之物）: 「『{W4}お{W4}や{W4}す{W6}み…』」 stood in the reader, its wait codes between every two characters): what its
+   scripts put in braces is {W4} a wait, {c5} … {c-1} a colour and its end, {i1} a small picture, {g0} the picture of a key. Only these, as the scripts write
+   them: a brace with anything else in it is the line's own. */
+const BRACE_CODE=/\{(?:[Wig]\d{1,3}|c-?\d{1,3})\}/g;
 function engineMarkup(text){if(typeof text!=='string'||!text)return text;let out=inlineCommands(text);
  out=out.replace(/\\[A-Za-z]{1,3}(?:\[[^\]\r\n]{0,20}\])?|\\[.|!><^{}]/g,'');
+ out=out.replace(BRACE_CODE,'');
  // Use the renderer's tag list, including line breaks and literal noparse spans.
  if(out.includes('<'))out=require('./rich-text.cjs').stripRichText(out);
  out=out.replace(/\[([a-z]+)(?:\s[^\[\]\r\n]{0,60})?\]/gi,(m,tag)=>MARKUP_TAG.test(tag)?'':m);

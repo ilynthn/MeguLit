@@ -414,17 +414,18 @@
   const lookupDrag=Number(document.querySelector('.megulit-selection-card[data-lookup-drag]')?.dataset.lookupDrag)||0;
   const dragKey=lookupDrag?`lookup:${lookupDrag}:${menuOpen}:${innerWidth}:${innerHeight}:${scale}`:'';
   if(dragKey&&last===dragKey)return;
-  /* no line on show, the window still up for the next one (services/reader.cjs syncDialogSurface): what #reader-base holds is not painted
+  /* no line on show, the window still up for the next one (services/reader.cjs syncDialogSurface): the sentence windows in #reader-host are not painted
      (host-surface.css), so a press where it stood is the game's */
   const away=document.body?.classList.contains('megulit-dialog-hidden')&&!menuOpen;
   const clipRects=new Map();
   /* 2026-12-26 (maintainer): what a click on an option's text does is one switch for every engine (choiceTextToGame). On: the option is the
      game's to pick. Off: its words are looked up like a line's, everything else of it is still the game's. An option the engine types as
-     a line of its message window (智代アフター（智代后日谈）: hookLineChoices, core/hook-native.cjs) is no different */
+     a line of its message window (智代アフター（智代后日谈）: hookLineChoices, core/hook-native.cjs), or whose hidden text is drawn from the
+     engine's own report (art-text.js: Ren'Py), is no different */
   const looks=document.body?.classList.contains('megulit-choice-look'),pickedLine=!looks&&document.body?.classList.contains('megulit-line-choice');
   /* the game's own buttons under a translation that found no place clear of them (text-place.js clipAt): painted there, the press is the game's */
   const keys=bound?(window.__megulitChinese?.gameButtonBoxes?.()||[]).map(([x,y,w,h])=>({x:Math.floor(x*scale),y:Math.floor(y*scale),right:Math.ceil((x+w)*scale),bottom:Math.ceil((y+h)*scale)})):[],onKeys=[],edges=[];
-  if(bound)for(const node of document.querySelectorAll(NODES)){if(node.closest('body.megulit-choice-covers-line .sentence-window:not(.megulit-island-page),body.megulit-choice-only .sentence-window:not(.megulit-island-page)')||away&&node.closest('#reader-base'))continue;if(!watched.has(node)){resize.observe(node);watched.add(node);}
+  if(bound)for(const node of document.querySelectorAll(NODES)){if(node.closest('body.megulit-choice-covers-line .sentence-window:not(.megulit-island-page),body.megulit-choice-only .sentence-window:not(.megulit-island-page)')||away&&node.closest('#reader-host .sentence-window'))continue;if(!watched.has(node)){resize.observe(node);watched.add(node);}
    const contents=node.matches('.megulit-page-lines>div,.megulit-cn-output');
    if(node.closest('[hidden]')||contents&&!node.firstChild||node.matches('.megulit-cn-output')&&node.querySelector('.megulit-translation-char'))continue;
    const style=getComputedStyle(node),isMenu=node.matches(MENUS);
@@ -444,7 +445,7 @@
    const relay=!lookup&&node.matches('.megulit-backlog');
    if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);
     if(!isMenu&&node.closest('.sentence-window'))texts.push({x:Math.floor(Math.min(x,room?.x??x)*scale),y:Math.floor(Math.min(y,room?.y??y)*scale),right:Math.ceil(Math.max(right,room?.right??right)*scale),bottom:Math.ceil(Math.max(bottom,room?.bottom??bottom)*scale)});
-    const words=bound&&!isMenu&&!!node.closest('.megulit-cn-output'),picks=words||pickedLine&&!isMenu&&node.closest('.sentence-window')?{pass:true,toGame:true,line:true}:{};
+    const words=bound&&!isMenu&&!!node.closest('.megulit-cn-output'),picks=words||!isMenu&&(pickedLine&&node.closest('.sentence-window')||!looks&&node.closest('.megulit-art-item[data-choice]'))?{pass:true,toGame:true,line:true}:{};
     /* 2026-12-27 (maintainer): a translation is there to be read. It is painted and keeps the wheel where it scrolls; every press on it, on its
        words as on the edge round them, is the game's */
     if(words){
@@ -465,7 +466,7 @@
    if(looks)for(const node of document.querySelectorAll('.megulit-choice:not(.megulit-choice-original) .megulit-choice-jp,.megulit-choice-original .megulit-choice-source,.megulit-choice-jp rt,#megulit-place-extras .megulit-place-choice span'))for(const r of node.getClientRects()){
     const x=Math.floor(Math.max(0,r.left)*scale),y=Math.floor(Math.max(0,r.top)*scale),right=Math.ceil(Math.min(innerWidth,r.right)*scale),bottom=Math.ceil(Math.min(innerHeight,r.bottom)*scale);
     if(right>x&&bottom>y&&regions.length<250)regions.push({x,y,width:right-x,height:bottom-y,menu:false});}
-   for(const node of document.querySelectorAll('.megulit-art-item .megulit-art-cn,.megulit-form-label span,.megulit-art-reading,.megulit-art-column-reading,.megulit-choice rt,.megulit-choice-cn,.megulit-choice-original .megulit-choice-jp,.megulit-choice-buttons rt,#megulit-place-extras span,#megulit-page-ahead>i,.megulit-xp-note')){const r=node.getBoundingClientRect();if(!r.width||!r.height||regions.length>=250)continue;const x=Math.max(0,r.left-8),y=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+8),bottom=Math.min(innerHeight,r.bottom+6);if(node.closest('#megulit-page-ahead')&&right>x&&bottom>y)texts.push({x:Math.floor(x*scale),y:Math.floor(y*scale),right:Math.ceil(right*scale),bottom:Math.ceil(bottom*scale)});if(right>x&&bottom>y)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil((right-x)*scale),height:Math.ceil((bottom-y)*scale),menu:false,toGame:handOn&&!!node.closest('.megulit-choice-layer,.megulit-place-choice')||!!node.closest('#megulit-page-ahead'),.../* room for a text that is not there yet: nothing of MeguLit's to click, the press is the game's */(node.closest('#megulit-page-ahead')?{empty:true}:{}),pass:true});}}/* 2026-12-18 cover mode (#2545 review): the frame is painted (it must be inside the window region) but takes no click, so a click
+   for(const node of document.querySelectorAll('.megulit-art-item .megulit-art-cn,.megulit-form-label span,.megulit-art-reading,.megulit-art-column-reading,.megulit-choice rt,.megulit-choice-cn,.megulit-choice-original .megulit-choice-jp,.megulit-choice-buttons rt,#megulit-place-extras span,#megulit-page-ahead>i,.megulit-xp-note')){const r=node.getBoundingClientRect();if(!r.width||!r.height||regions.length>=250)continue;const x=Math.max(0,r.left-8),y=Math.max(0,r.top-6),right=Math.min(innerWidth,r.right+8),bottom=Math.min(innerHeight,r.bottom+6);if(node.closest('#megulit-page-ahead')&&right>x&&bottom>y)texts.push({x:Math.floor(x*scale),y:Math.floor(y*scale),right:Math.ceil(right*scale),bottom:Math.ceil(bottom*scale)});if(right>x&&bottom>y)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil((right-x)*scale),height:Math.ceil((bottom-y)*scale),menu:false,toGame:handOn&&!!node.closest('.megulit-choice-layer,.megulit-place-choice,.megulit-art-item[data-choice]')||!!node.closest('#megulit-page-ahead'),.../* room for a text that is not there yet: nothing of MeguLit's to click, the press is the game's */(node.closest('#megulit-page-ahead')?{empty:true}:{}),pass:true});}}/* 2026-12-18 cover mode (#2545 review): the frame is painted (it must be inside the window region) but takes no click, so a click
    on its blank part, or between its lines, reaches the game as it would without the frame; the reader's words and lines above are
    regions of their own. A page of full-screen text reports the frame's lines, not the page */if(bound){const shapes=window.__megulitChinese?.coverFrameShapes?.();for(const r of shapes?.paint||[]){const x=Math.max(0,r.left),y=Math.max(0,r.top),right=Math.min(innerWidth,r.right),bottom=Math.min(innerHeight,r.bottom);if(right>x&&bottom>y&&regions.length<250)regions.push({x:Math.floor(x*scale),y:Math.floor(y*scale),width:Math.ceil(right*scale)-Math.floor(x*scale),height:Math.ceil(bottom*scale)-Math.floor(y*scale),menu:false,pass:shapes.grab!==true,toGame:shapes.grab!==true});}}
   /* the place of a reading over characters that have none: painted when one arrives, the game's until then */

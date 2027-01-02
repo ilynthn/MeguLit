@@ -22,17 +22,19 @@ function config(root, id, crypt) {
 }
 /* 同一个地址、同一个账号再加一次还是原来那条，库里的作品接得上；replace 是换了地址或密码的那一条 */
 function save(root, input, crypt, { label, replace = '' }) {
-  const next = remote.settings(input), same = list(root).filter(one => one.protocol === next.protocol);
+  const next = remote.settings(input), same = remote.list(root, Object.keys(KINDS), { every: true }).filter(one => one.protocol === next.protocol);
   const known = same.find(one => one.id === replace) || same.find(one => { try { const had = config(root, one.id, crypt); return had.address === next.address && had.username === next.username; } catch { return false; } });
   let name = known?.name || label;
   for (let at = 2; !known && same.some(one => one.name === name); at++) name = label + ' ' + at;
   if (known) opened.delete(known.id);
   return remote.save(root, { ...next, name }, crypt, known?.id || '');
 }
+/* 地址或登录在别处改过了：下次用时重新读 */
+function forget(id) { opened.delete(id); require('./media-server.cjs').forget(id); return { forgotten: true }; }
 function remove(root, id) {
-  opened.delete(id); require('./media-server.cjs').forget(id);
+  forget(id);
   try { remote.remove(root, id); } catch { throw Error('VIDEO_SERVER_GONE'); }
   return { removed: true };
 }
 
-module.exports = { list, kind, of, config, save, remove };
+module.exports = { list, kind, of, config, save, forget, remove };

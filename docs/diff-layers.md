@@ -72,7 +72,7 @@ MeguLitHook 是所有游戏共用的内核。会因游戏而异的行为全部�
 
 引擎识别结果（如 `Unity (Utage)`）或作品 Seed 的 `ext.framework` 可指定同目录下声明 `parent` 的框架差分。它位于父引擎和作品之间，记录为 `engine-<框架>`。
 
-作品 Seed 写了 `ext.engineLayout:true` 时，引擎端报出排版（`layoutReady`）后位置和字色改由引擎的画字层给出：叠加顺序是引擎层、作品 Seed（记为 `seed-engine-layout`）、`engine-uncalibrated`，本机校准和用户开关仍在上面。没报出排版时照 Seed 原样。Unity 的钩子直接跟着文字组件走，不用等 `layoutReady`，写了这一项的作品（蒼の彼方のフォーリズム（苍之彼方的四重奏））从第一句起就走这条路。
+作品 Seed 写了 `ext.engineLayout:true` 时，引擎端报出排版（`layoutReady`）后位置和字色改由引擎的画字层给出：叠加顺序是引擎层、作品 Seed（记为 `seed-engine-layout`）、`engine-uncalibrated`，本机校准和用户开关仍在上面。没报出排版时照 Seed 原样。没开过游戏的骨架 Seed（作品层 `settings` 为空，或 `ext.adapter.tool` 是 `megulit-adapter skeleton`）设置全都等于引擎本来就用的值时（只写了是哪部作品，没量过怎么读、怎么藏），引擎文件又有 `uncalibratedReady`，就当作写了这一项；版本层只有地址表（`draw.engineTable`）的也算，除非引擎文件写了 `tableReads`（MAGES：有表就读就藏）。Unity 的钩子直接跟着文字组件走，不用等 `layoutReady`，写了这一项的作品（蒼の彼方のフォーリズム（苍之彼方的四重奏））从第一句起就走这条路。
 
 - 本机退档永远在最上面：哪一层出问题，这台电脑都会记下来并在 Alt+T 提示可以手动切读模式
 - 数组整组替换，不合并；`null` 表示交给内核原有判断
