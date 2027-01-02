@@ -19,15 +19,15 @@ const durationSource=read('detail-sessions.js').split(/\r?\n/);
 const durationStart=durationSource.findIndex(line=>line.startsWith('export function durHTML'));
 const durHTML=vm.runInNewContext(durationSource.slice(durationStart,durationStart+2).join('\n').replace('export ','')+'\ndurHTML');
 /* the template calls the real workTags (web/library-filters.js) and the real head (web/detail-head.js); loaded once before the first hero() */
-let workTags,head;
+let workTags,head,talkTab;
 async function loadModules(){
  const url=file=>require('node:url').pathToFileURL(path.join(web,file)).href;
- ({workTags}=await import(url('library-filters.js')));head=await import(url('detail-head.js'));
+ ({workTags}=await import(url('library-filters.js')));head=await import(url('detail-head.js'));({talkTab}=await import(url('talk-door.js')));
 }
 function hero(locale,title,kind='pending',{learningMode=true,startTab=''}={}){
  const context={main:{},info:{developer:'Studio Sample'},game:{id:'g1',title,available:true,engine:'KiriKiri',readingSeconds:137520,characters:412906,learnedWords:1284,lastPlayedAt:1797000000,aliases:['海市蜃楼之馆 中文名']},data:{counts:{sessions:57}},learningMode,startTab,locale,embed:{kind},hook:'未测',
   esc:s=>String(s??''),cover:()=>'<div class="cover"></div>',icon:()=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 9 6-9 6Z"/></svg>',relativeTime:()=>'3 天前',originalLabel:()=>original[locale],zeroLatencyLabel:()=>zero[locale],zeroActivityLabel:()=>'',
-  localeToggleHTML,versions:[],launchReason:()=>'',launchShort:()=>'',launchRestorable:()=>false,durHTML,number:String,workTags,detailHeadHTML:head.detailHeadHTML,detailTabsHTML:head.detailTabsHTML,detailStickyHTML:head.detailStickyHTML};
+  localeToggleHTML,versions:[],launchReason:()=>'',launchShort:()=>'',launchRestorable:()=>false,durHTML,number:String,workTags,talkTab,detailHeadHTML:head.detailHeadHTML,detailTabsHTML:head.detailTabsHTML,detailStickyHTML:head.detailStickyHTML};
  // The production slots, labels and head are used without starting the app or a game
  vm.runInNewContext(helpers+'\nconst w=labels[locale];'+headLines,context);
  return context.main.innerHTML;

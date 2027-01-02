@@ -63,6 +63,8 @@ export function setForumFilter(patch){filter={...filter,...patch};screen={name:'
 export function openForumThread(id){filter={tag:'',game:'',engine:'',mine:false};screen={name:'thread',id:String(id)};}
 /* 今日的「发帖」：没登录先开登录框，登录后才进发帖页 */
 export function openForumCompose(){filter={tag:'',game:'',engine:'',mine:false};screen={name:'compose',id:''};}
+/* the new 交流 (talk-view.js) in the title bar's ‹ ›: which of its views to open next (leaderboard-view.js) */
+let talkAt=null;export function openTalkAt(state){talkAt=state||null;}
 export const forumFilter=()=>({...filter});
 export function errorText(error,locale){const w=forumWords(locale),code=String(error?.message||error||'').replace(/^FORUM_/,'');return w[code]||pictureWords(locale)[code]||w.offline;}
 function when(t,locale){if(!t)return '';const d=new Date(t*1000),diff=(Date.now()-d.getTime())/1000,rtf=new Intl.RelativeTimeFormat(locale==='zh'?'zh-CN':locale==='ja'?'ja-JP':'en',{numeric:'auto'});
@@ -146,7 +148,13 @@ function composeHTML(signedIn,ctx){
 }
 
 /* page: the .leaderboard-page element; its .lb-subrow and .lb-body are ours while the tab is open */
-export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,avatarHTML,person,emptyState,side=async()=>'',bindSide=()=>{},bindPeople=()=>{}}){
+export async function mountForum(page,{api,locale,esc,toast,isCurrent=()=>true,avatarHTML,person,emptyState,side=async()=>'',bindSide=()=>{},bindPeople=()=>{},...more}){
+ const back=talkAt;talkAt=null;
+ /* a relay with 0050_forum_social.sql gets the new 交流; an older one keeps the list below, with nothing of the new parts */
+ const talk=await api('forum_talk').catch(()=>null);if(!isCurrent())return;
+ if(talk?.ready){const start=back||(screen.name==='thread'?{name:'thread',id:screen.id}:screen.name==='compose'?{name:'home',compose:true}:filter.game?{name:'work',title:filter.game,key:filter.key||'',id:filter.work||''}:null);filter={tag:'',game:'',engine:'',mine:false};screen={name:'list',id:''};
+  const {mountTalk}=await import('./talk-view.js');if(!isCurrent())return;
+  return mountTalk(page,{api,locale,esc,toast,isCurrent,avatarHTML,person:(a,inner)=>person({...a,me:a.mine},inner,esc),side,bindSide,bindPeople,...more},talk,start);}
  const w=forumWords(locale),sub=page.querySelector('.lb-subrow'),body=page.querySelector('.lb-body');
  const ctx={w,esc,locale,avatarHTML,emptyState,images:{},person:(a,inner)=>person({...a,me:a.mine},inner,esc)};
  let listPage=0,seq=0,nav=null,listTop=0,flying=[];

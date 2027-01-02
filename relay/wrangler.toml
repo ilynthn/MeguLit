@@ -146,6 +146,19 @@ type = "ratelimit"
 namespace_id = "1009"
 simple = { limit = 120, period = 60 }
 
+# 交流: likes, follows, hides and read marks, and searches, per account (src/forum-social.js); each would cost a D1 row otherwise
+[[unsafe.bindings]]
+name = "RL_FORUM_MARK"
+type = "ratelimit"
+namespace_id = "1012"
+simple = { limit = 60, period = 60 }
+
+[[unsafe.bindings]]
+name = "RL_FORUM_SEARCH"
+type = "ratelimit"
+namespace_id = "1013"
+simple = { limit = 20, period = 60 }
+
 # 2026-11-27 website (read-only session) sync reads, per account: no D1 row per request
 [[unsafe.bindings]]
 name = "RL_SYNC_GET"

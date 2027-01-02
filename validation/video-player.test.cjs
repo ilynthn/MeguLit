@@ -421,7 +421,7 @@ test('m3u8 也能放；库里有「影视」这一类，详情页接着看', { s
   assert.match(await edge.evaluate("document.querySelector('.lm-card.is-book .lm-meta').textContent"), /影视.*看到/);
   await edge.evaluate("document.querySelector('.lm-card [data-open-book^=\"video:\"]').click()");
   await until("!!document.querySelector('.lm-detail .vd .dh-primary')", '详情页');
-  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('[data-vd-tab]')].map(b=>b.textContent)"), ['作品资料', '关联单词', '收录句子']);
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('[data-vd-tab]:not([hidden])')].map(b=>b.textContent)"), ['作品资料', '关联单词', '收录句子']);
   await edge.evaluate("document.querySelector('.vd .dh-primary').click()");
   await until(`${V}?.currentTime>1`, '从详情页接着看');
   await edge.evaluate("window.__megulitTest.navigate('library')"); await until("!document.querySelector('.vp')", '去别的页面播放器就关');

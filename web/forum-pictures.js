@@ -25,16 +25,20 @@ async function encode(file){
  return await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result));r.onerror=()=>reject(Error('IMAGE_INVALID'));r.readAsDataURL(blob);});
 }
 /* root: the compose box (paste and drop land anywhere in it). Returns {ids(), busy(), clear()}. */
-export function mountTray(root,{api,locale,toast,esc}){
+/* later: nothing is uploaded until send() (talk-compose.js); send() gives the ids, or throws with the reason on that picture */
+export function mountTray(root,{api,locale,toast,esc,later=false}){
  const t=pictureWords(locale),tray=root.querySelector('[data-forum-pics]'),list=tray.querySelector('[data-pic-list]'),input=tray.querySelector('[data-pic-input]');
  let items=[];
  const paint=()=>{list.innerHTML=items.map((it,i)=>`<li class="forum-pic is-${it.state}"><img src="${it.preview}" alt=""><span class="forum-pic-state">${it.state==='uploading'?t.checking:it.state==='error'?esc(t[it.error]||t.IMAGE_INVALID):''}</span><button type="button" class="forum-pic-x" data-pic-remove="${i}" aria-label="${t.remove}">×</button></li>`).join('');
   list.hidden=!items.length;list.querySelectorAll('[data-pic-remove]').forEach(b=>b.onclick=()=>{const it=items[Number(b.dataset.picRemove)];items=items.filter(x=>x!==it);paint();});};
+ async function upload(it){const r=await api('forum_image',{data:it.preview});if(!r?.id)throw Error('IMAGE_INVALID');it.id=r.id;it.state='ok';}
+ async function send(){for(const it of [...items])if(it.state==='ready'||it.state==='error'&&it.preview.startsWith('data:image/webp')){it.state='uploading';paint();
+   try{await upload(it);}catch(error){it.state='error';it.error=String(error?.message||error||'').replace(/^FORUM_/,'');paint();throw error;}paint();}return items.filter(i=>i.state==='ok').map(i=>i.id);}
  async function add(files){
   const images=[...files].filter(f=>f&&/^image\//.test(f.type));if(!images.length){if(files.length)toast(t.notImage);return;}
   for(const file of images){if(items.length>=MAX){toast(t.full);break;}
    const it={state:'uploading',preview:'',id:'',error:''};items.push(it);
-   try{it.preview=await encode(file);paint();const r=await api('forum_image',{data:it.preview});if(!r?.id)throw Error('IMAGE_INVALID');it.id=r.id;it.state='ok';}
+   try{it.preview=await encode(file);if(later)it.state='ready';else{paint();await upload(it);}}
    catch(error){it.state='error';it.error=String(error?.message||error||'').replace(/^FORUM_/,'');if(!it.preview)it.preview='data:image/gif;base64,R0lGODlhAQABAAAAACw=';}
    if(items.includes(it))paint();}
  }
@@ -44,7 +48,7 @@ export function mountTray(root,{api,locale,toast,esc}){
  root.addEventListener('dragleave',e=>{if(!root.contains(e.relatedTarget))tray.classList.remove('is-drop');});
  root.addEventListener('drop',e=>{tray.classList.remove('is-drop');const files=[...(e.dataTransfer?.files||[])];if(files.length){e.preventDefault();add(files);}});
  paint();
- return {ids:()=>items.filter(i=>i.state==='ok').map(i=>i.id),busy:()=>items.some(i=>i.state==='uploading'),failed:()=>items.some(i=>i.state==='error'),clear:()=>{items=[];paint();},busyText:t.busy};
+ return {send,ids:()=>items.filter(i=>i.state==='ok').map(i=>i.id),busy:()=>items.some(i=>i.state==='uploading'),failed:()=>items.some(i=>i.state==='error'),clear:()=>{items=[];paint();},busyText:t.busy};
 }
 /* pictures shown under a post or reply; data URLs from the bridge (forum_get pictures) */
 /* (user) up to sixteen per post: four tiles at most; with more, the fourth darkens and says +n (the ones not shown) */

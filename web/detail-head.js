@@ -147,11 +147,11 @@ const nameHTML = (title, esc) => {
 /* the tabs of every work's page, in one order (2026-12-16, owner: one detail page for games, novels and manga), drawn as the
    library's segmented control (.mg-seg, 2026-12-17);
    a page passes those that have something for its kind. tabs: [{id, label, value?}], value is what the page's own attribute holds */
-const TAB_ORDER = ['overview', 'activity', 'sessions', 'words', 'sentences', 'progress', 'archive', 'memories', 'flowchart'];
+const TAB_ORDER = ['overview', 'discuss', 'activity', 'sessions', 'words', 'sentences', 'progress', 'archive', 'memories', 'flowchart'];
 export function detailTabsHTML({ esc, tabs, current, attr = 'data-detail-tab', className = '' }) {
   const shown = tabs.filter(tab => TAB_ORDER.includes(tab.id)).sort((a, b) => TAB_ORDER.indexOf(a.id) - TAB_ORDER.indexOf(b.id));
   return `<div class="settings-page-tabs detail-tabs mg-seg ${className}" role="tablist">${shown.map(tab =>
-    `<button type="button" role="tab" ${attr}="${esc(tab.value ?? tab.id)}" aria-selected="${tab.id === current}">${esc(tab.label)}</button>`).join('')}</div>`;
+    `<button type="button" role="tab" ${attr}="${esc(tab.value ?? tab.id)}" aria-selected="${tab.id === current}"${tab.hidden ? ' hidden' : ''}>${esc(tab.label)}</button>`).join('')}</div>`;
 }
 
 function iconsHTML({ settings, info, favorite = true }, esc, words, sticky = false) {

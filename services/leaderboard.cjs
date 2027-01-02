@@ -219,7 +219,7 @@ function join(root,{name,shareGames=false,consent,requireAccount=false}={},optio
 
 /* ---- network -------------------------------------------------------------------------------------------------- */
 async function call(url,init,fetcher,who=null,raw=false){
- const headers={'user-agent':'MeguLit',...(init.body&&!init.type?{'content-type':'application/json'}:{}),...(init.type?{'content-type':init.type}:{})};
+ const headers={'user-agent':'MeguLit',...(init.body&&!init.type?{'content-type':'application/json'}:{}),...(init.type?{'content-type':init.type}:{}),...init.headers};
  if(who){let token='';try{token=who.token();}catch{}if(token)headers.authorization='Bearer '+token;}
  /* 2026-11-13 (每周热词 · 短句 said 连不上 while the rest worked): the Cloudflare host rate-limits a whole IP (error 1015,
     HTTP 429) after a burst of page prefetches. A GET to one of the two built-in relay hosts that is refused that way, or
@@ -565,7 +565,7 @@ const avatarId=v=>AVATAR_ID.test(String(v||''))?v:null;
 async function socialCall(root,method,route,body,options={},needLogin=true){
  const c=config(root,options.env,options);if(!c.configured)return {state:'not-configured'};
  const who=identity(root,options);if(needLogin&&!who)return {state:'login'};
- return call(c.base+route,{method,body:body===undefined?undefined:JSON.stringify(body)},options.fetch||fetch,who);
+ return call(c.base+route,{method,body:body===undefined?undefined:JSON.stringify(body),headers:options.headers},options.fetch||fetch,who);
 }
 /* your own profile as the relay has it ({joined,pid,public,hidden,bio,favorites}) */
 async function profileGet(root,options={}){

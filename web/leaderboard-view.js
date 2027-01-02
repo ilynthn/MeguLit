@@ -12,7 +12,7 @@ import {rankTitle,SCHOOLS,elementName} from './reader-class.js';
 /* 2026-11-12 转职: each reader's level, element and rank under the name, as the relay reports them */
 const rankTag=(e,esc)=>{if(!(e?.level>0))return '';const l=String(document.documentElement.lang||'zh'),loc=l.startsWith('ja')?'ja':l.startsWith('en')?'en':'zh',el=SCHOOLS[e.element]?e.element:'';return `<small class="lb-rank-tag"${el?` style="--c:${SCHOOLS[el].color}"`:''}>${facts(['Lv.'+e.level,el&&elementName(el,loc),rankTitle(e.level,loc,el)],esc)}</small>`;};
 /* #117 交流 tab */
-import {mountForum,forumWords,forumSubRow,forumTools,openForumThread,openForumCompose} from './forum-view.js';
+import {mountForum,forumWords,openForumThread,openForumCompose,openTalkAt} from './forum-view.js';
 /* 2027-01-01 今日: the page the community opens on; 日报 lives here now */
 import {mountFront,mountWords,frontSkeleton,readingHTML} from './community-front.js';
 import {pageNav} from './page-nav.js';
@@ -113,6 +113,11 @@ function underline(name,items,current,w){return `<div class="lb-tabs mg-subnav-t
 const EMBLEM={empty:'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 12h20a6 6 0 0 1 6 6v20H16a6 6 0 0 1-6-6z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 20h14M16 26h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M36 10l1.2 2.6L40 14l-2.8 1.4L36 18l-1.2-2.6L32 14l2.8-1.4z" fill="currentColor"/></svg>',
  pending:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="14" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M24 16v9l6 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
  people:'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="19" cy="18" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 38c1.5-7 6-10 11-10s9.5 3 11 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M31 13a5 5 0 0 1 0 10M34 29c3 1.5 5 4.5 6 9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>'};
+/* how many read this work this week, from the same answer as 阅读榜 › 按游戏; 0 when it is not on it */
+let gamesRead=null;
+export async function readersOf(api,title){const key=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
+ gamesRead||=api('leaderboard_view',{tab:'board',period:'week',metric:'games',game:''}).catch(()=>{gamesRead=null;return null;});
+ return (await gamesRead)?.board?.games?.find(g=>key(g.title)===key(title))?.readers||0;}
 export function emptyState(kind,title,hint=''){return `<div class="lb-empty-state"><span class="lb-empty-emblem">${EMBLEM[kind]||EMBLEM.empty}</span><p class="lb-empty-title">${title}</p>${hint?`<p class="lb-empty-hint">${hint}</p>`:''}</div>`;}
 const MEDAL={1:'gold',2:'silver',3:'bronze'};
 /* 我的数据: this PC's numbers for the period, one quiet strip of figures (not a wall of tiles) */
@@ -242,7 +247,7 @@ export function leaderboardHTML(data,locale,esc){
  /* 作品榜: own sub row (the source switch) and body; no account needed */
  if(CHART_BOARDS.includes(view.tab)){const board=view.tab,source=view.sources[board];return page(topRow(w,board),chartControls(board,source,data,w,esc,locale),data?chartsHTML({...data,board,source},locale,esc):'<div class="lb-loading"><span class="spinner"></span></div>');}
  /* E393/E402 loading: the same rows as the tab being loaded, with a spinner in the body */
- if(!data){const tab=view.tab||'front';if(tab==='front')return page(topRow(w,tab),'',frontSkeleton());return page(topRow(w,tab,tab==='forum'?forumTools(locale):''),tab==='board'?boardControls(w):tab==='hot'?hotControls(null,w,esc,locale):tab==='forum'?forumSubRow(locale,esc):`<p class="lb-subrow-caption">${w.followSub}</p>`,'<div class="lb-loading"><span class="spinner"></span></div>');}
+ if(!data){const tab=view.tab||'front';if(tab==='front')return page(topRow(w,tab),'',frontSkeleton());return page(topRow(w,tab,''),tab==='board'?boardControls(w):tab==='hot'?hotControls(null,w,esc,locale):tab==='forum'?'':`<p class="lb-subrow-caption">${w.followSub}</p>`,'<div class="lb-loading"><span class="spinner"></span></div>');}
  if(!data.configured)return page(topRow(w,'board'),segmented('period',PERIODS,view.period,w),`<section class="cm-notice leaderboard-notice"><p class="cm-notice-title">${w.notReady}</p><p class="cm-notice-text">${w.notReadyText}</p></section>${localHTML(data,w,locale,esc)}`);
  const tab=['hot','follow'].includes(data.tab)?data.tab:'board';
  /* E397 关注: people you follow, then 同好 */
@@ -324,12 +329,13 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   const next=()=>{const v=queue.shift();if(!v||token!==prefetching||!isCurrent())return;load(v).then(d=>{if(!cache.has(keyOf(v)))cache.set(keyOf(v),JSON.stringify(d));}).catch(()=>{}).finally(()=>setTimeout(next,120));};
   setTimeout(next,300);setTimeout(next,450);};
  /* #117 交流 owns the sub row and body; the top row (and its switch) stay the same */
- const forum=async()=>{const visit=seq,w2=words(locale),html=page(topRow(w2,'forum',forumTools(locale)),forumSubRow(locale,esc),'<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
+ const forum=async()=>{const visit=seq,w2=words(locale),html=page(topRow(w2,'forum',''),'','<div class="lb-loading"><span class="spinner"></span></div>');if(!soft(html))main.innerHTML=html;main.dataset.lbTab='forum';main.classList.add('lb-instant');painted=true;bind();
   await mountForum(main.querySelector('.leaderboard-page'),{api,locale,esc,toast,isCurrent:()=>visit===seq&&isCurrent()&&view.tab==='forum',avatarHTML,person:personButton,emptyState,
    /* beside the list: what people read, the same answer as 阅读榜 › 按游戏 */
    side:async()=>{const gv={...view,tab:'board',period:'week',metric:'games',game:''},k=keyOf(gv);if(!cache.has(k))cache.set(k,JSON.stringify(await load(gv)));return worksRail({works:JSON.parse(cache.get(k)).board?.games},'',w2,esc,8);},
    bindSide:el=>{el.querySelectorAll('[data-lb-game-id]').forEach(b=>b.onclick=()=>openGame?.(b.dataset.lbGameId));el.querySelectorAll('[data-lb-game]').forEach(b=>b.onclick=()=>go('board',{metric:'games',game:b.dataset.lbGame}));el.querySelectorAll('[data-lb-metric]').forEach(b=>b.onclick=()=>go('board',{metric:'games',game:''}));},
-   bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}})});};
+   bindPeople:(el,images)=>bindSocial(el,{api,locale,esc,toast,images:()=>images,openProfile,rerender:()=>{}}),
+   readers:async title=>readersOf(api,title),push:talk=>pageNav.push({tab:'forum',talk}),openWork:key=>{const at=key.indexOf(':');openWork?.({kind:key.slice(0,at),id:key.slice(at+1)});}});};
  /* 今日 and 热词 › 今日 fetch their own parts (community-front.js); only the frame is drawn here */
  const own=mount=>{const visit=seq,tab=view.tab,html=leaderboardHTML(null,locale,esc);if(!soft(html))main.innerHTML=html;main.dataset.lbTab=tab;main.classList.add('lb-instant');painted=true;bind();
   return mount(main.querySelector(':scope>.leaderboard-page'),{api,locale,esc,toast,lookup,openSettings,openWork,isCurrent:()=>visit===seq&&isCurrent()&&view.tab===tab,
@@ -398,9 +404,9 @@ export async function mountLeaderboard(main,{api,locale,esc,toast,isCurrent=()=>
   main.querySelectorAll('[data-lb-lookup]').forEach(b=>b.addEventListener('click',()=>lookup?.(b.dataset.lbLookup)));
   bindSocial(main,{api,locale,esc,toast,images:()=>({...(last?.avatars||{}),...(last?.social?.avatars||{})}),openProfile,rerender:()=>{if(isCurrent())render();}});
  };
- {const back=pageNav.take()?.state?.tab;if(back&&ALL_TABS.includes(back))view.tab=back;}
+ {const state=pageNav.take()?.state,back=state?.tab;if(back&&ALL_TABS.includes(back)){view.tab=back;openTalkAt(state.talk);}}
  pageNav.replace({tab:view.tab});
- pageNav.listen(state=>{if(!isCurrent()||!ALL_TABS.includes(state?.tab))return false;view.tab=state.tab;press('tab',view.tab);render();return true;});
+ pageNav.listen(state=>{if(!isCurrent()||!ALL_TABS.includes(state?.tab))return false;view.tab=state.tab;openTalkAt(state.talk);press('tab',view.tab);render();return true;});
  main.innerHTML=leaderboardHTML(null,locale,esc);
  await render();
 }

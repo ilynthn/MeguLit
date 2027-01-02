@@ -360,24 +360,49 @@ The profile stays hidden until you decide; a new report after a restore allows a
 npx wrangler d1 execute megulit-relay --remote --command "SELECT r.kind,r.reason,p.pid,datetime(r.created_at,'unixepoch') FROM profile_reports r JOIN profiles p ON p.id_hash=r.target WHERE p.hidden=1"
 ```
 
-### 交流 board (#117, `src/forum.js`, migration `0010_forum.sql`)
+### 交流 board (#117, `src/forum.js`, `src/forum-social.js`, migrations `0010_forum.sql`, `0050_forum_social.sql`)
 
 Anyone can read; writing needs a signed-in account (Bearer token). Shown name = the leaderboard nickname, else `#` and
 four hex characters of the account hash (never the e-mail).
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/forum?game=&engine=&tag=&mine=1&page=` | 20 per page, most recently active first; `tag` ∈ question / hook / guide / share / other |
-| GET | `/api/forum/:id` | the post and up to 200 replies (deleted replies keep only `{id,deleted,created}`) |
-| POST | `/api/forum` | `{title 2–60, body 1–4000, tag, game?, engine?}` |
-| POST | `/api/forum/:id/replies` | `{body 1–2000}` |
+| GET | `/api/forum?game=&engine=&tag=&mine=1&page=` | 20 per page, most recently active first; `tag` ∈ question / hook / guide / share / other. Also `work=<id>`, `sort=new\|hot`, `follow=1` (followed works and people), `saved=1`, `q=` (up to 40 characters, the 2000 most recently active posts), `adult=1` |
+| GET | `/api/forum/:id?adult=1` | the post and up to 200 replies (deleted replies keep only `{id,deleted,created}`; `floor` counts them too) |
+| POST | `/api/forum` | `{title? 2–60, body 1–4000, tag, game?, engine?, work?: {type, id}, progress?: {unit, value}, spoiler?, rating?: all\|adult, quotes?: [line]}` |
+| POST | `/api/forum/:id/replies` | `{body 1–2000, replyTo?: <reply id>, mention?: <post or reply id>, spoiler?, rating?, quotes?}` |
+| PATCH | `/api/forum/:id`, `/api/forum/:id/replies/:rid` | the author; any of those fields except pictures, `replyTo` and `mention` |
+| PUT, DELETE | `/api/forum/:id/marks/:kind`, `/api/forum/:id/replies/:rid/marks/:kind` | `kind` ∈ like / learned / save; answers the counts |
+| PUT, DELETE | `/api/works/:id/follow` | |
+| GET | `/api/notices?page=&adult=1`, `/api/notices?count=1` | replies to your posts and floors, and mentions, of the last 60 days; `count=1` answers only the unread number |
+| POST | `/api/notices/read` | `{ids?}`, all of them without `ids` |
+| GET, PUT, DELETE | `/api/forum/hides?post=<id>` or `?person=<a post or reply of theirs>` | GET lists what is hidden |
+| POST | `/api/forum/:id/report`, `/api/forum/:id/replies/:rid/report` | `{kind, reason?}`, `kind` as for profiles, or spoiler / adult |
 | DELETE | `/api/forum/:id`, `/api/forum/:id/replies/:rid` | the author, or the maintainer with header `x-megulit-admin: $ADMIN_TOKEN` |
 
 Checks, in order: limits (`forum-post` 5/h and `forum-reply` 30/h per account, `forum-day` 60/day per account,
 `forum-ip` 40/h per IP), lengths, a local filter (invisible characters, the short list of `src/forum-words.js`), then Workers AI (`FORUM_MODEL`, default Qwen 3) answering SAFE / ADULT / ABUSE / SPAM. A named
 reason is returned as `422 MODERATION_ADULT|ABUSE|SPAM`; if the model is missing, errors
 or gives no clear answer, text with a whole word of the nickname list waits (`503 MODERATION_UNAVAILABLE`) and the rest goes out.
-Deleting blanks the text in D1 (`deleted` 1 = author, 2 = maintainer); deleting the account blanks everything it wrote.
+Deleting blanks the text in D1 (`deleted` 1 = author, 2 = maintainer); deleting the account blanks everything it wrote and removes its
+marks, follows, notices, hides and reports.
+
+- **Work ids**: `v17` is a VNDB work, `b876` a Bangumi subject; `type` ∈ game / novel / comic / video. Progress: `unit` ∈ percent /
+  chapter / episode / volume, or done.
+- **Versions**: an app that knows all this sends `x-megulit-forum: 2`. Without it the answers are the old ones: a post without a title
+  gets the first 60 characters of its text, a spoiler reads "有剧透，更新后可看", an adult topic is absent (404).
+- **Adult topics** need `adult=1` (the app's 显示成人向) to be listed or opened. They have their own AI prompt: talking about adult works
+  passes, explicit text and anything sexual about minors does not, and with the AI silent they wait.
+- **Quotes**: at most 3 lines, 120 characters together, read by the AI apart from the text (`422 QUOTE_ADULT|ABUSE|SPAM`, `400 QUOTE_BLOCKED`).
+- **Lists** that are the same for everybody are kept 60 s in the Cache API. Search words are not stored, not logged and not part of a key.
+
+Reports: at `REPORT_THRESHOLD` (3) different accounts the post or reply is hidden (`deleted` 3, text and pictures kept) and waits in
+`moderation_queue` with kind `forum`. Remove it with the maintainer delete below. Nothing wrong with the post: show it again (the same
+people cannot report it a second time, so it takes three others to hide it again):
+
+```bash
+npx wrangler d1 execute megulit-relay --remote --command "UPDATE forum_posts SET deleted=0 WHERE id='<id>' AND deleted=3; UPDATE forum_replies SET deleted=0 WHERE id='<id>' AND deleted=3; UPDATE forum_reports SET settled=1 WHERE target='<id>'; UPDATE moderation_queue SET resolved_at=unixepoch() WHERE kind='forum' AND subject='<id>'"
+```
 
 Maintainer delete (set the key once with `npx wrangler secret put ADMIN_TOKEN`; without it LINK_SECRET is accepted):
 
@@ -391,7 +416,8 @@ Fixed windows in D1 (`RATE` in `src/worker.js`): 120 requests/min per IP overall
 and 20 per hour per install id; leaderboard reads 60/min; adaptation writes 30/hour, reads 120/hour; diagnostics uploads
 5/hour and downloads 30/hour per IP; avatar uploads 5/hour per user, avatar reads 600/min, reports 20/hour, hot
 words 60/min per IP; profile saves 30/hour, profile and follow reads 120/min, follow changes 60/hour per account;
-profile reports and objections 3/day each per account.
+profile reports and objections 3/day each per account; 交流 edits 30/hour, marks, follows and hides 60/min, searches 20/min,
+reports 10/day, per account.
 
 ## E562 adapter packs and desensitized probes
 

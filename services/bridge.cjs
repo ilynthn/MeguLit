@@ -622,7 +622,7 @@ function restoreWord(db,id) {
 /* The JMdict entry for a word met in reading: its dictionary form first, then the normalized form. */
 // E457 lookup_exact entries as dictionary-page rows: first spelling, all readings, one definition per line.
 function localEntries(result,query){return (result?.entries||[]).slice(0,20).map(e=>({spelling:e.spellings?.[0]||e.readings?.[0]||query,reading:(e.readings||[]).join(' · '),definition:(Array.isArray(e.definition_groups)&&e.definition_groups.length?e.definition_groups.map(g=>g.text):(e.definitions||[])).map(String).join('\n')})).filter(e=>e.definition);}
-async function lookupEntry(learning,base,key){for(const text of [...new Set([base,key].filter(Boolean))]){const result=await learning.request('lookup_exact',{text,start:0,end:[...text].length},'zh');const entry=result?.entries?.find(e=>require('./learning-insights.cjs').entryMatches(e,base,key));if(entry)return entry;}return null;}
+async function lookupEntry(learning,base,key,language='zh'){for(const text of [...new Set([base,key].filter(Boolean))]){const result=await learning.request('lookup_exact',{text,start:0,end:[...text].length},language);const entry=result?.entries?.find(e=>require('./learning-insights.cjs').entryMatches(e,base,key));if(entry)return entry;}return null;}
 function findAnki(runtime){
  return runtime?runtime.ankiProcess().find():require('../core/anki-process.cjs').find('',process.env,undefined,root);
 }
@@ -946,11 +946,25 @@ async function dispatch(request,runtime=null) {
       case 'leaderboard_profile_appeal':return await require('./leaderboard.cjs').appealProfile(root,{reason:typeof request.reason==='string'?request.reason:''});
       /* #117 交流 board (services/forum.cjs) */
       case 'forum_status':return require('./forum.cjs').status(root);
-      case 'forum_list':return await require('./forum.cjs').list(root,{game:String(request.game||''),engine:String(request.engine||''),tag:String(request.tag||''),mine:request.mine===true,page:Number(request.page)||0});
-      case 'forum_get':return await require('./forum.cjs').get(root,String(request.id||''));
-      case 'forum_post':return await require('./forum.cjs').create(root,{title:String(request.title||''),body:String(request.body||''),tag:String(request.tag||''),game:String(request.game||''),engine:String(request.engine||''),images:Array.isArray(request.images)?request.images:[]});
+      case 'forum_list':return await require('./forum.cjs').list(root,{game:String(request.game||''),engine:String(request.engine||''),tag:String(request.tag||''),mine:request.mine===true,page:Number(request.page)||0,work:String(request.work||''),sort:String(request.sort||''),follow:request.follow===true,saved:request.saved===true,q:String(request.q||'')}).then(r=>r.fresh?{...r,works:require('./talk-works.cjs').match(db,root,r.posts)}:r);
+      case 'forum_get':return await require('./forum.cjs').get(root,String(request.id||'')).then(r=>r.state==='ok'&&(r.post.work||r.post.game)?{...r,works:require('./talk-works.cjs').match(db,root,[r.post])}:r);
+      /* the new 交流 (web/talk-view.js); forum_works, forum_quotes and forum_word_save stay on this PC */
+      case 'forum_talk':return await require('./forum.cjs').talk(root);
+      case 'forum_works':return require('./talk-works.cjs').recent(db,root,{limit:Number(request.limit)||4,query:String(request.query||'')});
+      case 'forum_work':return require('./talk-works.cjs').one(db,root,{key:String(request.key||''),id:String(request.work||''),title:String(request.title||'')});
+      case 'forum_quotes':return await require('./talk-works.cjs').quotes(db,runtime,request.texts,lookupEntry,request.language==='en'?'en':'zh');
+      case 'forum_word_save':return await require('./talk-works.cjs').saveWord(db,runtime,lookupEntry,request);
+      case 'forum_edit':return await require('./forum.cjs').edit(root,String(request.id||''),String(request.reply||''),request);
+      case 'forum_mark':return await require('./forum.cjs').mark(root,request);
+      case 'forum_work_follow':return await require('./forum.cjs').followWork(root,String(request.work||''),request.on===true);
+      case 'forum_notices':return await require('./forum.cjs').notices(root,{count:request.count===true});
+      case 'forum_notices_read':return await require('./forum.cjs').noticesRead(root,request.ids);
+      case 'forum_hides':return await require('./forum.cjs').hides(root);
+      case 'forum_hide':return await require('./forum.cjs').hide(root,request);
+      case 'forum_report':return await require('./forum.cjs').report(root,request);
+      case 'forum_post':return await require('./forum.cjs').create(root,{title:String(request.title||''),body:String(request.body||''),tag:String(request.tag||''),game:String(request.game||''),engine:String(request.engine||''),images:Array.isArray(request.images)?request.images:[],work:request.work,progress:request.progress,spoiler:request.spoiler===true,adult:request.adult===true,quotes:request.quotes});
       case 'forum_image':return await require('./forum.cjs').uploadImage(root,String(request.data||''));
-      case 'forum_reply':return await require('./forum.cjs').reply(root,String(request.id||''),String(request.body||''),{},Array.isArray(request.images)?request.images:[]);
+      case 'forum_reply':return await require('./forum.cjs').reply(root,String(request.id||''),String(request.body||''),{},Array.isArray(request.images)?request.images:[],request);
       case 'forum_delete':return await require('./forum.cjs').remove(root,String(request.id||''),String(request.reply||''));
       case 'leaderboard_library':return require('./leaderboard.cjs').libraryTitles(db);
       case 'leaderboard_leave':return await require('./leaderboard.cjs').leave(root);

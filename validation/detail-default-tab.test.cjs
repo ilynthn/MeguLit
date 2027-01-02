@@ -21,6 +21,8 @@ async function renderGame(tab, { info = {}, engine = '' } = {}) {
     launchReason: () => '', receptionMessages: { zh: {} }, requestAnimationFrame: noop, matchMedia: () => ({ matches: true }), mountWords: () => noop, mountActivity: () => noop, activityHTML: () => '',
     workTags: (await import(require('node:url').pathToFileURL(path.join(web, 'library-filters.js')).href)).workTags,
     detailHeadHTML: head.detailHeadHTML, detailStickyHTML: head.detailStickyHTML, detailTabsHTML: head.detailTabsHTML, bindDetailHead: () => noop,
+    /* the 讨论 tab stays hidden until the server knows it (web/talk-door.js) */
+    talkTab: (await import(require('node:url').pathToFileURL(path.join(web, 'talk-door.js')).href)).talkTab, talkReady: () => new Promise(() => {}), mountWorkTalk: () => noop,
     window: { addEventListener: noop, removeEventListener: noop }, document: {}, Promise };
   vm.createContext(context);
   vm.runInContext(detail.replace(/^import .*;\r?\n/gm, '').replace('export async function renderGamePage', 'async function renderGamePage') + '\nglobalThis.renderActual=renderGamePage;', context, { timeout: 1000 });
@@ -31,7 +33,7 @@ async function renderGame(tab, { info = {}, engine = '' } = {}) {
   await context.renderActual({ main, id: 'g1', tab, locale: 'zh', text: {}, esc: String, icon: () => '', cover: () => '', number: String, relativeTime: () => '3 天前', duration: String, isCurrent: () => true,
     api: action => action === 'game_detail' ? Promise.resolve(data) : new Promise(() => {}), onBack: noop, onEdit: noop, onLaunch: noop, toast: noop }).catch(() => {});
   return { selected: [...main.innerHTML.matchAll(/data-detail-tab="(\w+)" aria-selected="true"/g)].map(match => match[1]),
-    order: [...main.innerHTML.matchAll(/data-detail-tab="(\w+)"/g)].map(match => match[1]).slice(0, 2),
+    order: [...main.innerHTML.matchAll(/data-detail-tab="(\w+)"[^>]*>/g)].filter(match => !/\shidden/.test(match[0])).map(match => match[1]).slice(0, 2),
     back: /data-back|dh-back|>返回</.test(main.innerHTML), eyebrow: (main.innerHTML.match(/<div class="dh-eyebrow">([\s\S]*?)<\/div>/) || [])[1] || '', html: main.innerHTML };
 }
 
@@ -113,7 +115,7 @@ test('book page: 作品资料 first once the book has been read, and the wheel s
   const tabs = await browser.evaluate(`(() => ({ selected: [...document.querySelectorAll('#main [data-nv-tab][aria-selected=true]')].map(b => b.dataset.nvTab),
     info: !document.querySelector('#main .nv-detail-layout').hidden, activity: !document.querySelector('#main [data-nv-activity]').hidden }))()`);
   assert.deepEqual(tabs, { selected: ['info'], info: true, activity: false }, 'a book that has been read opens on 作品资料');
-  const head = await browser.evaluate(`(() => ({ order: [...document.querySelectorAll('#main .nv-detail [data-nv-tab]')].map(b => b.dataset.nvTab),
+  const head = await browser.evaluate(`(() => ({ order: [...document.querySelectorAll('#main .nv-detail [data-nv-tab]:not([hidden])')].map(b => b.dataset.nvTab),
     backs: [...document.querySelectorAll('#main .nv-detail button')].filter(b => b.matches('.dh-back, [data-nv-back]') || /^\\s*返回/.test(b.textContent)).length }))()`);
   assert.deepEqual(head, { order: ['info', 'activity', 'sessions', 'words', 'sentences'], backs: 0 }, '作品资料 is the first tab, a book has a game\'s 阅读记录 / 关联单词 / 收录句子 too, and there is no back button');
 

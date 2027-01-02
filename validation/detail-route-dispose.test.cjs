@@ -58,6 +58,8 @@ test('actual game-detail return cleans first-player and active collection mount'
  /* the shared head (web/detail-head.js): its real markup; its wiring is a stand-in that says when it is let go. A target tree from before the shared head has neither */
  const shared=path.join(root,'web/detail-head.js'),hasHead=fs.existsSync(shared);
  if(hasHead){const m=await import(require('node:url').pathToFileURL(shared).href);Object.assign(context,{detailHeadHTML:m.detailHeadHTML,detailStickyHTML:m.detailStickyHTML,detailTabsHTML:m.detailTabsHTML,bindDetailHead:()=>()=>events.push('head.dispose'),gameBannerArt:()=>Promise.resolve('')});}
+ /* the 讨论 tab (web/talk-door.js): its real label; the server is not asked here. A target tree from before it has no such module */
+ const door=path.join(root,'web/talk-door.js');if(fs.existsSync(door))Object.assign(context,{talkTab:(await import(require('node:url').pathToFileURL(door).href)).talkTab,talkReady:()=>new Promise(()=>{}),mountWorkTalk:()=>noop});
  vm.createContext(context);
  // Preserve the actual function and its lexical labels; only module import/export syntax is removed
  vm.runInContext(detail.replace(/^import .*;\r?\n/gm,'').replace('export async function renderGamePage','async function renderGamePage')+'\nglobalThis.renderActual=renderGamePage;',context,{timeout:1000});

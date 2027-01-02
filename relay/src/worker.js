@@ -20,6 +20,7 @@ import {profileOwn,profileCard,followEdit,followingFeed,kindred,socialDeletes,pr
 import {bannerUpload,bannerDelete,bannerGet,bannerStatus,bannerFor,avatarUpload,avatarDelete,avatarGet,avatarReport,avatarsFor,avatarStatus,avatarAppeal,avatarReview,signReview,cleanupAvatars,hotStatements,hotWordsGet,settleDue} from './community.js';
 /* #117 交流 board */
 import {forumRoute,forumDeletes,cleanupForumImages} from './forum.js';
+import {workFollow,noticesGet,noticesRead,cleanupNotices} from './forum-social.js';
 import {newsGet,hotWordsDailyGet,refreshDaily,imageGet,articleGet,mirrorPending} from './daily.js';
 /* 2026-11-28 排行榜 · 作品榜 (Galgame / light novel / otome rankings from VNDB, Bangumi, AniList) */
 import {chartsGet,chartImageGet,dailyCharts,mirrorChartImages} from './charts.js';
@@ -55,7 +56,7 @@ import {updatePolicy,updateGuard} from './update-policy.js';
    internet café or a school behind one IP no longer share 120 a minute; 'ip-shared' still caps one IP as a whole.
    Old: ip 120/60 s, lb-get 60, adapt-get 120/h, avatar-get 600, hot 60, daily 60, daily-img 240, release 30,
    social-get 120, forum-get 120. */
-export const RATE={'seed-usage':[60,3600],ip:[600,60],user:[600,60],'ip-shared':[3000,60],'adapt-feed':[60,3600],'adapt-pack':[1200,3600],'adapt-report':[30,3600],'autoprof-report':[30,3600],'memory-submit':[20,3600],'cardinal-score':[60,3600],'autoprof-credit':[30,3600],'profile-runtime':[6,3600],probe:[64,3600],contrib:[96,3600],'probe-full':[300,3600],feedback:[4,3600],'feedback-day':[12,86400],'lb-post':[6,600],'lb-id':[20,3600],'lb-get':[300,60],'adapt-post':[30,3600],'adapt-get':[600,3600],diag:[20,3600],yui:[60,3600],'diag-dl':[30,3600],avatar:[5,3600],banner:[5,3600],'avatar-get':[1200,60],report:[20,3600],hot:[300,60],daily:[300,60],'daily-img':[900,60],release:[120,60],appeal:[3,86400],profile:[30,3600],'social-get':[600,60],follow:[60,3600],'profile-report':[3,86400],'profile-appeal':[3,86400],'forum-get':[600,60],'forum-post':[5,3600],'forum-reply':[30,3600],'forum-day':[60,86400],'forum-ip':[40,3600],'forum-img':[60,3600]};
+export const RATE={'seed-usage':[60,3600],ip:[600,60],user:[600,60],'ip-shared':[3000,60],'adapt-feed':[60,3600],'adapt-pack':[1200,3600],'adapt-report':[30,3600],'autoprof-report':[30,3600],'memory-submit':[20,3600],'cardinal-score':[60,3600],'autoprof-credit':[30,3600],'profile-runtime':[6,3600],probe:[64,3600],contrib:[96,3600],'probe-full':[300,3600],feedback:[4,3600],'feedback-day':[12,86400],'lb-post':[6,600],'lb-id':[20,3600],'lb-get':[300,60],'adapt-post':[30,3600],'adapt-get':[600,3600],diag:[20,3600],yui:[60,3600],'diag-dl':[30,3600],avatar:[5,3600],banner:[5,3600],'avatar-get':[1200,60],report:[20,3600],hot:[300,60],daily:[300,60],'daily-img':[900,60],release:[120,60],appeal:[3,86400],profile:[30,3600],'social-get':[600,60],follow:[60,3600],'profile-report':[3,86400],'profile-appeal':[3,86400],'forum-get':[600,60],'forum-post':[5,3600],'forum-reply':[30,3600],'forum-day':[60,86400],'forum-ip':[40,3600],'forum-img':[60,3600],'forum-edit':[30,3600],'forum-mark':[60,60],'forum-search':[20,60],'forum-report':[10,86400]};
 const encoder=new TextEncoder();
 const hex=buffer=>[...new Uint8Array(buffer)].map(b=>b.toString(16).padStart(2,'0')).join('');
 export async function sha256(value){return hex(await crypto.subtle.digest('SHA-256',typeof value==='string'?encoder.encode(value):value));}
@@ -96,7 +97,7 @@ export const retryAfter=()=>refusedFor||60;
 /* 2026-11-13 D1 daily rows_written was at 94% of the free tier: every request wrote a rate_limits row (the global ip
    bucket plus the route's own). The short, high-traffic windows now use Cloudflare's own rate limiting bindings
    (no D1 write at all); the rare long windows (hourly / daily caps) stay in D1, where a row per hit is nothing. */
-export const NATIVE={ip:'RL_IP','lb-get':'RL_LB_GET','avatar-get':'RL_AVATAR_GET',hot:'RL_HOT',daily:'RL_DAILY','daily-img':'RL_DAILY_IMG',release:'RL_RELEASE','social-get':'RL_SOCIAL_GET','forum-get':'RL_FORUM_GET'};
+export const NATIVE={ip:'RL_IP','lb-get':'RL_LB_GET','avatar-get':'RL_AVATAR_GET',hot:'RL_HOT',daily:'RL_DAILY','daily-img':'RL_DAILY_IMG',release:'RL_RELEASE','social-get':'RL_SOCIAL_GET','forum-get':'RL_FORUM_GET','forum-mark':'RL_FORUM_MARK','forum-search':'RL_FORUM_SEARCH'};
 export async function hit(env,kind,subject,now=Date.now()){
  const limiter=env[NATIVE[kind]||''];
  if(limiter?.limit){try{const ok=(await limiter.limit({key:`${kind}:${subject}`})).success;if(!ok)refusedFor=RATE[kind]?.[1]||60;return ok;}catch{/* fall through to D1 */}}
@@ -336,6 +337,9 @@ export async function handle(request,env,now=new Date(),ctx=null){
   else if(path==='/api/kindred'&&request.method==='GET')response=await kindred(request,env,ip,now,social);
   /* #117 交流 board (relay/src/forum.js) */
   else if(path==='/api/forum'||path.startsWith('/api/forum/'))response=await forumRoute(request,env,ip,now,social,path);
+  else if(/^\/api\/works\/[^/]+\/follow$/.test(path))response=await workFollow(request,env,now,social,path.split('/')[3]);
+  else if(path==='/api/notices'&&request.method==='GET')response=await noticesGet(request,env,now,social,url);
+  else if(path==='/api/notices/read'&&request.method==='POST')response=await noticesRead(request,env,now,social);
   /* E461 (user: players in mainland China cannot reach api.github.com, so the update check failed) GitHub's release
      JSON for MeguLit only, cached 5 minutes at the edge; the app still checks the package against GitHub's digest */
   else if(/^\/api\/release\/(latest|tags\/v\d+\.\d+\.\d+[a-z]?)$/.test(path)&&request.method==='GET')response=await hit(env,'release',ip,now.getTime())?await releaseGet(path.slice(13),env,/no-cache/i.test(request.headers.get('cache-control')||'')):fail('RATE_LIMITED',429);
@@ -394,7 +398,7 @@ export async function scheduled(event,env,ctx){
  /* every 30 minutes: website feedback still waiting for its GitHub issue; the weekly cron settles hot words */
  /* 2026-11-28 once a day at 05:40 Japan time: the 作品榜 lists (src/charts.js); their covers follow on the half-hourly runs */
  if(event?.cron==='40 20 * * *'){const job=dailyCharts(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0);if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
- if(event?.cron==='20 21 * * *'){const job=refreshDaily(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0);if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
+ if(event?.cron==='20 21 * * *'){const when=new Date(event?.scheduledTime||Date.now()),job=Promise.all([refreshDaily(env,when).catch(()=>0),cleanupNotices(env,when).catch(()=>0)]).then(([daily])=>daily);if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
  if(event?.cron==='*/30 * * * *'){const job=Promise.all([syncYui(env).catch(()=>0),mirrorPending(env).catch(()=>0),syncPendingFeedback(env).catch(()=>0),syncTrackers(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),refreshRelease(env,'latest').catch(()=>null),cleanupForumImages(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),cleanupContrib(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),clearDiagnosticContacts(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),cleanupProbeFull(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),cleanupProbeStats(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0),refreshSeedStatsSafe(env,new Date(event?.scheduledTime||Date.now())),mirrorChartImages(env,new Date(event?.scheduledTime||Date.now())).catch(()=>0)]);if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
  const when=new Date(event?.scheduledTime||Date.now());const job=settleDue(env,when).then(async done=>{await cleanupAvatars(env,when).catch(()=>0);return done;});if(ctx?.waitUntil)ctx.waitUntil(job);return job;}
 /* a token rotated while answering any request goes back on that answer, whichever endpoint it was */
