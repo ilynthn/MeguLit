@@ -128,11 +128,14 @@ function parse(buf){const lines=[],starts=[];const code=Buffer.isBuffer(buf)?buf
  if(choices.length)result.choices=choices;
  return result;}
 // REGNAME in Gameexe.ini picks the second key (rlvm archive.cc), when the folder has one.
-function keyFor(dir){let ini;for(const n of ['Gameexe.ini','GAMEEXE.INI','gameexe.ini']){try{ini=fs.readFileSync(path.join(dir,n));break;}catch{}}if(!ini)return null;
+function keyFor(dir){let ini;const f=dataFile(dir,/^gameexe\.ini$/i);try{ini=f&&fs.readFileSync(f);}catch{}if(!ini)return null;
  const m=/#REGNAME\s*=\s*"([^"]*)"/.exec(sj.decode(ini));if(!m)return null;const r=m[1];
  if(/CLANNAD_FV/i.test(r))return 'clannad-full-voice';if(/リトルバスターズ！?ＥＸ|ＥＸ$|EX$/.test(r)&&/リトルバスターズ/.test(r))return 'little-busters-ex';
  if(/リトルバスターズ/.test(r))return 'little-busters';if(/SNOWSE/i.test(r))return 'snow-se';if(/くどわふたー/.test(r))return /全年齢|ALL/i.test(r)?'kud-wafter-all-ages':'kud-wafter';return null;}
-function seenFile(dir){let names;try{names=fs.readdirSync(dir);}catch{return null;}const n=names.find(f=>/^seen\.txt$/i.test(f));return n?path.join(dir,n):null;}
+/* Beside the exe, else in REALLIVEDATA, where the installer of an older title puts the script, its settings and the pictures. */
+function dataFile(dir,name){const named=(d,re)=>{let names;try{names=fs.readdirSync(d);}catch{return null;}const n=names.find(f=>re.test(f));return n?path.join(d,n):null;};
+ const own=named(dir,name);if(own)return own;const data=named(dir,/^reallivedata$/i);return data&&named(data,name);}
+const seenFile=dir=>dataFile(dir,/^seen\.txt$/i);
 function scenesIn(file,keyName){let b;try{b=fs.readFileSync(file);}catch{return [];}
  return index(b).map(e=>({name:'SEEN'+String(e.id).padStart(4,'0'),read:()=>{const d=bytecode(b.subarray(e.offset,e.offset+e.length),keyName);return d||Buffer.alloc(0);}}));}
 const engine={
@@ -150,15 +153,15 @@ const engine={
 const rustReader = require('./rust-reader.cjs');
 const writeFrame = require('./write-frame.cjs');
 function semanticSources(dir, root) {
- return [rustReader.executable(root),...engine.sources(dir),path.join(dir,'Gameexe.ini')];
+ return [rustReader.executable(root),...engine.sources(dir),dataFile(dir,/^gameexe\.ini$/i)||path.join(dir,'Gameexe.ini')];
 }
 function semanticScenes(dir, root) {
  const needsLegacyCodec = new Set();
  const model = rustReader.extract(root,(work,output)=>{
   const input = path.join(work,'scenes.bin'), fd = fs.openSync(input,'w');
   try {
-   const ini = path.join(dir,'Gameexe.ini');
-   writeFrame(fd, fs.existsSync(ini) ? fs.readFileSync(ini) : Buffer.alloc(0));
+   const ini = dataFile(dir,/^gameexe\.ini$/i);
+   writeFrame(fd, ini ? fs.readFileSync(ini) : Buffer.alloc(0));
    for (const scene of engine.scenes(dir)) {
     const code = scene.read(), list = runs(code);
     if (!japaneseScene(list) && list.some(r=>{
