@@ -165,10 +165,13 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     media = await attach(video, source, { start: from, language: study, onError: () => void broken(), onText: hlsText, onAudio: list => { hlsAudio = list; } });
     if (closed) { media.detach(); return; }
     video.volume = prefs.volume; video.muted = prefs.muted; video.playbackRate = prefs.rate;
-    /* 字幕那一层还在起来时等它一下：从第一格画面起就有字幕 */
+    /* 字幕那一层还在起来时等它一下：从第一格画面起就有字幕。等的时候用户自己按过播放（或者又按了暂停），就照他的，不再替他放 */
+    let touched = false; const touch = () => { touched = true; };
+    video.addEventListener('play', touch, { signal });
     if (!host) await Promise.race([ready, new Promise(done => setTimeout(done, 2500))]);
+    video.removeEventListener('play', touch);
     if (closed || turn !== loading) return;
-    if (!paused) await video.play().catch(() => {});
+    if (!paused && !touched) await video.play().catch(() => {});
   }
   /* 窗口直接关掉（收进托盘，或者整页走了）：服务里那一份马上收走，不在后台出声、占着连接。记住停在哪，回到这页再打开，停着等用户按播放 */
   let parked = null, opening = null;

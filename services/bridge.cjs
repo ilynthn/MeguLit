@@ -633,12 +633,19 @@ async function dispatch(request,runtime=null) {
     return compareSiteUpdates(rows,[request.cachedHead,request.cachedRelease].filter(Boolean))<0?[]:rows;
   }
   if(String(request.action).startsWith('disc_'))return await require('./disc-install.cjs').handle(root,request,runtime,values=>dispatch({action:'save_game',...values},runtime));
-  if(request.action==='remote_game_library'||request.action==='remote_game_open_directory'){
+  if(request.action==='resource_library'||request.action==='remote_game_library'||request.action==='remote_game_open_directory'){
     if(!runtime)throw Error('PERSISTENT_RUNTIME_REQUIRED');
     runtime.remoteGames??=new(require('./remote-games/index.cjs').RemoteGames)(root,{onAdded:id=>{
       runtime.emit('library-updated',{id});runtime.metadata().enqueue([id]);
       require('./torch-receive.cjs').enqueue(root,[id],{force:true,priority:'user'});
     }});
+    /* 「添加资源」：几边共用的一份列表（services/resources/） */
+    if(request.action==='resource_library'){
+      const games=runtime.remoteGames;
+      if(runtime.resources?.games!==games)runtime.resources=new(require('./resources/index.cjs').Resources)(root,{games,novel:()=>({runtime}),
+        video:values=>dispatch(values,runtime)});
+      return await runtime.resources.handle(request);
+    }
     if(request.action==='remote_game_open_directory'){
       if(request.path!=null||request.directory!=null)throw Error('HOSTED_PATH');
       return runtime.remoteGames.downloads.openDirectory(request.id);
@@ -1029,6 +1036,8 @@ async function dispatch(request,runtime=null) {
       }
       /* the add dialog's name for a picked program: the seed's work name, else VNDB's, else the folder name (core/library-title.cjs) */
       case 'game_title_lookup':{const file=String(request.executable||'').trim();return await require('./game-enrichment.cjs').lookupTitle(root,require('./launch-script.cjs').gameExecutable(file)||file);}
+      /* 「添加」里选的文件、文件夹是什么（services/local-look.cjs） */
+      case 'local_look':return await require('./local-look.cjs').handle(request,{db,root});
       case 'hidden_games':return db.prepare('SELECT id,title FROM games WHERE hidden_at IS NOT NULL AND removed_at IS NULL ORDER BY title').all();
       case 'library_set_status':{const saved=require('./library-item-actions.cjs').setStatus(db,request);runtime?.bangumi?.().poke();return saved;}
       case 'library_open_directory':return await require('./library-item-actions.cjs').openDirectory(db,root,request);

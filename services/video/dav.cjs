@@ -70,7 +70,7 @@ async function browse(root, { connection, parent = '', cursor = '', query = '', 
   return { items: all.slice(from, from + PAGE), next: from + PAGE < all.length ? String(from + PAGE) : '' };
 }
 async function work(root, { connection, id, locale }, crypt) {
-  const place = parentOf(id), one = works(await folder(root, connection, place, crypt), place).find(group => group.files.some(file => file.id === id));
+  const place = parentOf(id), one = works(await folder(root, connection, place, crypt), place).find(group => group.files.some(file => spoken(file.id) === spoken(id)));
   if (!one) throw Error('VIDEO_SERVER_GONE');
   return { work: { key: [connection, place, one.key].join('|'), title: names.titled(one, locale), guess: one.guess, form: one.files.length > 1 ? 'series' : '', source: 'dav', ref: { connection, item: id } },
     episodes: one.files.map(file => ({ key: file.id, title: local.stem(file.name), number: file.number, ref: { connection, item: file.id } })) };

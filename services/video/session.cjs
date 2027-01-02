@@ -43,7 +43,9 @@ class Session {
   async start() {
     const stream = this.streams[0];
     this.facts = { container: stream.kind === 'hls' ? 'hls' : '', audio: [], subtitles: [], duration: 0, patches: () => [] };
-    if (!['hls', 'pieces'].includes(stream.kind)) {
+    /* mp3、flac 这些没有轨道可选，播放器直接放；m4b 是 mp4，照常读章节 */
+    const plain = /^audio\/(?!mp4)/.test(stream.type || '') && stream.file;
+    if (!plain && !['hls', 'pieces'].includes(stream.kind)) {
       const reader = this.reader = stream.file ? fileReader(stream.file) : remoteReader(stream.client, stream.href, this.abort.signal);
       this.facts = await inspect((offset, length) => reader.read(offset, length));
       this.seekable = reader.ranged?.() !== false;
@@ -61,7 +63,7 @@ class Session {
     const marks = this.facts.chapters ? this.facts.chapters().then(list => { this.chapters = list; if (list.length) this.version++; }).catch(() => {}) : null;
     if (stream.file && this.embedded.some(one => one.text)) {
       this.reading = scan((offset, length) => this.reader.read(offset, length), this.facts.info, this.reader.size(), cue => this.take(cue), { signal: this.abort.signal }).catch(() => {}).finally(() => { this.version++; this.reader.close(); });
-    } else if (stream.file) { await marks; await this.reader.close(); }
+    } else if (stream.file) { await marks; await this.reader?.close(); }
     return this;
   }
   async identify(stream) {
