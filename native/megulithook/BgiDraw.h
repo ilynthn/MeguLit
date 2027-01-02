@@ -153,6 +153,7 @@ static bool FindInImage(uintptr_t base) {
     if (d >= 1 && !frees) freeAt = f[0] + base + sec->VirtualAddress;
     frees += d;
     if (!BgiBody::Found) BgiBody::FindIn(p, n);
+    if (!BgiBody::Words) BgiBody::Words = BgiBodySig::WordsAt(p, n, (std::uint32_t)base, (std::uint32_t)ImageEnd);
   }
   if (!links && !BgiBody::Found) {
     sec = IMAGE_FIRST_SECTION(nt);

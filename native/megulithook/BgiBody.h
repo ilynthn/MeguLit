@@ -41,6 +41,7 @@ struct Cell { std::uintptr_t node; long x, y; unsigned code; };
 static const size_t MaxCells = 2000, MaxNodes = 6000;
 static BgiBodySig::Other Build; static bool Own = false; // another generation of the engine: its text drawing is a method of the window
 static BgiBodySig::Hit Sig; static std::uintptr_t Text = 0; // the code section
+static std::uintptr_t Words = 0;                                // the engine's list of the words the script gave a reading (BgiBodySig.h WordsAt)
 static bool Found = false; static volatile LONG Installed = 0, Hide = 0;
 static void *DrawOriginal = nullptr; void *ClearOriginal = nullptr;
 static std::vector<Cell> Open; static unsigned OpenColor = 0; static bool Over = false;    // the chain being laid out (or finished, and not drawn yet)
@@ -48,8 +49,8 @@ static std::vector<std::uintptr_t> Shown;                       // every node of
 static bool Hidden = false; static unsigned Serial = 0; static std::uintptr_t Window = 0; static bool Typed = false; // the window's page has text on it, hidden or not
 
 static std::uintptr_t Next(std::uintptr_t node) { return *(const std::uintptr_t *)(node + (Own ? Build.next : 0x44)); }
-static std::string Utf8(const char *sjis, int bytes) {
-  wchar_t w[256]; char u[768]; int n = MultiByteToWideChar(932, 0, sjis, bytes, w, 256); if (n <= 0) return std::string();
+static std::string Utf8(const char *from, int bytes, unsigned page = 932) {
+  wchar_t w[256]; char u[768]; int n = MultiByteToWideChar(page, 0, from, bytes, w, 256); if (n <= 0) return std::string();
   int m = WideCharToMultiByte(CP_UTF8, 0, w, n, u, sizeof u, nullptr, nullptr); return m > 0 ? std::string(u, m) : std::string();
 }
 static std::string CharOf(unsigned code) { unsigned char b[2]; int n = BgiDrawSig::CharBytes(code & 0xffff, b); std::string s = Utf8((const char *)b, n); return s.empty() || (unsigned char)s[0] < 0x21 ? std::string(" ") : s; }
@@ -59,10 +60,31 @@ static bool Follows(std::uintptr_t prev) {
   for (int i = 0; i < 16 && at; i++) { if (at == prev) return true; at = Next(at); }
   return false;
 }
+/* The reading the engine sets over a node and how wide the word under it is. The node has the word; its reading is in the engine's list, and a
+   word meant for one place is gone from there once it is drawn, so it is looked up as the node is linked. Of such words written alike the
+   engine takes the first it has not used: the last used one is this node's. What cannot be read loses the reading, not the line */
+struct Reading { std::uintptr_t node; long wide; int bytes; char text[200]; };
+static std::vector<Reading> Said;
+static bool ReadingOf(std::uintptr_t node, Reading *to) {
+  __try {
+    const int at = Own ? Build.reading : 0x38; const char *word = *(const char *const *)(node + at); to->wide = *(const long *)(node + at + 4); to->bytes = 0;
+    if (!Words || !word || to->wide <= 0 || to->wide > 4096) return false;
+    const char *reading = nullptr; std::uintptr_t item = *(const std::uintptr_t *)(Words + 0x24);
+    for (int i = 0; i < 4096 && item; i++, item = *(const std::uintptr_t *)(item + 0x24)) {
+      const bool used = *(const int *)(item + 0x20) != 0;
+      if ((used || !reading) && !strcmp(*(const char *const *)item, word)) reading = *(const char *const *)(item + 0x0c);
+    }
+    if (!reading) return false;
+    int n = 0; while (n < (int)sizeof to->text && reading[n]) { to->text[n] = reading[n]; n++; }
+    if (!n || n == sizeof to->text || MultiByteToWideChar(Own && Build.late ? CP_UTF8 : 932, MB_ERR_INVALID_CHARS, reading, n, nullptr, 0) <= 0) return false;
+    to->bytes = n; return true;
+  } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+}
 static void OnLink(std::uintptr_t node, std::uintptr_t prev, unsigned code, unsigned color, long x, long y) {
   Typed = true;
-  if (Open.empty() || !Follows(prev)) { Open.clear(); Over = false; OpenColor = color | 0xff000000u; }
+  if (Open.empty() || !Follows(prev)) { Open.clear(); Said.clear(); Over = false; OpenColor = color | 0xff000000u; }
   if (Open.size() < MaxCells) Open.push_back({node, x, y, code}); else Over = true;
+  Reading r{node}; if (Said.size() < MaxCells && ReadingOf(node, &r)) Said.push_back(r);
 }
 static bool Reaches(std::uintptr_t head, std::uintptr_t node) {
   std::uintptr_t at = head;
@@ -123,15 +145,6 @@ static long Wide(const std::vector<Cell> &cells, size_t i) {
   if (step) return step < wide ? step : wide;
   for (const auto &s : Steps) if (s.first == wide) return s.second;
   return wide;
-}
-// the reading the engine sets over a node and how wide its base is; a build that keeps it elsewhere loses the reading, not the line
-static int ReadingOf(std::uintptr_t node, char *to, int room, long *wide) {
-  __try {
-    const int at = Own ? Build.reading : 0x38; const char *from = *(const char *const *)(node + at); *wide = *(const long *)(node + at + 4); int n = 0;
-    if (!from || *wide <= 0 || *wide > 4096) return 0;
-    while (n < room && from[n]) { to[n] = from[n]; n++; }
-    return n && n < room && MultiByteToWideChar(932, MB_ERR_INVALID_CHARS, to, n, nullptr, 0) > 0 ? n : 0;
-  } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
 }
 /* A build that does not say the text's colour: it is in the pictures. Of the two solid colours most of the ink has, the outline is the one
    that stands beside clear pixels more often */
@@ -212,10 +225,10 @@ static void Say(const std::vector<Cell> &cells, long dx, long dy, int w, int h) 
   char edge[16] = ""; { const long c = EdgeOf(cells); if (c >= 0) sprintf_s(edge, " edge=%06lx", c); }
   for (size_t i = 0; i < cells.size(); i++) {
     const long high = *(const long *)(cells[i].node + 0x2c); if (high > size) size = high;
-    char reading[200]; long wide = 0; const int bytes = ReadingOf(cells[i].node, reading, sizeof reading, &wide);
-    if (!bytes) continue;
-    size_t n = 1; while (i + n < cells.size() && cells[i + n].y == cells[i].y && cells[i + n].x < cells[i].x + wide) n++;
-    std::string text = Utf8(reading, bytes);
+    const Reading *r = nullptr; for (const Reading &k : Said) if (k.node == cells[i].node) { r = &k; break; }
+    if (!r) continue;
+    size_t n = 1; while (i + n < cells.size() && cells[i + n].y == cells[i].y && cells[i + n].x < cells[i].x + r->wide) n++;
+    std::string text = Utf8(r->text, r->bytes, Own && Build.late ? CP_UTF8 : 932);
     char head[48]; sprintf_s(head, "at=%u n=%u text=", (unsigned)i, (unsigned)n);
     if (!text.empty() && text.size() <= 300) Told.say(kind, Serial, true, head + text);
   }
