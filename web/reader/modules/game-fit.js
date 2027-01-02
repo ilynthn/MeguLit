@@ -241,14 +241,16 @@
       offset=-Math.max(0,Math.min(one.top-previous+lead-icons.foot-2,one.top-previous+row-limit+4/* and not touching them, where the line leaves room */));
      }
      const at=limit+previous-offset;
+     /* the blank under the characters of the last row is no room it needs: a second row two pixels short was not shown at all */
+     const blank=scale=>Math.max(0,(oneRow(cn)-base*scale)/2),foot=scale=>measureAt(scale).bottom-blank(scale);
      // Breaks are discrete. Find the largest fitting size rather than scaling by height.
      function largest(floor){
-      if(measureAt(1).bottom<=at)return 1;
-      if(floor>=1||measureAt(floor).bottom>at)return 0;
+      if(foot(1)<=at)return 1;
+      if(floor>=1||foot(floor)>at)return 0;
       let low=floor*1000,high=1000;
       while(high-low>1){
        const mid=Math.floor((low+high)/2);
-       if(measureAt(mid/1000).bottom<=at)low=mid;else high=mid;
+       if(foot(mid/1000)<=at)low=mid;else high=mid;
       }
       return low/1000;
      }

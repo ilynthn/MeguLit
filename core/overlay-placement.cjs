@@ -252,12 +252,12 @@ class OverlayPlacement {
       const tags = this.tagsOf(found, kx, ky);
       if (JSON.stringify(tags.tags) === JSON.stringify(note.message?.tags)) return;
       note.message = { ...(note.message || { type: 'textPlaceDrawn', rects: null, client: this.client.slice() }), tags: undefined, ...tags };
-      if (this.told === note) this.send(note.message);
+      if (this.told === note) { this.told = null; this.tellDrawn(note); }
     }, OverlayPlacement.LookAfter);
     this.tagTimer.unref?.();
   }
   tagsOf(found, kx, ky) { return found?.length ? { tags: found.map(r => [r[0] / kx, r[1] / ky, r[2] / kx, r[3] / ky].map(Math.round)) } : {}; }
-  tellDrawn(note) { if (this.told === note) return; this.told = note; this.send(note.message || { type: 'textPlaceDrawn', rects: null }); }
+  tellDrawn(note) { if (this.told === note) return; this.told = note; const m = note.message, icons = m?.rects && this.icons && this.iconsClient === m.client.join() && m.rects.find(r => r.join() === this.icons.join()); this.send(icons ? { ...m, icons } : m || { type: 'textPlaceDrawn', rects: null }); }
   forgetDrawn() { clearTimeout(this.lookTimer); clearTimeout(this.tagTimer); this.tagLine = ''; this.looking = ''; this.seen = this.icons = null; if (this.told) { this.told = null; this.send({ type: 'textPlaceDrawn', rects: null }); } }
   hook(m) {
     if (m?.type === 'hookButtons') return this.gameButtons(m);

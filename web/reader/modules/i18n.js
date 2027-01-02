@@ -414,7 +414,7 @@ Object.assign(ZH,{
  '向下为正，单位 px':['Positive moves down, in px','正の値で下へ（px）'],
  '所选行的假名垂直位置':['Vertical furigana position of the selected line','選択した行のふりがなの縦位置'],
  '所选行的假名水平位置':['Horizontal furigana position of the selected line','選択した行のふりがなの横位置'],
- '正文跟随游戏原字位置时不生效':['No effect while the text follows the game\'s own position','本文がゲームの文字位置に追従している間は無効です'],
+ '文字现在跟着游戏原文的位置走，没有文本框，左右和上下留白用不上':['The text follows the game\'s own text, so there is no text box to pad and both paddings are off','文字はゲームの原文の位置に合わせて表示中です。テキスト枠がないため、左右・上下の余白は使えません'],
  '先刷新并选择游戏窗口':['Refresh and choose a game window first','先に更新してゲームウィンドウを選んでください'],
  '自动同步游戏原文样式':['Sync the game\'s text style automatically','ゲームの原文スタイルを自動で同期'],
  '从游戏同步':['Sync from the game','ゲームから同期'],
