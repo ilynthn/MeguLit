@@ -230,5 +230,18 @@ static void Stalls() {
     Reset(); for (int i = 0; i < 4; i++, t += 33) lane.settle(true, t);
     Check(Logged("cleared="), "a message that stood whole leaves with its window, as soon as before");
   }
+  for (int pass = 0; pass < 2; pass++) { // the game waits for a click in the middle of the line and reads a file then. 1: what comes is an option under it
+    BodyPage::Page page("test", Speak); DxTextLane::Lane lane(page); unsigned long t = 1000;
+    std::string cur = "としたのひとで、"; Typed(lane, t, cur.c_str(), 360); for (int i = 0; i < 30; i++, t += 33) { lane.draw(Piece(cur.c_str(), 40, 360), true, t); lane.settle(true, t); }
+    for (int i = 0; i < 20; i++, t += 10) lane.settle(true, t);
+    if (pass) {
+      lane.draw(Piece(cur.c_str(), 40, 360), true, t); lane.draw(Piece("はい", 40, 390), true, t); lane.settle(true, t); t += 33;
+      Check(!lane.draw(Piece("はい", 40, 390), true, t), "an option under the line that came back is the game's");
+      continue;
+    }
+    bool all = true;
+    for (const std::string &c : Letters("きれいだ")) { cur += c; all &= lane.draw(Piece(cur.c_str(), 40, 360), true, t); lane.settle(true, t); t += 33; }
+    Check(all && lane.draw(Piece(cur.c_str(), 40, 360), true, t), "a line goes on after a click, though the game read a file just then");
+  }
 }
 int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); Reset(); ByLetters(); Reset(); FontAgain(); Reset(); Options(); Reset(); Stalls(); return Result(); }
