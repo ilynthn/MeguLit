@@ -93,12 +93,12 @@ test('HookBridge gets hide.engineTrial: env at spawn, a message when it changes,
  assert.deepEqual(h.bridgeProfile(),{engineTrial:{}});
  const sent=[];h.process={stdin:{writable:true,write:l=>sent.push(JSON.parse(l))}};
  h.setProfile(Profiles.profileFor({exe:'D:/g/SenrenBanka.exe',official:{hide:{engineTrial:{enabled:false}}}}));
- assert.deepEqual(sent.at(-1),{type:'profile',engineTrial:{enabled:false}});const n=sent.length;
+ assert.deepEqual(sent.at(-1),{type:'profile',engineTrial:{enabled:false},engineRetrial:true});const n=sent.length;
  h.setProfile(Profiles.profileFor({exe:'D:/g/SenrenBanka.exe',official:{hide:{engineTrial:{enabled:false}}}}));assert.equal(sent.length,n,'unchanged: not sent again');
  /* the bridge HookNative really spawns carries the profile in MEGULIT_PROFILE */
  const bridge=require('./helpers/hook-bridge-start.cjs').hookBridge(t,fs.mkdtempSync(path.join(os.tmpdir(),'megulit-bridge-')));
  bridge.h.trace=()=>{};bridge.h.setProfile(Profiles.profileFor({exe:'D:/g/SenrenBanka.exe',official:{hide:{engineTrial:{enabled:false}}}}));
- bridge.start('SenrenBanka');assert.deepEqual(JSON.parse(bridge.spawned[0].env.MEGULIT_PROFILE),{engineTrial:{enabled:false}});
+ bridge.start('SenrenBanka');assert.deepEqual(JSON.parse(bridge.spawned[0].env.MEGULIT_PROFILE),{engineTrial:{enabled:false},engineRetrial:true});
  const cs=fs.readFileSync(path.join(root,'native/HookBridge.cs'),'utf8');
  for(const re of [/type=="profile"\)\{ApplyProfile\(d\);\}/,/ProfileFromEnv\(\);IntPtr module/,/\+\+EngineUnconfirmed>=ProfileUnconfirmed/,/TotalMilliseconds<ProfileClickMs/,/if\(ProfileTrial==0\)return false;/,/if\(!ProfileSelfTest\(\)\)/])assert.match(cs,re);
 });

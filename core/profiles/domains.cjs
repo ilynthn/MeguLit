@@ -29,6 +29,7 @@ const DOMAINS={
  'source.textPath':{bool:true,layer:'game'},
  'hide.giveBack':{bool:true,layer:'game'},
  'hide.engineOpenLine':{bool:true,layer:'game'},
+ 'hide.engineRetrial':{bool:true,layer:'game'},
  'hide.engineAlone':{bool:true,layer:'game'},
  'hide.engineOnly':{bool:true,layer:'game'},
  'hide.awayWithoutLine':{bool:true,layer:'game'},
