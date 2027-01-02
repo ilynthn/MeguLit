@@ -183,3 +183,11 @@ test('the letters\' own colour, not the grey of their edges, behind a box whose 
   const r = L.fitLine({text: s.text, advances: s.advances, rows, vertical: false});
   assert.equal(r.ok, true, r.reason); assert.deepEqual(r.ink, [3, 3, 3]);
 });
+
+/* 2027-01-02: a pale paper box with grey letters and grey butterflies beside them. The box alone was too short, followed both ways it began at the butterflies */
+test('a row whose dashes and dots the detector left out is read to its end, without the picture left of it', () => {
+  const s = require('./fixtures/layout-calibrate/pale-box.json'), r = L.fitLine({text: s.text, rows: s.rows, vertical: false, em: 0});
+  assert.equal(r.ok, true, r.reason); assert.deepEqual(r.cuts.slice(1), s.breaks);
+  assert.ok(Math.abs(r.lines[0].origin - r.lines[1].origin) <= 3, 'both rows start at one place'); assert.ok(r.cells[28].x + r.cells[28].w < s.rows[0].ink[0] + s.rows[0].ink[2], 'inside the box');
+  const known = {...s, rows: s.rows.map(row => ({...row, cores: row.cores.filter(c => !c?.tail)}))}; assert.equal(L.fitLine({text: s.text, rows: known.rows, vertical: false, em: 0}).ok, false, 'not by the readings there were');
+});

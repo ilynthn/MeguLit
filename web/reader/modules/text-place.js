@@ -82,20 +82,22 @@
        own window, Japanese on top (clickable for lookups) and the translation under it, but never on a plate (2026-11-16 user:
        no plate behind any MeguLit text). Only a placed page whose places do not hold the line yet hides its Japanese. */
     /* 2026-11-16 (1.4.16 live: the game's own line and MeguLit's 20 px above it while the game was not hidden yet): whenever the game draws its line itself, MeguLit draws only the translation, placed or not */
-    'body.megulit-place-game-drawn.megulit-anchored .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line),body.megulit-place-game-drawn.megulit-placed .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
-    'body.megulit-place-game-drawn.megulit-game-line-brief .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
+    /* :not(.megulit-game-aside): the reader stands away from the game's text (gal.js gameAside). None of these holds for it, and it has to force nothing to be
+       seen: what the player switched off, the game's own LOG and a line that is not readable hide it like any reader */
+    'body.megulit-place-game-drawn.megulit-anchored:not(.megulit-game-aside:not(.megulit-cover-frame-on)) .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line),body.megulit-place-game-drawn.megulit-placed:not(.megulit-game-aside:not(.megulit-cover-frame-on)) .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
+    'body.megulit-place-game-drawn.megulit-game-line-brief:not(.megulit-game-aside:not(.megulit-cover-frame-on)) .sentence-window.megulit-hook-reader .sentence-text:not(.megulit-old-line){visibility:hidden!important}',
     /* the game's own text stands there while its look is measured (core/glyph-look.cjs aside): our letters are gone for that moment, the
        readings (a base's ::before), the translation and everything one can click stay where they are. The first rows of a game stand in the
        window of the page itself, before there is a sentence of the hook's (2026-12-25, S48: they lay over the game's own for half a second) */
     'body.megulit-look-aside .sentence-window .sentence-text .char-token,body.megulit-look-aside .sentence-window .megulit-old-line:not(:has(.char-token)),body.megulit-look-aside .megulit-place-extra>span{opacity:0!important;transition:none!important}',
-    'body.megulit-place-game-drawn .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:visible!important}',
+    'body.megulit-place-game-drawn:not(.megulit-game-aside:not(.megulit-cover-frame-on)) .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:visible!important}',
     /* not while the game's text is learned from its picture (host-surface.css megulit-game-draws): nobody knows yet where that text is,
        and the translation stood across it (あやかしびと（妖人） trial, 2026-12-24) */
     'body.megulit-place-game-drawn.megulit-game-draws:not(.megulit-cover-frame-on) .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:hidden!important}',
-    'body.megulit-place-game-drawn.megulit-game-embedded .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:hidden!important}',
+    'body.megulit-place-game-drawn.megulit-game-embedded:not(.megulit-game-aside:not(.megulit-cover-frame-on)) .sentence-window.megulit-hook-reader .megulit-cn-row{visibility:hidden!important}',
     /* layer 4 page model: older lines of the page (their own .sentence-text, placed like the current one) */
     'body.megulit-cleared-translation .megulit-hook-reader .megulit-cn-row{display:none!important}',
-    'body.megulit-place-asleep .sentence-window.megulit-hook-reader{visibility:hidden!important}',
+    'body.megulit-place-asleep:not(.megulit-game-aside:not(.megulit-cover-frame-on)) .sentence-window.megulit-hook-reader{visibility:hidden!important}',
     'body.megulit-line-passed .sentence-window.megulit-hook-reader{opacity:0!important}',
     'body:not(.megulit-placed) .megulit-old-line{display:none!important}',
     '#megulit-page-ahead{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}','#megulit-page-ahead>i{position:fixed;display:block;pointer-events:none;background:none}',
@@ -111,7 +113,7 @@
        their thin bitmaps from the first 「――」 of a page on. A rounded box is not taken for one; the corner is too small to see. */
     '.sentence-text .char-token.megulit-dash{position:relative;-webkit-text-fill-color:transparent!important;text-shadow:none!important;-webkit-text-stroke:0!important;overflow:visible!important}',
     '.sentence-text .char-token.megulit-dash::after{content:"";position:absolute;left:-.03em;right:-.03em;top:50%;height:max(1px,.07em);margin-top:calc(max(1px,.07em) / -2);background:var(--megulit-dash-color,currentColor);border-radius:.02px;pointer-events:none}',
-    'body.megulit-typing .sentence-window.megulit-hook-reader{visibility:hidden!important}',
+    'body.megulit-typing:not(.megulit-game-aside:not(.megulit-cover-frame-on)) .sentence-window.megulit-hook-reader{visibility:hidden!important}',
     'html body.megulit-row-typing .sentence-window.megulit-hook-reader.megulit-place-window .megulit-cn-row.megulit-cn-row{visibility:hidden!important}',
     '#megulit-place-extras{position:fixed;inset:0;pointer-events:none;z-index:2147483000;background:none}',
     /* 2026-12-08 (owner: 名字牌也换成 MeguLit 的字) a name MeguLit draws is read like the line: hover and look-up */

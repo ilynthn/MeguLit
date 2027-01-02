@@ -732,6 +732,12 @@ const bridge = (t, r, root, exe = 'PPSSPPWindows64.exe') => {
   t.after(() => { child.stdout.end(); r.hook.process = null; }); if (r.hook.layoutStorage) r.hook.layoutStorage.run = HookNative.runOf(123, '1796289433000'); r.hook.state = {...r.hook.state, hookThreads: known};
   return (...hookThreads) => r.hook.bridgeLine(JSON.stringify({type: 'hookThreads', hookThreads}));
 };
+test('the next game of the same MeguLit: what language the last one showed is no word about it', t => {
+  const r = rig({exe: 'Game.exe'}), root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-next-')); t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  r.hook.notify({sourceChinese: true, sourceForeign: true}); r.hook.chineseRun = 5; bridge(t, r, root, 'Game.exe');
+  assert.deepEqual([r.hook.state.sourceChinese, r.hook.state.sourceForeign, r.hook.chineseRun], [false, false, 0]);
+});
+
 test('a savestate is loaded: the emulator compiles the text function again, and reading goes on with the new stream from its first line', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-emu-state-')), key = 'f'.repeat(64), exe = 'PPSSPPWindows64.exe';
   const storage = {load: game => auto.layoutLoad(root, key, game), save: (l, game) => auto.layoutStore(root, key, l, game)};
@@ -797,6 +803,94 @@ test('emulator profiles: the engine by the program, the write-back on before a s
   }
   for (const input of [{}, {exe: 'Game.exe'}, {exe: 'ppss.exe'}]) { const p = Profiles.profileFor(input); assert.equal(p.placement.learnAside, false); assert.equal(p.placement.learnGlyphs, true); assert.equal(p.source.emulatorGuestWrite, false); }
   const r = rig(); r.game(LINES[0]); assert.equal(r.hook.state.hookGameAside, undefined, 'a PC game: the original alone, as before');
+});
+
+/* 2027-01-02, a player's PC game: grey letters on a pale box, the original alone on the screen for the whole run */
+test('a PC game nobody calibrated whose place is not found: after three lines the reader stands at the other edge for every line, and moves once, to its place', () => {
+  const miss = text => ({type: 'layoutRows', source: text, cw: 1280, ch: 720, rows: null, reason: 'no text'}), state = r => [r.hook.state.hookGameDraws, r.hook.state.hookGameAside || ''];
+  const r = rig({exe: 'Game.exe'}), sides = [];
+  for (let i = 0; i < GIVE_UP + 6; i++) { r.game(LINES[i % 5], undefined, GAME, miss(LINES[i % 5])); sides.push(state(r)); }
+  assert.deepEqual(sides.slice(0, 2), [[true, ''], [true, '']], 'the first lines: it may be known in a moment'); assert.equal(r.hook.layoutLearn.state, 'off');
+  for (const [i, s] of sides.slice(2).entries()) assert.deepEqual(s, [true, 'top'], 'line ' + (i + 3) + ': shown, also once the learning was given up');
+  const later = rig({exe: 'Game.exe'}), seen = [];
+  for (let i = 0; i < 5; i++) { later.game(LINES[i], undefined, GAME, miss(LINES[i])); seen.push(state(later).join()); }
+  for (let i = 0; i < 6; i++) { later.game(LINES[i % 5]); seen.push(state(later).join()); }
+  assert.deepEqual(seen.filter((s, i) => s !== seen[i - 1]), ['true,', 'true,top', 'false,'], 'aside, then in place, no back and forth: ' + seen.join(' | '));
+  assert.equal(later.placed().at(-1).text, LINES[0]);
+  /* learned from its first lines, also where those are short and it takes six: never beside the text */
+  for (const lines of [LINES, ['「おはよう、今日は早いね」', '「昨日はよく眠れたから」', '「それは何よりだったね」', '「先生はもう来ているの」', '「まだ来ていないみたい」', '「じゃあ少し待とうか」', '「そうしよう、座ろうよ」']]) {
+    const quick = rig({exe: 'Game.exe'}); for (const l of lines) { quick.game(l); assert.equal(quick.hook.state.hookGameAside || '', '', l); } assert.equal(quick.hook.layoutLearn.state, 'ready'); }
+  const kernel = rig(); for (let i = 0; i < 6; i++) kernel.game(LINES[i % 5], undefined, GAME, miss(LINES[i % 5])); assert.equal(kernel.hook.state.hookGameAside, undefined, 'without the key as before');
+});
+
+/* review of #3104: lines came, and what the picture said of them had not been waited for */
+test('the reader goes to the edge for lines whose picture was read in vain, not for lines that came: short ones, a slow picture, a layout that is only waiting for the glyphs', () => {
+  const aside = r => r.hook.state.hookGameAside || '', none = text => ({type: 'layoutRows', source: text, cw: 1280, ch: 720, rows: null, reason: 'no text'});
+  const short = rig({exe: 'Game.exe'}); for (const l of ['……', '「え」', '「うん」', '……ん', '「なに」', '「ねえ」', '「はい」', ...LINES]) { short.game(l); assert.equal(aside(short), '', l); }
+  assert.equal(short.hook.layoutLearn.state, 'ready');
+  /* the picture takes longer than three lines: then its answers come, and they fit */
+  const line = (r, text) => { r.hook.state = {...r.hook.state, hookSequence: (r.hook.state.hookSequence || 0) + 1}; r.hook.layoutLine(text); };
+  const slow = rig({exe: 'Game.exe'}); for (const l of LINES.slice(0, 4)) { line(slow, l); assert.equal(aside(slow), '', l); }
+  for (const l of LINES.slice(1, 4)) { slow.hook.layoutRows(reading(l)); assert.equal(aside(slow), '', l); } assert.equal(slow.hook.layoutLearn.state, 'ready');
+  /* it never answers: the reader does not stay away for the whole run */
+  const mute = rig({exe: 'Game.exe'}), sides = []; for (let i = 0; i < 9; i++) { line(mute, LINES[i % 5] + '第' + '一二三四五六七八九'[i]); sides.push(aside(mute)); }
+  assert.deepEqual(sides, ['', '', '', '', '', 'top', 'top', 'top', 'top']);
+  /* one picture for every other line, and none that fits */
+  const some = rig({exe: 'Game.exe'}); for (let i = 0; i < 6; i++) { line(some, LINES[i % 5]); if (i % 2) some.hook.layoutRows(none(LINES[i % 5])); } assert.equal(aside(some), 'top');
+  /* usable, and whether the engine rasterises its glyphs again is not known yet */
+  const glyphs = rig({exe: 'Game.exe'}); glyphs.hook.layoutLine(LINES[0]); glyphs.hook.layoutRows(reading(LINES[0])); glyphs.hook.layoutLearn.counts.repeat = 3;
+  for (let i = 1; i < 6; i++) { const l = LINES[i % 5]; glyphs.game(l, undefined, GAME, i > 2 ? none(l) : null); assert.equal(aside(glyphs), '', 'line ' + i); } assert.equal(glyphs.hook.layoutLearn.state, 'learning');
+});
+
+test('lines that are each somewhere else: no layout ever holds, and the reader is at the edge, not away', () => {
+  const r = rig({exe: 'Game.exe'}); for (let i = 0; i < 12; i++) r.game(LINES[i % 5], undefined, {...GAME, y0: 380 + i % 3 * 90, x0: 100 + i % 4 * 60});
+  assert.equal(r.hook.layoutLearn.state, 'learning'); assert.deepEqual([r.hook.state.hookGameDraws, r.hook.state.hookGameAside], [true, 'top']);
+});
+
+test('a PC game whose text stays although its place is known: the reader is on it or away, never by turns at the edge', () => {
+  const r = rig({exe: 'Game.exe'}), sides = new Set(), long = '彼女はしばらく黙ったまま、手元の本の表紙を指でなぞり、それから窓の外を見て「まだ降っているね」と言った、ような気がした。';
+  for (let i = 0; i < 24; i++) { const text = i % 3 === 2 ? long : LINES[i % 5]; r.game(text, undefined, GAME, null, reading(text)); sides.add(r.hook.state.hookGameAside || ''); }
+  assert.equal(r.hook.layoutLearn.state, 'off'); assert.deepEqual([...sides], ['']);
+});
+
+test('the count is of one game and one learning: started again, another game of the program, 重新校准', () => {
+  const miss = text => ({type: 'layoutRows', source: text, cw: 1280, ch: 720, rows: null, reason: 'no text'}), lost = () => { const r = rig({exe: 'Game.exe'}); for (let i = 0; i < GIVE_UP; i++) r.game(LINES[i % 5], undefined, GAME, miss(LINES[i % 5])); assert.equal(r.hook.state.hookGameAside, 'top'); return r; };
+  const again = lost(); again.hook.layoutRecheck(); again.game(LINES[0]); assert.equal(again.hook.state.hookGameAside || '', '', 'learned again from the start');
+  const next = lost(); next.hook.identity = '124|2'; next.hook.layoutHold(true); assert.equal(next.hook.state.hookGameAside || '', '', 'before the first line of the next game');
+  next.hook.layoutLine(LINES[0]); assert.equal(next.hook.state.hookGameAside || '', '');
+  const known = lost(); known.hook.setProfile({...known.hook.profile, placement: {...known.hook.profile.placement, learnAsideAfter: 0}}); known.hook.layoutHold(true); assert.equal(known.hook.state.hookGameAside || '', '', 'a profile without the key');
+});
+
+test('which half the game writes in: a title or a date at the top over one line does not send the reader down onto the text', () => {
+  const learn = new LayoutLearn({}), box = (y, w) => ({box: [100, y, w, 30]}), read = (source, ...rows) => learn.wroteIn({source, ch: 720, rows});
+  read('一', box(40, 300)); assert.notEqual(learn.half, 'top', 'a chapter title alone');
+  read('一', box(40, 300)); assert.notEqual(learn.half, 'top', 'the same line read again');
+  read('二', box(40, 120), box(560, 700)); read('三', box(40, 120), box(560, 700)); assert.equal(learn.half, 'bottom', 'a date above every line');
+  read('四', box(40, 700)); read('五', box(40, 700)); assert.equal(learn.half, 'top', 'two lines: it does write there');
+});
+
+test('no line was read: said once where a stream of the game goes on like a story; a title, the settings or a film are only logged', () => {
+  const {PRESSES, TEXT} = require('../core/first-line-watch.cjs'), said = r => r.events.filter(e => e.hookNoticeFor === 'noLine');
+  const start = () => { const r = rig({exe: 'Game.exe'}); let now = 1e6; r.hook.now = () => now += 1000; r.hook.state = {...r.hook.state, processAttached: true}; return r; };
+  const NUM = '一二三四五六七八九十', story = i => LINES[i % 5] + '、と' + NUM[i % 10] + NUM[Math.floor(i / 10)] + '回目に言った。';
+  const press = (r, n, text, more = {}) => { for (let i = 0; i < n; i++) { const sample = text(i); r.hook.state = {...r.hook.state, hookThreads: sample === null ? [] : [{id: 'a', name: 'stream', code: 'HS8', selected: false, sample}], ...more}; r.hook.advance(); } };
+  const r = start(), before = JSON.stringify(r.hook.preferences);
+  press(r, PRESSES - 1, story); assert.equal(said(r).length, 0); press(r, 20, i => story(i + PRESSES - 1)); assert.equal(said(r).length, 1); assert.match(said(r)[0].hookNotice, /Alt\+T/);
+  assert.ok(r.traces.some(t => /no line read after 15 presses.*streams=1.*like a story/.test(t))); assert.equal(JSON.stringify(r.hook.preferences), before, 'nothing is switched');
+  /* two presses a line: the first completes what the game types out */
+  const twice = start(); press(twice, 30, i => story(i >> 1)); assert.equal(said(twice).length, 1);
+  const HELP = ['文字の表示速度を変更します。', '音楽の音量を変更します。', '画面の大きさを変更します。', '効果音の音量を変更します。'];
+  for (const [what, text] of Object.entries({'nothing is heard of the game': () => null, 'the title': () => 'スタート', 'the settings': i => HELP[i % 4], 'an English game': i => 'She looked out of the window once more, and said number ' + i + '.'})) {
+    const q = start(); press(q, 60, text); assert.equal(said(q).length, 0, what); assert.equal(q.traces.filter(t => /no line read after/.test(t)).length, 1, what + ': for the report'); }
+  const film = start(); film.hook.movies = {active: true, stop() {}}; press(film, 60, story); assert.equal(said(film).length, 0, 'a film');
+  /* read while nobody pressed (auto mode), and the scene left since */
+  const read = start(); read.hook.notify({hookSource: LINES[0]}); read.hook.notify({hookSource: ''}); press(read, 60, story); assert.equal(said(read).length, 0, 'a line was read');
+  const told = start(); told.hook.notify({hookNotice: '这句是汉化补丁的「借码」文字'}); press(told, 60, story); assert.equal(said(told).length, 0, 'a borrowed-code patch has its own notice, and keeps it');
+  const apart = rig({exe: 'Game.exe'}); press(apart, 30, story); assert.equal(said(apart).length, 0, 'not attached: that has its own word');
+  /* an earlier game of this run of MeguLit had no Japanese; this one has */
+  const after = start(); Object.assign(after.hook, {noJapaneseSource: true, noJapanesePid: 99}); press(after, 30, story); assert.equal(said(after).length, 1);
+  const same = start(); Object.assign(same.hook, {noJapaneseSource: true, noJapanesePid: 123}); press(same, 30, story); assert.equal(said(same).length, 0);
+  const i18n = fs.readFileSync(path.join(__dirname, '../web/reader/modules/i18n.js'), 'utf8'), row = i18n.split("'" + TEXT + "':[")[1]; assert.match(row.slice(0, 600), /Alt\+T[\s\S]*Alt\+T/, 'in English and Japanese too');
 });
 
 test('choices in one string are told from a sentence the game broke where its row was full', () => {

@@ -68,7 +68,7 @@ class LayoutLearn {
     /* an earlier start of this exe saw that the hide reaches its text; and what the hide does when it goes off was looked at */
     this.sure = this.layout?.proved === true; this.asked = this.layout?.looked === true;
     this.counts = counts || {repeat: 0, kept: 0}; this.blank = this.layout?.redraws === true || this.trusted && this.layout.redraws !== false;
-    this.through = false; this.pending = null; this.misses = 0; this.blind = 0; this.told = false; this.streak = 0; this.unread = 0; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
+    this.through = false; this.pending = null; this.misses = 0; this.lost = 0; this.aside = false; this.turn = null; this.blind = 0; this.told = false; this.streak = 0; this.unread = 0; this.doubt = false; this.unplaced = 0; this.patience = UNPLACED;
     this.fonts = Array.isArray(this.layout?.fonts) ? this.layout.fonts.slice(-FONTS) : []; this.font = '';
     if (this.layout) this.trace('layout: stored for this game, ' + this.describe());
   }
@@ -77,7 +77,26 @@ class LayoutLearn {
   /* the half of the picture the game writes in: where its lines were found to start; before one was, where the last reading had its first row
      ('' without one). Once known, a reading that is no line of the game's (a staff credit over the scene) says nothing about it */
   get half() { const l = this.layout; return l && l.vertical !== true && l.client?.[1] > 0 ? l.origin[1] < l.client[1] / 2 ? 'top' : 'bottom' : this.wrote || ''; }
-  wroteIn(m) { const b = Array.isArray(m?.rows) && m.vertical !== true && m.ch > 0 && m.rows[0]?.box; if (b) this.wrote = b[1] + b[3] / 2 < m.ch / 2 ? 'top' : 'bottom'; }
+  /* the half most of a reading's text is in. Text boxes are at the bottom: that holds until two different lines in a row were read in the other half. A
+     chapter title or a date over one line moves nothing */
+  wroteIn(m) {
+    if (!Array.isArray(m?.rows) || m.vertical === true || !(m.ch > 0)) return;
+    const wide = {top: 0, bottom: 0}; for (const {box: b} of m.rows) if (b) wide[b[1] + b[3] / 2 < m.ch / 2 ? 'top' : 'bottom'] += b[2];
+    if (wide.top === wide.bottom) return;
+    const half = wide.top > wide.bottom ? 'top' : 'bottom', line = flat(m.source);
+    if (half === (this.wrote || 'bottom') || this.turn !== null && this.turn !== line) { this.wrote = half; this.turn = null; } else this.turn = line;
+  }
+  /* A line whose place the picture did not give: read and not fitted, not where the layout has it, no picture of it, or never answered. A short line
+     teaches nothing either way, and with a usable layout the place is known */
+  lose(text) { if (this.state === 'learning' && !usable(this.layout) && flat(text).length >= L.MIN_CHARS) this.lost++; }
+  /* `after` such lines without one that fitted between them, or the game was given up on with no layout: the reader is to be shown away from the text
+     (core/hook-native.cjs layoutHold), and stays there until the layout is ready, so it moves once */
+  astray(after) {
+    if (this.state === 'off' && usable(this.layout)) return false;
+    /* ready: for the rest of the line on screen, which the game drew (line) */
+    if (!this.aside && this.state !== 'ready' && (this.state === 'off' || this.lost >= after)) { this.aside = true; this.trace('layout: ' + this.lost + ' lines without a known place (' + this.state + '); the reader is shown at the edge of the picture'); }
+    return this.aside;
+  }
   get waits() { return this.state !== 'ready' || this.through || !!this.giving; }
   /* what the glyph layer does: 'watch' counts, 'blank' blanks, 'keep' leaves the glyphs alone */
   get glyphUse() { return this.state === 'learning' ? 'watch' : this.state === 'ready' && this.blank ? 'blank' : 'keep'; }
@@ -99,11 +118,13 @@ class LayoutLearn {
      Returns {cells:[{x,y,w,h}], text, approx?} for a line to draw in place, {hold: true} for one not to be drawn before rows() says so, else null. */
   line(raw, context = {}) {
     if (this.state === 'off') return null;
-    const s = shape(raw), client = context.client; this.held = this.giving = null;
+    const s = shape(raw), client = context.client; this.held = this.giving = null; if (this.state === 'ready') this.aside = false;
     if (!s.text.trim()) return null;
     if (!context.hidden) {
       /* the game drew it: read it */
-      this.pending = {key: flat(s.text), text: s.text, forced: s.forced, client, bare: context.bare === true}; this.shown = [...(this.shown || []).filter(p => p.key !== this.pending.key), this.pending].slice(-3); this.read(s.text);
+      this.pending = {key: flat(s.text), text: s.text, forced: s.forced, client, bare: context.bare === true}; const asked = [...(this.shown || []).filter(p => p.key !== this.pending.key), this.pending];
+      /* three more lines came and no reading of it did: none will be used any more */
+      for (const p of asked.slice(0, -3)) this.lose(p.text); this.shown = asked.slice(-3); this.read(s.text);
       return null;
     }
     this.pending = null;
@@ -178,10 +199,10 @@ class LayoutLearn {
     let p = this.pending; const late = !!m && flat(m.source) !== p?.key;
     if (late) p = this.state === 'learning' && Array.isArray(m.rows) ? (this.shown || []).find(s => s.key === flat(m.source)) : null;
     if (!p || !m || this.state === 'off') return null;
-    this.shown = (this.shown || []).filter(s => s !== p);
+    const answered = () => { this.shown = (this.shown || []).filter(s => s !== p); };
     /* no picture (another reader of the window held the turn): says nothing about the line, asked for again */
-    if (unseen(m)) { p.failed = (p.failed || 0) + 1; if (p.failed < FAILED_READS) this.read(p.text); else { this.pending = null; this.trace('layout: no picture of a line' + (m.message ? ' (' + String(m.message).slice(0, 80) + ')' : '')); this.unpictured(); } return null; }
-    this.blind = 0;
+    if (unseen(m)) { p.failed = (p.failed || 0) + 1; if (p.failed < FAILED_READS) this.read(p.text); else { answered(); this.pending = null; this.lose(p.text); this.trace('layout: no picture of a line' + (m.message ? ' (' + String(m.message).slice(0, 80) + ')' : '')); this.unpictured(); } return null; }
+    answered(); this.blind = 0;
     if (!late) this.pending = null;
     const client = m.cw > 0 && m.ch > 0 ? [m.cw, m.ch] : p.client;
     /* the glyph layer's font size is the em when the game draws at that size; a game that scales its picture does not */
@@ -196,12 +217,13 @@ class LayoutLearn {
     const checking = this.state === 'ready';
     if (known && !L.agrees(known, fit, 0, p.text)) {
       /* a page that puts each line under the last, a second text box, or a layout that changed: none of them is one origin */
-      if (checking || ++this.streak >= 2) { this.trace('layout: a line the game drew is not where the layout puts it (origin ' + Math.round(fit.lines[0].origin) + ' em ' + fit.em + '); learning again'); this.forget(); }
+      this.lose(p.text);
+      if (checking || ++this.streak >= 2) { const {lost, aside} = this; this.trace('layout: a line the game drew is not where the layout puts it (origin ' + Math.round(fit.lines[0].origin) + ' em ' + fit.em + '); learning again'); this.forget(); if (!checking) Object.assign(this, {lost, aside}); }
       else return {seen: p.text};
       this.layout = L.observe(null, fit, {text: p.text, advances: fit.advances, client, forced: p.forced});
       return {seen: p.text};
     }
-    this.streak = 0; this.misses = 0; this.unread = 0;
+    this.streak = 0; this.misses = 0; this.unread = 0; this.lost = 0;
     if (checking && this.doubt && L.unsettled(known, fit)) { this.trace('layout: the line agrees but is too short to tell the letter spacing; the next line is checked too'); return {seen: p.text}; }
     this.layout = L.observe(known && known !== this.layout ? known : this.layout, fit, {text: p.text, advances: fit.advances, client, forced: p.forced});
     this.resizeNoted = false; this.inkOf(fit);
@@ -233,10 +255,11 @@ class LayoutLearn {
       if (this.doubt) { this.trace('layout: three lines in a row could not be read with the new font or window size; learning again'); this.forget(); } else this.through = false;
       return null;
     }
+    if (reason !== 'short') this.lose(p.text);
     if (this.state === 'learning' && reason !== 'short' && ++this.misses >= GIVE_UP) { this.state = 'off'; this.trace('layout: ' + GIVE_UP + ' lines in a row did not fit; this game keeps its own text for this run'); if (!this.told) { this.told = true; this.hint('layoutOff'); } return {off: true}; }
     return null;
   }
-  forget() { this.sure = false; this.held = this.giving = null; this.hideFails = 0; this.layout = null; this.trusted = false; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
+  forget() { this.sure = false; this.held = this.giving = null; this.hideFails = 0; this.layout = null; this.trusted = false; this.state = 'learning'; this.through = this.doubt = false; this.unread = 0; this.streak = 0; this.misses = 0; this.lost = 0; this.aside = false; this.unplaced = 0; this.patience = UNPLACED; this.fonts = this.font ? [this.font] : []; this.save(null); }
   /* 重新校准: a layout in use is compared on the next line; a game that was given up on is learned again */
   recheck() { if (this.state === 'ready') this.through = this.doubt = true; else if (this.state === 'off') { this.told = false; this.forget(); } }
   /* the colour the game writes its lines in, off the rows that fitted: a hidden line has no ink of its own to measure. Lines of more than

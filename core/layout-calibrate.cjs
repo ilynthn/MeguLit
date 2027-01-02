@@ -212,7 +212,9 @@ function fitLine(input) {
   let best = null, fail = null;
   const colours = Math.max(0, ...all.map(r => (r.cores || []).length)), spans = [];
   for (let n = all.length; n > 0 && n >= all.length - 2; n--) for (let i = all.length - n; i >= 0; i--) spans.push([i, i + n]);
-  for (const [i, j] of spans) for (let k = -1; k < colours; k++) {
+  /* tail: the rows followed past the detector's box at their end only (native/LayoutInk.cs Cores): what fits without them stays as it was read */
+  const kinds = Array.from({length: colours}, (_, k) => k), tail = kinds.filter(k => all.some(r => r.cores?.[k]?.tail === true));
+  for (const readings of [[-1, ...kinds.filter(k => !tail.includes(k))], tail]) { if (best) break; for (const [i, j] of spans) for (const k of readings) {
     const rows = all.slice(i, j).map(r => k < 0 ? r : r.cores[k] && Object.assign({box: r.box}, r.cores[k])); if (rows.some(r => !r)) continue;
     /* a colour of the scene: far fewer runs along the row than the line has characters, or not much of the row */
     if (k >= 0 && !worded(rows, input)) continue;
@@ -229,7 +231,7 @@ function fitLine(input) {
       if (!best || r.worth > best.worth + .02) best = r;
       if (best.worth >= 1.07) return best;
     }
-  }
+  } }
   return best || fail;
 }
 function blanks(rows) { let q = 0, n = 0; for (const r of rows) for (let k = r.cols.indexOf('1'); k <= r.cols.lastIndexOf('1'); k++) { n++; if (r.cols[k] === '0') q++; } return n ? q / n : 1; }

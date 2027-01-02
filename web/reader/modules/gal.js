@@ -150,6 +150,7 @@
     if (side) placeAside();
     list.toggle('megulit-game-aside', !!side); list.toggle('megulit-game-aside-low', side === 'bottom');
     if (was !== !!side) bridge.textPlaceLayoutChanged?.();
+    bridge.placeNotices?.();
   };
   /* #1649 (two monitors: the tour card and 跳过教程 sat where no monitor shows): while bound the layer spans the whole desktop,
      whose bounding box can hold areas no monitor shows. This is the work area (taskbar excluded) of the monitor the game is
@@ -195,7 +196,7 @@
     // both match, the text would be drawn at the old place inside the new window for a frame (the flash): keep the
     // reading layer hidden until the viewport has the size these coordinates were computed for (600 ms at most).
     if (surfaceMismatch(layout)) { holdSurface(); return; }
-    releaseSurface(); placeLayers(); if (document.body?.classList.contains('megulit-game-aside')) placeAside(); apply();bridge.islandPage?.refresh();
+    releaseSurface(); placeLayers(); if (document.body?.classList.contains('megulit-game-aside')) placeAside(); apply();bridge.placeNotices?.();bridge.islandPage?.refresh();
     /* RRFZ #1177: a resized game (no resize event on the layer) refits the one-line Japanese */
     if (preferences.japaneseOneLine === true) bridge.japaneseOneLineFit?.();
   };
@@ -333,9 +334,8 @@
     /* the line of a game whose text has no known place (bridge.gameAside): away from it, all of it painted, no plate */
     body.megulit-gal-bound.megulit-readonly-hook.megulit-game-aside .sentence-window:not(.megulit-island-page) .sentence-text .char-token { -webkit-text-fill-color:var(--megulit-gal-fill,currentColor)!important;background-image:var(--megulit-gal-gradient,none)!important;filter:var(--megulit-gal-jp-filter,none)!important;-webkit-text-stroke:var(--megulit-gal-jp-stroke,var(--megulit-jp-stroke,0px)) var(--megulit-jp-stroke-color,#fff)!important;text-shadow:var(--megulit-gal-text-shadow,none)!important; }
     body.megulit-gal-bound.megulit-readonly-hook.megulit-game-aside .sentence-window:not(.megulit-island-page) .sentence-text .char-token.megulit-dash::after { background:var(--megulit-gal-gradient,var(--megulit-dash-color,currentColor)) 50% 50%/100% 1428.6% no-repeat!important; }
-    html body.megulit-gal-bound.megulit-game-aside:not(.megulit-cover-frame-on) .sentence-window:not(.megulit-island-page):not(.megulit-ocr-notice) { left:var(--megulit-aside-x)!important; top:var(--megulit-aside-top)!important; right:auto!important; bottom:auto!important; width:var(--megulit-aside-width)!important; max-height:var(--megulit-aside-height)!important; margin:0!important; translate:none!important; visibility:visible!important; background:none!important; border-color:transparent!important; box-shadow:none!important; }
+    html body.megulit-gal-bound.megulit-game-aside:not(.megulit-cover-frame-on) .sentence-window:not(.megulit-island-page):not(.megulit-ocr-notice) { left:var(--megulit-aside-x)!important; top:var(--megulit-aside-top)!important; right:auto!important; bottom:auto!important; width:var(--megulit-aside-width)!important; max-height:var(--megulit-aside-height)!important; margin:0!important; translate:none!important; background:none!important; border-color:transparent!important; box-shadow:none!important; }
     html body.megulit-gal-bound.megulit-game-aside:not(.megulit-cover-frame-on).megulit-game-aside-low .sentence-window:not(.megulit-island-page):not(.megulit-ocr-notice) { top:auto!important; bottom:var(--megulit-aside-bottom)!important; }
-    html body.megulit-gal-bound.megulit-game-aside:not(.megulit-cover-frame-on) .sentence-window.megulit-hook-reader:not(.megulit-island-page) .sentence-text:not(.megulit-old-line),html body.megulit-gal-bound.megulit-game-aside:not(.megulit-cover-frame-on) .sentence-window.megulit-hook-reader:not(.megulit-island-page) .megulit-cn-row { visibility:visible!important; }
     .megulit-gal-fields { border:1px solid #505465; border-radius:8px; padding:10px 12px; margin:14px 0; }
     .megulit-gal-fields legend { padding:0 5px; }
     .megulit-gal-fields button { background:#343847; color:var(--megulit-picture-text,#eef1fa); border:1px solid #505465; border-radius:5px; padding:5px 8px; margin:6px 6px 0 0; cursor:pointer; }
@@ -1276,10 +1276,10 @@
   /* The learning gave up on this game (core/layout-learn.cjs hint): the lines after it are the game's own and the reader's window is hidden with
      them (host-surface.css megulit-game-draws), a notice in it was on nobody's screen. So it stands on its own over the game's picture, away from
      the dialogue, stays while lines come, passes clicks on, and goes by itself. */
-  const layoutNotice = text => { document.querySelector('.megulit-hook-notice[data-for=layout]')?.remove();
-   const n=document.createElement('div'); n.className='megulit-hook-notice'; n.dataset.for='layout'; n.setAttribute('role','status'); n.textContent=text;
-   n.style.cssText='position:fixed;left:var(--megulit-screen-cx,50%);top:calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09);transform:translateX(-50%);z-index:2147483000;box-sizing:border-box;width:max-content;max-width:min(560px,calc(var(--megulit-screen-width,100vw) * .86));padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s';
-   document.body.append(n); setTimeout(()=>{n.style.opacity='0';setTimeout(()=>n.remove(),350);},12000); };
+  const layoutNotice = (text, about) => { document.querySelector('.megulit-hook-notice[data-for]')?.remove();
+   const n=document.createElement('div'); n.className='megulit-hook-notice'; n.dataset.for=about; n.setAttribute('role','status'); n.textContent=text;
+   n.style.cssText='position:fixed;z-index:2147483000;box-sizing:border-box;width:max-content;padding:10px 18px;border-radius:12px;background:rgba(18,12,14,.92);color:#f3e6da;font:500 14px/1.6 "Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,.45);pointer-events:none;transition:opacity .3s';
+   document.body.append(n); bridge.placeNotices?.(); setTimeout(()=>{n.style.opacity='0';setTimeout(()=>n.remove(),350);},12000); };
   bridge.galStatus = message => {
     if ('hookSource' in message || message.type==='gameClosed' || message.hookActive===false) {
       const before = bridge.studyLine?.languages.join();
@@ -1323,12 +1323,12 @@
     else if(message.hookSpeakerLate&&typeof message.hookSpeaker==='string'&&message.hookSpeaker){bridge.hookSpeaker=message.hookSpeaker;bridge.onLateSpeaker?.(message.hookSpeaker);}
     if(message.hookRubyDict&&typeof message.hookRubyDict==='object')bridge.gameRuby=message.hookRubyDict;
     /* Borrowed-code (Chinese patch) text was dropped: say why in the sentence window; the next real line clears it. */
-    if(message.hookNotice&&message.hookNoticeFor==='layout')layoutNotice(message.hookNotice);
+    if(message.hookNotice&&['layout','noLine'].includes(message.hookNoticeFor))layoutNotice(message.hookNotice,message.hookNoticeFor);
     else if(message.hookNotice){let n=document.querySelector('.megulit-hook-notice');const host=document.querySelector('.sentence-window');if(host&&!n){n=document.createElement('div');
      n.className='megulit-hook-notice';n.setAttribute('role','status');n.style.cssText='font:13px/1.6 Meiryo,"Microsoft YaHei",sans-serif;color:#ffd9a8;background:rgba(40,20,10,.72);border:1px solid rgba(255,190,120,.35);border-radius:8px;padding:6px 10px;margin-top:8px;pointer-events:none;text-shadow:none;-webkit-text-stroke:0;';
      host.appendChild(n);}if(n)n.textContent=message.hookNotice;}
     if(typeof message.hookSource==='string'&&message.hookSource)document.querySelector('.megulit-hook-notice:not([data-for=layout])')?.remove();
-    if(message.type==='gameClosed')document.querySelector('.megulit-hook-notice[data-for=layout]')?.remove();
+    if(message.type==='gameClosed')document.querySelector('.megulit-hook-notice[data-for]')?.remove();
     /* E285: the translation tab says when the imported script supplies the translations (the engine still covers the rest). */
     if(typeof message.scriptSource==='boolean'){document.body.classList.toggle('megulit-script-source',message.scriptSource);if(!document.getElementById('megulit-script-source-style')){
      const st=document.createElement('style');st.id='megulit-script-source-style';st.textContent='.megulit-script-toggle{display:none!important}body.megulit-script-source .megulit-script-toggle{display:flex!important}.megulit-script-hint{display:none;margin:0 0 8px;padding:8px 10px;border-radius:8px;background:rgba(92,184,120,.1);color:#bfe8c8;font-size:12px;line-height:1.5}body.megulit-script-source .megulit-script-hint{display:block}';
