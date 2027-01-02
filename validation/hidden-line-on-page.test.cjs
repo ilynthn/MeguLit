@@ -94,3 +94,21 @@ test('Light.vn 第一句：旧流撤回、引擎一侧刚认出来，这一句�
   await wait(900);assert.equal(h.state.hookSource,TEXT,'这一句的原文又交给阅读层：注音、译文都从它来');
  }finally{clearInterval(tick);child.stdout.end();h.process=null;await h.stop();}
 });
+
+/* 2027-01-02，云端全样本（RPG Maker VX，没校准过）：跟同一个人再说一次话，41 句里有 7 句的对话框整句空着，直到翻页。文字窗早先收起过一次，新的一句把
+   阅读层叫回来了，那次收起却一直记着；等待标记再把层收走以后，引擎说「这一句我没画，在页上」就被它挡住。同一句话不当成新的一句，没有别的东西再叫回来 */
+for(const engine of ['rgss','bgi'])test('文字窗以前收起过，同一句话隔一会儿又出现：引擎说它在页上，字就得在（'+engine+'）',t=>{
+ const clock={now:0},r=reader(clock),{im}=r,g=live(t,Profiles.profileFor({engine}));g.hook.now=()=>clock.now;
+ const emit=g.hook.emit;g.hook.emit=m=>{emit(m);r.on(m);};im.enginePage=()=>g.place.enginePage();
+ const until=ms=>{while(clock.now<ms){clock.now+=100;im.tick();}},say=(line,text,hidden)=>g.hook.charRects(krkr(line,text,hidden).replace('engine=krkr','engine='+engine));
+ say(1,'「一つ目の話」');im.source('「一つ目の話」',engine,'hook');until(1000);say(1,'',false);
+ im.window(false,'window text window hidden: box 100%, picture 0%');assert.equal(im.visible,false);until(2000);
+ say(2,'「鍵が見つからないの」');im.source('「鍵が見つからないの」',engine,'hook');until(2800);assert.equal(im.visible,true,'新的一句叫回来了');
+ im.marker(true);until(3800);im.input();im.marker(false);say(2,'',false);until(5000);assert.equal(im.visible,false,'说完了，框收走');
+ say(3,'「鍵が見つからないの」');assert.equal(im.visible,true,'同一句话又在页上');until(8000);assert.equal(im.visible,true);
+});
+
+test('文字窗收起以后还没有新的一句：引擎重画旧的那句不叫回阅读层',()=>{
+ const clock={now:1000},{im}=reader(clock);im.source('「一つ目。」','krkr','hook');im.window(false);clock.now+=500;im.tick();im.evidence(false,'hook');clock.now+=500;im.tick();
+ im.lineDrawn();assert.equal(im.visible,false);
+});
