@@ -249,6 +249,9 @@ module.exports={
      knows where that line stands (its layout is being learned, or was given up on), true = the reader shows the line at the far edge of the
      game's picture, away from the game's text; false = the reader is not shown until the layout is known */
   learnAside:false,
+  /* 2027-01-02 (grey letters on a pale box: the layout was not learned, and the reader was nowhere for the whole run) the same after this many
+     lines whose place is still not known, or once the learning was given up; 0 = the kernel: never */
+  learnAsideAfter:0,
   /* false = the learning does not ask how the glyph layer's characters are kept (core/layout-learn.cjs redraws): an emulator's process
      rasterises its own menus there, never the game's text. true = the kernel */
   learnGlyphs:true,

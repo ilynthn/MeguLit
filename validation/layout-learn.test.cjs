@@ -799,6 +799,36 @@ test('emulator profiles: the engine by the program, the write-back on before a s
   const r = rig(); r.game(LINES[0]); assert.equal(r.hook.state.hookGameAside, undefined, 'a PC game: the original alone, as before');
 });
 
+/* 2027-01-02, a player's PC game: grey letters on a pale box, the original alone on the screen for the whole run */
+test('a PC game nobody calibrated whose place is not found: after three lines the reader stands at the other edge for every line, and moves once, to its place', () => {
+  const miss = text => ({type: 'layoutRows', source: text, cw: 1280, ch: 720, rows: null, reason: 'no text'}), state = r => [r.hook.state.hookGameDraws, r.hook.state.hookGameAside || ''];
+  const r = rig({exe: 'Game.exe'}), sides = [];
+  for (let i = 0; i < GIVE_UP + 6; i++) { r.game(LINES[i % 5], undefined, GAME, miss(LINES[i % 5])); sides.push(state(r)); }
+  assert.deepEqual(sides.slice(0, 3), [[true, ''], [true, ''], [true, '']], 'the first lines: it may be known in a moment'); assert.equal(r.hook.layoutLearn.state, 'off');
+  for (const [i, s] of sides.slice(3).entries()) assert.deepEqual(s, [true, 'top'], 'line ' + (i + 4) + ': shown, also once the learning was given up');
+  const later = rig({exe: 'Game.exe'}), seen = [];
+  for (let i = 0; i < 5; i++) { later.game(LINES[i], undefined, GAME, miss(LINES[i])); seen.push(state(later).join()); }
+  for (let i = 0; i < 6; i++) { later.game(LINES[i % 5]); seen.push(state(later).join()); }
+  assert.deepEqual(seen.filter((s, i) => s !== seen[i - 1]), ['true,', 'true,top', 'false,'], 'aside, then in place, no back and forth: ' + seen.join(' | '));
+  assert.equal(later.placed().at(-1).text, LINES[0]);
+  /* learned from its first lines, also where those are short and it takes six: never beside the text */
+  for (const lines of [LINES, ['「おはよう、今日は早いね」', '「昨日はよく眠れたから」', '「それは何よりだったね」', '「先生はもう来ているの」', '「まだ来ていないみたい」', '「じゃあ少し待とうか」', '「そうしよう、座ろうよ」']]) {
+    const quick = rig({exe: 'Game.exe'}); for (const l of lines) { quick.game(l); assert.equal(quick.hook.state.hookGameAside || '', '', l); } assert.equal(quick.hook.layoutLearn.state, 'ready'); }
+  const kernel = rig(); for (let i = 0; i < 6; i++) kernel.game(LINES[i % 5], undefined, GAME, miss(LINES[i % 5])); assert.equal(kernel.hook.state.hookGameAside, undefined, 'without the key as before');
+});
+
+test('no line was read: after fifteen presses on the game it is said once, apart from the notice for lines whose place is not known, and logged', () => {
+  const {PRESSES, TEXT} = require('../core/first-line-watch.cjs'), at = r => { let now = 1e6; r.hook.now = () => now += 1000; }, said = r => r.events.filter(e => e.hookNoticeFor === 'noLine');
+  const r = rig({exe: 'Game.exe'}); at(r); r.hook.state = {...r.hook.state, processAttached: true}; const before = JSON.stringify(r.hook.preferences);
+  for (let i = 1; i < PRESSES; i++) r.hook.advance(); assert.equal(said(r).length, 0, 'a menu and a title take a few presses');
+  for (let i = 0; i < 20; i++) r.hook.advance(); assert.equal(said(r).length, 1); assert.match(said(r)[0].hookNotice, /Alt\+T/); assert.ok(r.traces.some(t => /no line read after 15 presses.*streams=1/.test(t)));
+  assert.equal(JSON.stringify(r.hook.preferences), before, 'nothing is switched');
+  const read = rig({exe: 'Game.exe'}); at(read); read.hook.state = {...read.hook.state, processAttached: true}; read.hook.advance(); read.hook.state = {...read.hook.state, hookSource: LINES[0]}; read.hook.advance();
+  read.hook.state = {...read.hook.state, hookSource: ''}; for (let i = 0; i < 30; i++) read.hook.advance(); assert.equal(said(read).length, 0, 'a line was read: a scene without text says nothing');
+  const apart = rig({exe: 'Game.exe'}); at(apart); for (let i = 0; i < 30; i++) apart.hook.advance(); assert.equal(said(apart).length, 0, 'not attached: that has its own word');
+  const i18n = fs.readFileSync(path.join(__dirname, '../web/reader/modules/i18n.js'), 'utf8'), row = i18n.split("'" + TEXT + "':[")[1]; assert.match(row.slice(0, 600), /Alt\+T[\s\S]*Alt\+T/, 'in English and Japanese too');
+});
+
 test('choices in one string are told from a sentence the game broke where its row was full', () => {
   const { LayoutLearn } = require('../core/layout-learn.cjs');
   const stored = { client: [960, 544], vertical: false, origin: [32, 436], em: 36, spacing: 0, linePitch: 41, width: [864, null], startRule: null, seen: 13, wrapped: 2, proved: true, looked: true };

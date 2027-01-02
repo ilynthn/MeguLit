@@ -11,7 +11,7 @@ module.exports={
  hide:{webMarkStays:true,webRehide:true,gpuByConvertedText:true,gpuIndexRead:true,gpuDrawBatches:true,gpuHoldLine:true,gpuFollowText:true,gpuRemember:true,gpuHoldKnown:true,gpuInk:true,gpuPageAdds:true,gpuTargetMap:true,twoDotLine:true,startHold:true},
  /* calibrateThenHide: the first lines stay the game's until its layout was read off them. For engines nothing reports a line's place in; an
     engine whose own layer does says false in its `uncalibrated` block, or its engine side says when it found this build's text
-    (profileFor, input.layoutReady) */
+    (profileFor, input.layoutReady). learnAsideAfter: where three lines did not show it, the reader does not stay away any longer */
  /* rowsAsTyped: whichever engine reports its rows (page.engineRows) while it types them: every character stands on the game's place at the
     game's size from its first frame, however the sentence's text arrives (whole, in pieces, or only once it is typed out) */
  /* coveredByPage: the game's backlog or settings page over the line, whichever engine */
@@ -22,5 +22,5 @@ module.exports={
     last: words of that line could not be clicked). None says so now: they take the colour their engine names */
  draw:{plainOutline:true,colorStays:true},
  page:{rowsAsTyped:true,placesOverFlow:true,coveredByPage:true,oldLineRuby:true,lineColors:true},
- placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true,unplacedKeepsSize:true,gameRowPitch:true},
+ placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,learnAsideAfter:3,webPageBottom:true,unplacedKeepsSize:true,gameRowPitch:true},
 };

@@ -26,7 +26,7 @@ public static class LayoutInk {
         public Rectangle Box, Ink; public int From; public string Cols; public List<Row> Cores = new List<Row>(); public double[] Colour;
         // the other colour among the ink, when there are two: a shadow broken up by the picture behind it can leave more runs than the
         // glyphs do, and only the fit against the known characters tells them apart (core/layout-calibrate.cjs fitLine)
-        public string Other; public bool Bright;
+        public string Other; public bool Bright, Tail;
     }
     const int Far = 90, Apart = 120, Near = 110, Alike = 90, PadAlong = 12, PadAcross = 3;
     // px: the picture, 32bpp BGRA, W x H. Null when the row has no ink.
@@ -82,22 +82,25 @@ public static class LayoutInk {
             var c = new double[3]; for (int k = 0; k < 3; k++) c[k] = (double)bin[k + 1] / bin[0];
             if (!centres.Exists(o => Math.Abs(o[0] - c[0]) + Math.Abs(o[1] - c[1]) + Math.Abs(o[2] - c[2]) < Same * 2)) centres.Add(c);
         }
-        // Each colour twice: followed, and the box alone. A picture beside the text box can have the text's own colour (LOOPERS,
+        // Each colour three times. Followed, and the box alone: a picture beside the text box can have the text's own colour (LOOPERS,
         // 2026-12-24: a white wall 90 px right of white text joined every full row, and no line of two rows fitted). The host tries both.
+        // Then followed to its end only (Tail; the host asks it when neither of the two fits. 2027-01-02, grey letters on a pale paper box with grey butterflies left of them): the detector leaves out
+        // the dashes and dots a row ends with, so the box alone was too short, and followed both ways the butterflies were the row's start.
         foreach (var c in centres) {
-            foreach (var r in rows) r.Cores.Add(Core(px, W, H, r.Box, vertical, c, 2.4));
-            foreach (var r in rows) r.Cores.Add(Core(px, W, H, r.Box, vertical, c, .3));
+            foreach (var r in rows) r.Cores.Add(Core(px, W, H, r.Box, vertical, c, 2.4, 2.4));
+            foreach (var r in rows) r.Cores.Add(Core(px, W, H, r.Box, vertical, c, .3, .3));
+            foreach (var r in rows) { var core = Core(px, W, H, r.Box, vertical, c, .3, 2.4); if (core != null) core.Tail = true; r.Cores.Add(core); }
         }
     }
-    static Row Core(byte[] px, int W, int H, Rectangle box, bool vertical, double[] centre, double follow) {
+    static Row Core(byte[] px, int W, int H, Rectangle box, bool vertical, double[] centre, double before, double after) {
         int limA = vertical ? H : W, limC = vertical ? W : H, c0 = Math.Max(0, vertical ? box.Left : box.Top), c1 = Math.Min(limC, vertical ? box.Right : box.Bottom);
         int b0 = Math.Max(0, vertical ? box.Top : box.Left), b1 = Math.Min(limA, vertical ? box.Bottom : box.Right); var on = new bool[limA]; var across = new int[Math.Max(1, c1 - c0)];
         Func<int, int, bool> hit = (a, c) => { int p = At(a, c, vertical, W); return Math.Abs(px[p] - centre[0]) + Math.Abs(px[p + 1] - centre[1]) + Math.Abs(px[p + 2] - centre[2]) <= Same; };
         for (int a = 0; a < limA; a++) for (int c = c0; c < c1; c++) if (hit(a, c)) { on[a] = true; break; }
         int from = -1, to = -1; for (int a = b0; a < b1; a++) if (on[a]) { if (from < 0) from = a; to = a; }
         if (from < 0) return null;
-        int reach = (int)((c1 - c0) * follow);
-        for (int a = from - 1, gap = 0; a >= 0 && gap <= reach; a--) if (on[a]) { from = a; gap = 0; } else gap++;
+        int ahead = (int)((c1 - c0) * before), reach = (int)((c1 - c0) * after);
+        for (int a = from - 1, gap = 0; a >= 0 && gap <= ahead; a--) if (on[a]) { from = a; gap = 0; } else gap++;
         for (int a = to + 1, gap = 0; a < limA && gap <= reach; a++) if (on[a]) { to = a; gap = 0; } else gap++;
         for (int a = from; a <= to; a++) for (int c = c0; c < c1; c++) if (hit(a, c)) across[c - c0]++;
         int tc = -1, bc = -1; for (int c = c0; c < c1; c++) if (across[c - c0] >= 2) { if (tc < 0) tc = c; bc = c; }
@@ -158,10 +161,10 @@ public static class LayoutInk {
         return full >= 8 && moved * 8 <= full;
     }
     static double Distance(byte[] colour, int i, double[] centre) { return Math.Abs(colour[i * 3] - centre[0]) + Math.Abs(colour[i * 3 + 1] - centre[1]) + Math.Abs(colour[i * 3 + 2] - centre[2]); }
-    // The rows as the reader's host gets them: [{"box":[x,y,w,h],"ink":[x,y,w,h],"from":n,"cols":"0110…","other":"0111…"|null,"light":bool,"cores":[{"ink","from","cols","colour":[r,g,b]}]}]
+    // The rows as the reader's host gets them: [{"box":[x,y,w,h],"ink":[x,y,w,h],"from":n,"cols":"0110…","other":"0111…"|null,"light":bool,"cores":[{"ink","from","cols","tail":bool,"colour":[r,g,b]}]}]
     public static List<object> Message(List<Row> rows) {
         var list = new List<object>();
-        foreach (var r in rows) list.Add(new { box = new[] { r.Box.X, r.Box.Y, r.Box.Width, r.Box.Height }, ink = new[] { r.Ink.X, r.Ink.Y, r.Ink.Width, r.Ink.Height }, from = r.From, cols = r.Cols, other = r.Other, light = r.Bright, cores = r.Cores.ConvertAll(c => c == null ? null : (object)new { ink = new[] { c.Ink.X, c.Ink.Y, c.Ink.Width, c.Ink.Height }, from = c.From, cols = c.Cols, colour = c.Colour == null ? null : new[] { (int)c.Colour[2], (int)c.Colour[1], (int)c.Colour[0] } }) });
+        foreach (var r in rows) list.Add(new { box = new[] { r.Box.X, r.Box.Y, r.Box.Width, r.Box.Height }, ink = new[] { r.Ink.X, r.Ink.Y, r.Ink.Width, r.Ink.Height }, from = r.From, cols = r.Cols, other = r.Other, light = r.Bright, cores = r.Cores.ConvertAll(c => c == null ? null : (object)new { ink = new[] { c.Ink.X, c.Ink.Y, c.Ink.Width, c.Ink.Height }, from = c.From, cols = c.Cols, tail = c.Tail, colour = c.Colour == null ? null : new[] { (int)c.Colour[2], (int)c.Colour[1], (int)c.Colour[0] } }) });
         return list;
     }
 }
