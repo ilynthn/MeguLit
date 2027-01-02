@@ -636,7 +636,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const pick = event.target.closest('[data-pick]'), tool = event.target.closest('[data-tool]')?.dataset.tool, key = event.target.closest('[data-tick]')?.dataset.tick, step = event.target.closest('[data-move]')?.dataset.move, other = event.target.closest('[data-episode]')?.dataset.episode;
     if (key) { event.target.closest('[data-tick]').setAttribute('aria-busy', 'true'); void tick(key); }
     if (step) { const line = menuPage.slice(5); void move(line, ticked().findIndex(one => one.key === line) + Number(step)); }
-    if (other) { shut(); if (other !== episode) void load(other); }
+    if (other) { shut(); if (other !== (opening?.which || episode)) void load(other); }
     const page = event.target.closest('[data-page]')?.dataset.page, turned = event.target.closest('[data-switch]')?.dataset.switch;
     if (page !== undefined) turn(page);
     if (turned === 'peek') { const line = menuPage.slice(5); void revise(list => list.map(one => one.key === line ? { ...one, peek: !one.peek } : one)); }

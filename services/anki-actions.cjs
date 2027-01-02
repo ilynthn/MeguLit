@@ -59,7 +59,7 @@ async function handle(db,root,request,runtime,{require,path,store,findAnki}) {
       case 'anki_hide':return {hidden:(await runtime.ankiProcess().hide())>0};
       /* 推荐卡组和 Anki 账号（anki-decks.cjs、anki-account.cjs） */
       case 'anki_decks':return await decks().list(request);
-      case 'anki_deck_add':return decks().add(String(request.id||''));
+      case 'anki_deck_add':return decks().add(String(request.id||''),{update:request.update===true});
       case 'anki_deck_import':return decks().bring(request.path);
       case 'anki_deck_status':return decks().status();
       case 'anki_account':return await account().status();

@@ -8,8 +8,8 @@ export const WORDS = {
   zh: {
     decks: '推荐卡组', user: 'Anki 用户', language: '学习的语言',
     unit: { word: '{n} 词', phrase: '{n} 条短语', sentence: '{n} 句', card: '{n} 张卡片', character: '{n} 字', point: '{n} 条语法' }, jump: '跳到', about: '约 ', meaning: '{l}释义', many: '{l}等 {n} 种语言释义', audio: '有发音', some: '部分有发音', silent: '没有发音',
-    start: '开始背词', switched: '已切换到「{n}」，之后背的和新做的卡都记在这里', add: '添加', added: '已添加', page: '作者页面', none: '这种语言还没找到合适的', drop: '下好的 .apkg 拖到这页就能导入', pick: '选择文件',
-    phase: { starting: '正在连接 Anki', downloading: '正在下载', checking: '正在备份和检查', importing: '正在导入' }, done: '已导入到「{p}」，共 {n} 张卡片', already: '这副已经在 Anki 里了', retry: '重试', inAnki: '在 Anki 里导入',
+    start: '开始背词', switched: '已切换到「{n}」，之后背的和新做的卡都记在这里', add: '添加', update: '更新', added: '已添加', page: '作者页面', none: '这种语言还没找到合适的', drop: '下好的 .apkg 拖到这页就能导入', pick: '选择文件',
+    phase: { starting: '正在连接 Anki', downloading: '正在下载', checking: '正在备份和检查', importing: '正在导入' }, done: '已导入到「{p}」，共 {n} 张卡片', updated: '更新好了，复习进度都还在', plus: '新增 {n} 条', mine: '你改过的 {n} 条没动', already: '这副已经在 Anki 里了', retry: '重试', inAnki: '在 Anki 里导入',
     errors: { DECK_OVERLAPS: '和 Anki 里已有的卡组重了，没有导入', DECK_SAME: 'Anki 里已经有其中 {n} 条，没有导入', DECK_HAS_PROGRESS: '里面带着别人的复习进度，没有导入', DECK_NEEDS_ANKI: '这个文件要在 Anki 里导入', DECK_FILE_KIND: '只能导入 .apkg 卡组', DECK_FILE_BROKEN: '文件打不开，可能没下载完整', DECK_DOWNLOAD_FAILED: '下载失败，检查一下网络', DECK_IMPORT_FAILED: '导入没成功，已经撤回', DECK_BUSY: '另一副还在导入', ANKI_BACKUP_FAILED: '备份没做成，没有导入', ANKI_PROFILE_NEEDED: 'Anki 还没选用户，先在 Anki 里选一个', ANKI_PROFILE_CHANGED: 'Anki 换了用户，停下来了', ANKI_NOTES_MISSING: '导入了，但原来的卡片少了几张。导入前的备份在 MeguLit 的 data\\anki-backups 里', ANKI_EXECUTABLE_MISSING: '没有找到 Anki', ANKI_CONNECT_MISSING: 'Anki 里没装 AnkiConnect', ANKI_REVIEWING: '先结束这一轮复习', ANKI_SWITCH_TIMEOUT: '没切换成功，再试一次', other: '没连上 Anki' },
     choose: 'Anki 还没选用户', open: '打开 Anki',
     web: 'AnkiWeb', login: { in: '已登录', out: '没登录' }, last: '上次同步 {t}', sync: '立即同步', syncing: '正在同步', synced: '同步好了', signIn: '登录', mustChoose: 'Anki 要你选留哪一边的卡片，MeguLit 不替你选', chooseIn: '去 Anki 里选', failed: '同步没成功，检查一下网络', opened: 'Anki 窗口打开了。没看到登录框的话，点一下窗口上方的「同步」', finished: '弄好了',
@@ -17,8 +17,8 @@ export const WORDS = {
   en: {
     decks: 'Recommended decks', user: 'Anki profile', language: 'Language',
     unit: { word: '{n} words', phrase: '{n} phrases', sentence: '{n} sentences', card: '{n} cards', character: '{n} characters', point: '{n} grammar points' }, jump: 'Jump to', about: 'about ', meaning: '{l} meanings', many: 'meanings in {l} and more, {n} languages', audio: 'audio', some: 'some audio', silent: 'no audio',
-    start: 'Study', switched: 'Switched to “{n}”. Reviews and new cards go here from now on', add: 'Add', added: 'Added', page: 'Author’s page', none: 'Nothing suitable found for this language yet', drop: 'Drop a downloaded .apkg anywhere on this page', pick: 'Choose a file',
-    phase: { starting: 'Connecting to Anki', downloading: 'Downloading', checking: 'Backing up and checking', importing: 'Importing' }, done: 'Imported into “{p}”, {n} cards', already: 'This deck is already in Anki', retry: 'Try again', inAnki: 'Import in Anki',
+    start: 'Study', switched: 'Switched to “{n}”. Reviews and new cards go here from now on', add: 'Add', update: 'Update', added: 'Added', page: 'Author’s page', none: 'Nothing suitable found for this language yet', drop: 'Drop a downloaded .apkg anywhere on this page', pick: 'Choose a file',
+    phase: { starting: 'Connecting to Anki', downloading: 'Downloading', checking: 'Backing up and checking', importing: 'Importing' }, done: 'Imported into “{p}”, {n} cards', updated: 'Updated. Your review progress is unchanged', plus: '{n} new notes', mine: '{n} notes you edited were left as they are', already: 'This deck is already in Anki', retry: 'Try again', inAnki: 'Import in Anki',
     errors: { DECK_OVERLAPS: 'Overlaps with a deck you already have, so it was not imported', DECK_SAME: 'Anki already has {n} of these, so it was not imported', DECK_HAS_PROGRESS: 'Contains someone else’s review progress, so it was not imported', DECK_NEEDS_ANKI: 'This file has to be imported in Anki', DECK_FILE_KIND: 'Only .apkg decks can be imported', DECK_FILE_BROKEN: 'The file does not open; it may be incomplete', DECK_DOWNLOAD_FAILED: 'Download failed; check your connection', DECK_IMPORT_FAILED: 'The import failed and was undone', DECK_BUSY: 'Another deck is still being imported', ANKI_BACKUP_FAILED: 'The backup failed, so nothing was imported', ANKI_PROFILE_NEEDED: 'No Anki profile is open; choose one in Anki first', ANKI_PROFILE_CHANGED: 'The Anki profile changed, so this stopped', ANKI_NOTES_MISSING: 'Imported, but some earlier cards are gone. The backup is in MeguLit’s data\\anki-backups', ANKI_EXECUTABLE_MISSING: 'Anki was not found', ANKI_CONNECT_MISSING: 'AnkiConnect is not installed in Anki', ANKI_REVIEWING: 'Finish this round of reviews first', ANKI_SWITCH_TIMEOUT: 'Could not switch; try again', other: 'Could not connect to Anki' },
     choose: 'No Anki profile is open', open: 'Open Anki',
     web: 'AnkiWeb', login: { in: 'Logged in', out: 'Not logged in' }, last: 'Last synced {t}', sync: 'Sync now', syncing: 'Syncing', synced: 'Synced', signIn: 'Log in', mustChoose: 'Anki needs you to choose which side to keep. MeguLit does not choose for you', chooseIn: 'Choose in Anki', failed: 'Sync failed; check your connection', opened: 'Anki is open. If you see no login box, click Sync at the top of its window', finished: 'Done',
@@ -26,8 +26,8 @@ export const WORDS = {
   ja: {
     decks: 'おすすめデッキ', user: 'Anki ユーザー', language: '学習する言語',
     unit: { word: '{n} 語', phrase: '{n} フレーズ', sentence: '{n} 文', card: '{n} 枚', character: '{n} 字', point: '{n} 項目' }, jump: '移動', about: '約 ', meaning: '{l}の訳', many: '{l}など {n} 言語の訳', audio: '音声あり', some: '一部音声あり', silent: '音声なし',
-    start: '暗記する', switched: '「{n}」に切り替えました。これからの復習と新しいカードはここに入ります', add: '追加', added: '追加済み', page: '作者のページ', none: 'この言語に合うデッキはまだ見つかっていません', drop: 'ダウンロードした .apkg はこのページにドロップ', pick: 'ファイルを選ぶ',
-    phase: { starting: 'Anki に接続しています', downloading: 'ダウンロード中', checking: 'バックアップと確認中', importing: '読み込み中' }, done: '「{p}」に {n} 枚追加しました', already: 'このデッキはもう Anki にあります', retry: 'もう一度', inAnki: 'Anki で読み込む',
+    start: '暗記する', switched: '「{n}」に切り替えました。これからの復習と新しいカードはここに入ります', add: '追加', update: '更新', added: '追加済み', page: '作者のページ', none: 'この言語に合うデッキはまだ見つかっていません', drop: 'ダウンロードした .apkg はこのページにドロップ', pick: 'ファイルを選ぶ',
+    phase: { starting: 'Anki に接続しています', downloading: 'ダウンロード中', checking: 'バックアップと確認中', importing: '読み込み中' }, done: '「{p}」に {n} 枚追加しました', updated: '更新しました。復習の記録はそのままです', plus: '{n} 件追加', mine: '自分で直した {n} 件はそのまま', already: 'このデッキはもう Anki にあります', retry: 'もう一度', inAnki: 'Anki で読み込む',
     errors: { DECK_OVERLAPS: 'すでにあるデッキと重なるため、読み込みませんでした', DECK_SAME: 'このうち {n} 件はもう Anki にあるため、読み込みませんでした', DECK_HAS_PROGRESS: '他の人の復習履歴が入っているため、読み込みませんでした', DECK_NEEDS_ANKI: 'このファイルは Anki で読み込んでください', DECK_FILE_KIND: '読み込めるのは .apkg だけです', DECK_FILE_BROKEN: 'ファイルを開けません。ダウンロードが途中かもしれません', DECK_DOWNLOAD_FAILED: 'ダウンロードできませんでした。接続を確認してください', DECK_IMPORT_FAILED: '読み込めなかったので、元に戻しました', DECK_BUSY: '別のデッキを読み込んでいます', ANKI_BACKUP_FAILED: 'バックアップできなかったため、読み込みませんでした', ANKI_PROFILE_NEEDED: 'Anki のユーザーが選ばれていません。先に Anki で選んでください', ANKI_PROFILE_CHANGED: 'Anki のユーザーが変わったため、中止しました', ANKI_NOTES_MISSING: '読み込みましたが、前からあったカードが減っています。バックアップは MeguLit の data\\anki-backups にあります', ANKI_EXECUTABLE_MISSING: 'Anki が見つかりません', ANKI_CONNECT_MISSING: 'Anki に AnkiConnect が入っていません', ANKI_REVIEWING: '先に今の復習を終えてください', ANKI_SWITCH_TIMEOUT: '切り替えられませんでした。もう一度試してください', other: 'Anki に接続できませんでした' },
     choose: 'Anki のユーザーが未選択です', open: 'Anki を開く',
     web: 'AnkiWeb', login: { in: 'ログイン済み', out: '未ログイン' }, last: '前回の同期 {t}', sync: '今すぐ同期', syncing: '同期中', synced: '同期しました', signIn: 'ログイン', mustChoose: 'どちらのカードを残すか Anki で選んでください。MeguLit が代わりに選ぶことはありません', chooseIn: 'Anki で選ぶ', failed: '同期できませんでした。接続を確認してください', opened: 'Anki を開きました。ログイン画面が出ないときは、上の「同期」を押してください', finished: '終わった',
@@ -77,14 +77,16 @@ export function mountRecommended(host, { api, invoke, esc, locale = 'zh', page, 
   }
   function resultHTML(retry) {
     if (active()) return progressHTML();
+    if (job.phase === 'done' && job.updated) return [w.updated, job.fresh && fill(w.plus, { n: job.fresh.toLocaleString('en-US') }), job.mine && fill(w.mine, { n: job.mine.toLocaleString('en-US') })].filter(Boolean).map(text => note(text)).join('');
     if (job.phase === 'done') return note(job.already ? w.already : fill(w.done, { p: job.profile, n: (job.cards || 0).toLocaleString('en-US') }));
     if (job.phase !== 'error') return '';
-    return note(messageOf(job.error, w, job.same), true) + `<div class="ad-actions">${windowOpen ? button('finished', w.finished) : job.canOpen ? button('in-anki', w.inAnki) : retry ? button('add', w.retry, { quiet: true, value: retry }) : ''}</div>`;
+    return note(messageOf(job.error, w, job.same), true) + `<div class="ad-actions">${windowOpen ? button('finished', w.finished) : job.canOpen ? button('in-anki', w.inAnki) : retry ? button(job.update ? 'update' : 'add', w.retry, { quiet: true, value: retry }) : ''}</div>`;
   }
   const into = deck => deck.names?.find(name => decks().includes(name));
   function rowHTML(deck) {
     const own = job.id === deck.id, has = deck.added || (own && job.phase === 'done'), name = has && into(deck);
-    const end = has ? name ? button('start', w.start, { quiet: true, value: name }) : `<span class="ad-added">${esc(w.added)}</span>`
+    const renew = deck.update && !(own && (active() || ['done', 'error'].includes(job.phase)));
+    const end = own && active() ? '' : renew ? button('update', w.update, { value: deck.id, disabled: active() }) : has ? name ? button('start', w.start, { quiet: true, value: name }) : `<span class="ad-added">${esc(w.added)}</span>`
       : own && (active() || job.phase === 'error') ? '' : deck.bytes ? button('add', w.add, { value: deck.id, disabled: active() }) : button('page', w.page, { quiet: true, value: deck.page });
     return `<li class="ad-deck" data-deck="${esc(deck.id)}"><div><button type="button" class="ad-name" data-do="page" data-value="${esc(deck.page)}" title="${esc(w.page)}">${esc(deck.name)}</button><p>${deckFacts(deck, locale).map(one => `<span>${esc(one)}</span>`).join('')}</p>${own ? resultHTML(deck.id) : ''}</div>${end}</li>`;
   }
@@ -143,6 +145,7 @@ export function mountRecommended(host, { api, invoke, esc, locale = 'zh', page, 
     jump: value => host.querySelector(`[data-group="${CSS.escape(value)}"]`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }),
     page: value => api('open_source', { url: value }).catch(() => {}),
     add: value => begin('anki_deck_add', { id: value }, { id: value }),
+    update: value => begin('anki_deck_add', { id: value, update: true }, { id: value, update: true }),
     start,
     pick: () => invoke('pick_patch_file', { title: w.pick }).then(path => path && bring(path)).catch(() => {}),
     async 'in-anki'() { windowOpen = true; draw(); await openAnki('import'); },

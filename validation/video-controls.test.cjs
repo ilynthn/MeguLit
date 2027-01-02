@@ -52,21 +52,21 @@ test('选集：原文标题下面是译名，没有译名的只写一行', { ski
 
 test('连着换两集、资料回来的先后反了：还是后点的那一集', { skip, timeout: 60000 }, async () => {
   const call = video.service.call; let go = null, late = false;
-  const current = "(()=>{const list=()=>[...document.querySelectorAll('.vp-episodes [data-episode]')];if(!list().length)document.querySelector('[data-vp=episodes]').click();return list().filter(one=>one.getAttribute('aria-current')==='true').map(one=>one.querySelector('b').textContent).join()})()";
+  const current = "(()=>{const list=()=>[...document.querySelectorAll('.vp-episodes [data-episode]')];if(document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=episodes]').click();return list().filter(one=>one.getAttribute('aria-current')==='true').map(one=>one.querySelector('b').textContent).join()})()";
   video.service.call = async (request, ms) => {
     const reply = await call(request, ms); if (request.action !== 'video_detail') return reply;
     if (late) { late = false; await new Promise(done => { go = done; }); }
     const [one] = reply.episodes;
     return { ...reply, episodes: [{ ...one, title: '第一集', number: 1 }, { ...one, id: 'another', title: '第二集', number: 2, progress: null }] };
   };
-  const pick = at => ev(`(()=>{const list=()=>document.querySelectorAll('.vp-episodes [data-episode]');if(!list().length)document.querySelector('[data-vp=episodes]').click();list()[${at}].click()})()`);
+  const pick = at => ev(`(()=>{const list=()=>document.querySelectorAll('.vp-episodes [data-episode]');if(document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=episodes]').click();list()[${at}].click()})()`);
   try {
     await video.open('/film.mkv'); await pick(0); await video.until("document.querySelector('.vp-video').currentTime>0", '第一集在放');
     late = true; await pick(1);
     for (let at = 0; at < 50 && !go; at++) await video.sleep(100);
     assert.ok(go, '第二集的资料还没回来'); await pick(0);
     await video.until("!document.querySelector('.vp').classList.contains('is-loading')", '第一集又放起来'); go(); go = null; await video.sleep(500);
-    assert.equal(await ev(current), '第一集');
+    assert.equal(await ev(current), '第 1 集');
   } finally { go?.(); video.service.call = call; }
   await video.close();
 });

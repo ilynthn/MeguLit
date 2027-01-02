@@ -13,11 +13,11 @@ const temp = t => { const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'meguli
 const database = (file, fill) => { const db = new DatabaseSync(file); fill(db); db.close(); return file; };
 
 /* 一个旧格式的包：两条笔记，一种模板，牌组 Deck::One */
-function makePackage(folder, { name = 'deck.apkg', notes = [[11, 'a'], [12, 'b']], model = { id: 500, mod: 100, flds: ['Front', 'Back'] }, conf = 1, studied = false } = {}) {
+function makePackage(folder, { name = 'deck.apkg', notes = [[11, 'a'], [12, 'b']], model = { id: 500, mod: 100, flds: ['Front', 'Back'] }, conf = 1, studied = false, stamp = 10 } = {}) {
   const inner = database(path.join(folder, 'inner.db'), db => {
-    db.exec('CREATE TABLE col(ver INTEGER, models TEXT, decks TEXT, dconf TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER); CREATE TABLE cards(id INTEGER, nid INTEGER, did INTEGER, type INTEGER, queue INTEGER, reps INTEGER); CREATE TABLE revlog(id INTEGER)');
-    db.prepare('INSERT INTO col VALUES(11,?,?,?)').run(JSON.stringify({ [model.id]: { mod: model.mod, flds: model.flds.map(field => ({ name: field })), tmpls: [{ name: 'Card 1' }] } }), JSON.stringify({ 1: { name: 'Default', conf: 1 }, 2: { name: 'Deck::One', conf, desc: '' } }), '{}');
-    for (const [id, guid] of notes) { db.prepare('INSERT INTO notes VALUES(?,?,?)').run(id, guid, model.id); db.prepare('INSERT INTO cards VALUES(?,?,2,?,0,?)').run(id + 100, id, studied ? 2 : 0, studied ? 5 : 0); }
+    db.exec('CREATE TABLE col(ver INTEGER, models TEXT, decks TEXT, dconf TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER, mod INTEGER); CREATE TABLE cards(id INTEGER, nid INTEGER, did INTEGER, type INTEGER, queue INTEGER, reps INTEGER); CREATE TABLE revlog(id INTEGER)');
+    db.prepare('INSERT INTO col VALUES(11,?,?,?)').run(JSON.stringify({ [model.id]: { name: 'Words', mod: model.mod, flds: model.flds.map(field => ({ name: field })), tmpls: [{ name: 'Card 1' }] } }), JSON.stringify({ 1: { name: 'Default', conf: 1 }, 2: { name: 'Deck::One', conf, desc: '' } }), '{}');
+    for (const [id, guid] of notes) { db.prepare('INSERT INTO notes VALUES(?,?,?,?)').run(id, guid, model.id, stamp); db.prepare('INSERT INTO cards VALUES(?,?,2,?,0,?)').run(id + 100, id, studied ? 2 : 0, studied ? 5 : 0); }
   });
   const file = path.join(folder, name), data = fs.readFileSync(inner);
   fs.rmSync(inner);
@@ -29,14 +29,14 @@ const varint = n => { const out = []; for (; n > 127; n = Math.floor(n / 128)) o
 const proto = entries => Buffer.concat(entries.map(([number, value]) => { const data = typeof value === 'number' ? null : Buffer.from(value); return data ? Buffer.concat([varint(number * 8 + 2), varint(data.length), data]) : Buffer.concat([varint(number * 8), varint(value)]); }));
 function makeModernPackage(folder, { reps = 0 } = {}) {
   const inner = database(path.join(folder, 'modern.db'), db => {
-    db.exec('CREATE TABLE col(ver INTEGER, conf TEXT, models TEXT, decks TEXT, dconf TEXT, tags TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER); CREATE TABLE cards(id INTEGER, nid INTEGER, did INTEGER, type INTEGER, queue INTEGER, reps INTEGER); CREATE TABLE revlog(id INTEGER); CREATE TABLE notetypes(id INTEGER, name TEXT, mtime_secs INTEGER, config BLOB); CREATE TABLE fields(ntid INTEGER, ord INTEGER, name TEXT, config BLOB); CREATE TABLE templates(ntid INTEGER, ord INTEGER, name TEXT, config BLOB); CREATE TABLE decks(id INTEGER, name TEXT, mtime_secs INTEGER, kind BLOB); CREATE TABLE deck_config(id INTEGER); CREATE TABLE config(k TEXT); CREATE TABLE tags(tag TEXT); CREATE TABLE graves(oid INTEGER)');
+    db.exec('CREATE TABLE col(ver INTEGER, conf TEXT, models TEXT, decks TEXT, dconf TEXT, tags TEXT); CREATE TABLE notes(id INTEGER, guid TEXT, mid INTEGER, mod INTEGER); CREATE TABLE cards(id INTEGER, nid INTEGER, did INTEGER, type INTEGER, queue INTEGER, reps INTEGER); CREATE TABLE revlog(id INTEGER); CREATE TABLE notetypes(id INTEGER, name TEXT, mtime_secs INTEGER, config BLOB); CREATE TABLE fields(ntid INTEGER, ord INTEGER, name TEXT, config BLOB); CREATE TABLE templates(ntid INTEGER, ord INTEGER, name TEXT, config BLOB); CREATE TABLE decks(id INTEGER, name TEXT, mtime_secs INTEGER, kind BLOB); CREATE TABLE deck_config(id INTEGER); CREATE TABLE config(k TEXT); CREATE TABLE tags(tag TEXT); CREATE TABLE graves(oid INTEGER)');
     db.exec("INSERT INTO col VALUES(18,'','','','','')"); db.exec('INSERT INTO deck_config VALUES(77)');
     db.prepare('INSERT INTO notetypes VALUES(500,?,100,?)').run('Words', proto([[3, '.card{color:red}']]));
     db.prepare('INSERT INTO notetypes VALUES(501,?,100,?)').run('Unused', proto([[3, '']]));
     ['Front', 'Back'].forEach((name, i) => db.prepare('INSERT INTO fields VALUES(500,?,?,?)').run(i, name, proto([[3, 'Arial'], [4, 20]])));
     db.prepare("INSERT INTO templates VALUES(500,0,'Card 1',?)").run(proto([[1, '{{Front}}'], [2, '{{Back}}']]));
     db.prepare('INSERT INTO decks VALUES(2,?,1,?)').run('Deck\x1fOne', proto([[1, proto([[1, 77], [4, 'by the author']])]]));
-    for (const [id, guid, queue] of [[11, 'a', 0], [12, 'b', -1]]) { db.prepare('INSERT INTO notes VALUES(?,?,500)').run(id, guid); db.prepare('INSERT INTO cards VALUES(?,?,2,0,?,?)').run(id + 100, id, queue, reps); }
+    for (const [id, guid, queue] of [[11, 'a', 0], [12, 'b', -1]]) { db.prepare('INSERT INTO notes VALUES(?,?,500,10)').run(id, guid); db.prepare('INSERT INTO cards VALUES(?,?,2,0,?,?)').run(id + 100, id, queue, reps); }
   });
   const file = path.join(folder, 'modern.apkg'), pack = data => zlib.zstdCompressSync(data);
   fs.writeFileSync(file, zip([{ name: 'meta', data: proto([[1, 3]]) }, { name: 'collection.anki21b', data: pack(fs.readFileSync(inner)) }, { name: 'media', data: pack(proto([[1, proto([[1, 'a.mp3'], [2, 5]])]])) }, { name: '0', data: pack(Buffer.from('sound')) }]));
@@ -46,11 +46,11 @@ function makeModernPackage(folder, { reps = 0 } = {}) {
 /* 用户的收藏：自己的一条笔记（guid mine） */
 const PLAIN_DECK = Buffer.from([0x0a, 0x02, 0x08, 0x01]);
 const makeCollection = (file, { notes = [[1, 'mine']], decks = ['Default', '我的'], notetypes = [], options = [1], synced = 0 } = {}) => database(file, db => {
-  db.exec('CREATE TABLE col(ls INTEGER); CREATE TABLE notes(id INTEGER, guid TEXT); CREATE TABLE cards(nid INTEGER); CREATE TABLE notetypes(id INTEGER, mtime_secs INTEGER); CREATE TABLE fields(ntid INTEGER, ord INTEGER, name TEXT); CREATE TABLE templates(ntid INTEGER, ord INTEGER, name TEXT); CREATE TABLE decks(name TEXT, kind BLOB); CREATE TABLE deck_config(id INTEGER)');
+  db.exec('CREATE TABLE col(ls INTEGER); CREATE TABLE notes(id INTEGER, guid TEXT, mod INTEGER); CREATE TABLE cards(nid INTEGER); CREATE TABLE notetypes(id INTEGER, name TEXT, mtime_secs INTEGER); CREATE TABLE fields(ntid INTEGER, ord INTEGER, name TEXT); CREATE TABLE templates(ntid INTEGER, ord INTEGER, name TEXT); CREATE TABLE decks(name TEXT, kind BLOB); CREATE TABLE deck_config(id INTEGER)');
   db.prepare('INSERT INTO col VALUES(?)').run(synced);
-  for (const [id, guid] of notes) { db.prepare('INSERT INTO notes VALUES(?,?)').run(id, guid); db.prepare('INSERT INTO cards VALUES(?)').run(id); }
+  for (const [id, guid, mod = 10] of notes) { db.prepare('INSERT INTO notes VALUES(?,?,?)').run(id, guid, mod); db.prepare('INSERT INTO cards VALUES(?)').run(id); }
   for (const name of decks) db.prepare('INSERT INTO decks VALUES(?,?)').run(name.replaceAll('::', '\x1f'), PLAIN_DECK);
-  for (const one of notetypes) { db.prepare('INSERT INTO notetypes VALUES(?,?)').run(one.id, one.changed); one.fields.forEach((name, i) => db.prepare('INSERT INTO fields VALUES(?,?,?)').run(one.id, i, name)); db.prepare("INSERT INTO templates VALUES(?,0,'Card 1')").run(one.id); }
+  for (const one of notetypes) { db.prepare('INSERT INTO notetypes VALUES(?,?,?)').run(one.id, 'Words', one.changed); one.fields.forEach((name, i) => db.prepare('INSERT INTO fields VALUES(?,?,?)').run(one.id, i, name)); db.prepare("INSERT INTO templates VALUES(?,0,'Card 1')").run(one.id); }
   for (const id of options) db.prepare('INSERT INTO deck_config VALUES(?)').run(id);
 });
 
@@ -59,12 +59,14 @@ function fakeAnki(t, { take = Infinity, collection = {}, sync = null } = {}) {
   for (const name of ['User 1', 'Work']) fs.mkdirSync(path.join(base, name, 'collection.media'), { recursive: true });
   makeCollection(path.join(base, 'User 1', 'collection.anki2'), collection);
   makeCollection(path.join(base, 'Work', 'collection.anki2'));
-  const state = { profile: 'User 1', notes: new Map([[1, '我的']]), calls: [] };
+  const state = { profile: 'User 1', notes: new Map([[1, '我的']]), fields: new Map(), css: 'v1', version: 'v1', calls: [] };
   const actions = {
     getProfiles: () => ['User 1', 'Work'], getActiveProfile: () => state.profile, getMediaDirPath: () => path.join(base, state.profile, 'collection.media'),
+    modelStyling: () => ({ css: state.css }), modelTemplates: () => ({ 'Card 1': { Front: '{{Front}}', Back: '{{Back}}' } }), updateModelTemplates: () => null, updateModelStyling: ({ model }) => { state.css = model.css; return null; },
+    updateNoteFields: ({ note }) => { Object.assign(state.fields.get(note.id), note.fields); return null; }, addTags: () => null,
     loadProfile: ({ name }) => { state.profile = name; return true; }, deckNames: () => [...new Set(['Default', ...state.notes.values()])],
-    findNotes: () => [...state.notes.keys()], findCards: ({ query }) => [...state.notes].filter(([, deck]) => query.includes(deck)).map(([id]) => id), notesInfo: ({ notes }) => notes.map(id => state.notes.has(id) ? { noteId: id } : {}),
-    importPackage: ({ path: file }) => { let n = 0; for (const id of read(file, root).noteIds) if (n++ < take) state.notes.set(id, 'Deck::One'); if (take < n) throw Error('AnkiConnect：broken'); return true; },
+    findNotes: () => [...state.notes.keys()], findCards: ({ query }) => [...state.notes].filter(([, deck]) => query.includes(deck)).map(([id]) => id), notesInfo: ({ notes }) => notes.map(id => state.notes.has(id) ? { noteId: id, tags: ['mine'], fields: Object.fromEntries(Object.entries(state.fields.get(id) || {}).map(([name, value]) => [name, { value }])) } : {}),
+    importPackage: ({ path: file }) => { let n = 0; for (const id of read(file, root).noteIds) if (n++ < take) { state.notes.set(id, 'Deck::One'); state.fields.set(id, { Back: state.version }); } state.css = state.version; if (take < n) throw Error('AnkiConnect：broken'); return true; },
     deleteNotes: ({ notes }) => { notes.forEach(id => state.notes.delete(id)); return null; }, deleteDecks: () => null, guiImportFile: () => null,
     sync: () => { if (sync) throw Error(sync); return null; }
   };
@@ -140,6 +142,38 @@ test('添加一副：下载登记的文件，先备份再导入，列表显示�
   anki.decks.add(deck.id);
   assert.equal((await anki.finish()).already, true);
   assert.equal(anki.did('importPackage').length, 1);
+});
+
+test('卡组出了新版本：加过的显示更新，更新后老卡还在、用户改过的放回原样；以前加的没有记录就不提示', async t => {
+  const anki = fakeAnki(t), deck = catalog()[0].decks.find(one => one.file), kept = deck.file, home = path.join(anki.root, 'Anki2', 'User 1', 'collection.anki2');
+  t.after(() => { deck.file = kept; });
+  const type = { id: 500, changed: 100, fields: ['Front', 'Back'] }, shown = async () => (await anki.decks.list()).languages[0].decks.find(one => one.id === deck.id);
+  const publishNext = options => { const bytes = fs.readFileSync(makePackage(anki.root, options)); deck.file = { name: 'deck.apkg', size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), urls: ['https://github.com/x/deck.apkg'] }; anki.decks.fetcher = async () => new Response(bytes, { headers: { 'content-length': String(bytes.length) } }); };
+  const have = options => { fs.rmSync(home); makeCollection(home, options); };
+  publishNext(); anki.decks.add(deck.id); await anki.finish();
+  assert.deepEqual([(await shown()).added, (await shown()).update], [true, undefined]);
+
+  /* 用户改了第二条和卡片样式，作者发了新版本，多了一条 */
+  have({ notes: [[1, 'mine'], [11, 'a'], [12, 'b', 15]], notetypes: [type] });
+  anki.state.fields.get(12).Back = '我写的'; anki.state.css = '我的样式'; anki.state.version = 'v2';
+  publishNext({ notes: [[11, 'a'], [12, 'b'], [13, 'c']], stamp: 20, model: { id: 500, mod: 200, flds: ['Front', 'Back'] } });
+  assert.equal((await shown()).update, true);
+  anki.decks.add(deck.id, { update: true });
+  assert.deepEqual(await anki.finish(), { id: deck.id, update: true, phase: 'done', updated: true, fresh: 1, mine: 1, profile: 'User 1' });
+  assert.deepEqual([11, 12, 13].map(id => anki.state.fields.get(id).Back), ['v2', '我写的', 'v2']);
+  assert.equal(anki.state.css, '我的样式');
+  assert.equal(anki.did('deleteNotes').length, 0);
+  assert.equal((await shown()).update, undefined, '更新过就不再提示');
+
+  /* 换成别的一副、动了模板字段：不更新，交给 Anki */
+  have({ notes: [[1, 'mine'], [11, 'a'], [12, 'b', 15], [13, 'c', 20]], notetypes: [type] });
+  const imported = anki.did('importPackage').length;
+  for (const next of [{ notes: [[21, 'x'], [22, 'y'], [23, 'a']] }, { notes: [[11, 'a'], [12, 'b']], model: { id: 500, mod: 300, flds: ['Front', 'Back', 'More'] } }]) { publishNext(next); anki.decks.add(deck.id, { update: true }); assert.equal((await anki.finish()).error, 'DECK_OVERLAPS'); }
+  assert.equal(anki.did('importPackage').length, imported);
+
+  fs.rmSync(anki.decks.versionsFile);
+  assert.deepEqual([(await shown()).added, (await shown()).update], [true, undefined], '以前就加过、没有记录的');
+  anki.decks.add(deck.id, { update: true }); assert.equal((await anki.finish()).phase, 'error');
 });
 
 test('下载到的文件和登记的不一样就不导入', async t => {

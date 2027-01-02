@@ -279,6 +279,15 @@ test('背词 with no deck yet: the first one is a press away, its progress shows
  await until("document.querySelector('.ad-title h1')?.textContent==='My first deck'",'the new deck is at the top, ready to start');
  const row=await json(`(r=>[r.textContent.includes('已导入到「Anna」，共 100 张卡片'),r.querySelector('[data-do=start]').dataset.value])(document.querySelector('[data-deck="${first}"]'))`);
  assert.deepEqual(row,[true,'My first deck']);
+ /* the author puts out a new version: one press updates the deck that is already here */
+ await ev(`(()=>{const c=__ctrl;c.job={phase:'idle'};for(const l of c.list.languages)for(const d of l.decks)if(d.id==='${first}')d.update=true;return 1})()`);
+ await ev("document.querySelector('[data-recommended] [data-do=language][data-value=ja]').click(),window.__megulitTest.navigate('home'),1");await until("!document.querySelector('#review-content')",'left the page');await click('[data-route="learning"]');
+ await until(`document.querySelector('[data-deck="${first}"] [data-do=update]')?.textContent==='更新'`,'the update button');
+ await click(`[data-deck="${first}"] [data-do=update]`);
+ await until("/正在下载/.test(document.querySelector('[data-recommended] .ad-progress')?.textContent)",'progress in that row again');
+ assert.deepEqual((({id,update})=>({id,update}))((await calls('anki_deck_add')).at(-1)),{id:first,update:true});
+ await ev(`__ctrl.list.languages.forEach(l=>l.decks.forEach(d=>delete d.update)),__ctrl.job={id:'${first}',update:true,phase:'done',updated:true,fresh:3,mine:2,profile:'Anna'},1`);
+ await until(`/更新好了，复习进度都还在.*新增 3 条.*你改过的 2 条没动/s.test(document.querySelector('[data-deck="${first}"]')?.textContent)`,'what the update did');
 });
 
 test('the review page speaks Chinese, English and Japanese',async()=>{
