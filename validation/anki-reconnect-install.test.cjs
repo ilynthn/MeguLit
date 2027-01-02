@@ -55,6 +55,7 @@ function setupDom(t){
    });
   }
   querySelectorAll(sel){const out=[];const walk=el=>{for(const c of el.children){if(c.matches(sel))out.push(c);walk(c);}};walk(this);return out;}
+  contains(node){for(;node;node=node.parentElement)if(node===this)return true;return false;}
   querySelector(sel){return this.querySelectorAll(sel)[0]||null;}
   get innerHTML(){return this._html;}
   set innerHTML(html){this._html=String(html||'');this.replaceChildren(...parse(this._html));}

@@ -1,0 +1,115 @@
+{
+ "note": "推荐卡组。加一副、加一个考试都只改这里：groups 是分组的名字和先后；words、audio、license 照作者的页面写，查不到就不写这一项，by 不写就显示 AnkiWeb；有 file 的在 MeguLit 里直接添加，没有的只给作者页面。",
+ "groups": [
+  {"id": "start", "zh": "入门", "en": "Getting started", "ja": "入門"},
+  {"id": "jlpt", "zh": "JLPT", "en": "JLPT", "ja": "JLPT"},
+  {"id": "hsk", "zh": "HSK", "en": "HSK", "ja": "HSK"},
+  {"id": "tocfl", "zh": "TOCFL", "en": "TOCFL", "ja": "TOCFL"},
+  {"id": "topik", "zh": "TOPIK", "en": "TOPIK", "ja": "TOPIK"},
+  {"id": "ielts", "zh": "雅思", "en": "IELTS", "ja": "IELTS"},
+  {"id": "toefl-gre", "zh": "托福 · GRE", "en": "TOEFL · GRE", "ja": "TOEFL · GRE"},
+  {"id": "cet", "zh": "四级 · 六级 · 考研", "en": "CET-4 · CET-6 · Kaoyan", "ja": "CET-4 · CET-6 · 考研"},
+  {"id": "ja-university", "zh": "日本大学入试", "en": "Japanese university entrance", "ja": "大学入試"},
+  {"id": "tcf", "zh": "TCF · A1–C1", "en": "TCF · A1–C1", "ja": "TCF · A1–C1"},
+  {"id": "goethe", "zh": "歌德证书", "en": "Goethe-Zertifikat", "ja": "ゲーテ検定"},
+  {"id": "words", "zh": "单词", "en": "Vocabulary", "ja": "単語"},
+  {"id": "grammar", "zh": "语法", "en": "Grammar", "ja": "文法"},
+  {"id": "kanji", "zh": "汉字", "en": "Kanji", "ja": "漢字"},
+  {"id": "listening", "zh": "听力", "en": "Listening", "ja": "リスニング"},
+  {"id": "talk", "zh": "会话和短语", "en": "Conversation and phrases", "ja": "会話とフレーズ"},
+  {"id": "script", "zh": "字母和发音", "en": "Alphabet and sounds", "ja": "文字と発音"}
+ ],
+ "languages": [
+  {"language": "ja", "decks": [
+   {"id": "kaishi-zh", "group": "start", "name": "Kaishi 1.5k 中文版", "by": "墨墨背单词", "page": "https://github.com/maimemo/kaishi-zh-cn", "words": 1500, "about": true, "meanings": ["zh"], "audio": true, "license": "未写", "decks": ["Kaishi 1.5k  zh-CH"]},
+   {"id": "kaishi", "group": "start", "name": "Kaishi 1.5k", "by": "donkuri", "page": "https://github.com/donkuri/Kaishi", "words": 1500, "about": true, "meanings": ["en"], "audio": true, "license": "未写", "decks": ["Kaishi 1.5k"]},
+   {"id": "manabi", "group": "start", "name": "Manabi", "by": "fafner8", "page": "https://github.com/fafner8/Manabi", "words": 2700, "about": true, "meanings": ["en"], "audio": true, "license": "未写", "decks": ["Manabi"]},
+   {"id": "eggrolls-jlpt", "group": "jlpt", "name": "JLPT N5–N1", "by": "egg rolls", "page": "https://github.com/5mdld/anki-jlpt-decks", "words": 11055, "meanings": ["zh"], "audio": true, "license": "CC BY-NC 4.0（原创内容）", "decks": ["eggrolls-JLPT10k-v4"], "file": {"name": "eggrolls-JLPT10k-v4.apkg", "size": 405422951, "sha256": "3a18915ea17c2da4ed674856696fc0ab4dfb32019892420e3b2eadbf7edfe117", "urls": ["https://github.com/5mdld/anki-jlpt-decks/releases/download/v27.01.01/eggrolls-JLPT10k-v4.apkg"]}},
+   {"id": "core-jlpt", "group": "jlpt", "name": "Core Japanese Vocabulary", "by": "coolmule0", "page": "https://github.com/coolmule0/JLPT-N5-N1-Japanese-Vocabulary-Anki", "words": 7734, "level": "N5–N1", "meanings": ["en"], "audio": "some", "license": "GPL-3.0", "decks": ["Core Japanese Vocabulary Extended"], "file": {"name": "Core.Japanese.Vocabulary.Extended.apkg", "size": 39692593, "sha256": "c0c12a0240ec72b64f209496c05ceff7c47ed105608973467f66256f6afceb4a", "urls": ["https://github.com/coolmule0/JLPT-N5-N1-Japanese-Vocabulary-Anki/releases/download/v2.4/Core.Japanese.Vocabulary.Extended.apkg", "https://codeberg.org/coolmule0/JLPT-N5-N1-Japanese-Vocabulary-Anki/releases/download/v2.4/Core%20Japanese%20Vocabulary%20Extended.apkg"]}},
+   {"id": "ja-nonbiri", "group": "grammar", "name": "毎日のんびり日本語教師の文法 N5–N1", "page": "https://ankiweb.net/shared/info/1365377701", "words": 827, "unit": "point", "meanings": ["zh", "en"], "audio": "some", "license": "未写"},
+   {"id": "ja-grammar", "group": "grammar", "name": "Complete Japanese Grammar", "by": "Climaxtologist", "page": "https://github.com/Climaxtologist/complete-japanese-grammar-anki", "words": 4822, "unit": "card", "meanings": ["en"], "audio": true, "license": "CC BY-NC-SA 4.0", "decks": ["Japanese::Complete Grammar"], "file": {"name": "Complete_Japanese_Grammar_EN_v1.1.apkg", "size": 238455666, "sha256": "4954e5f8cf29f9008da25ef17c784e3250b1c6ef50feb4e32f042a40ba2db674", "urls": ["https://github.com/Climaxtologist/complete-japanese-grammar-anki/releases/download/v1.1/Complete_Japanese_Grammar_EN_v1.1.apkg"]}},
+   {"id": "wordrank-kanji", "group": "kanji", "name": "WordRank Kanji", "by": "James Batchelor", "page": "https://ankiweb.net/shared/info/1766033327", "words": 2577, "unit": "character", "meanings": ["en"], "audio": true, "license": "MIT（代码仓库）"},
+   {"id": "all-in-one-kanji", "group": "kanji", "name": "All in One Kanji", "page": "https://ankiweb.net/shared/info/798002504", "words": 3787, "unit": "character", "meanings": ["en"], "audio": false, "license": "未写"},
+   {"id": "ja-tae-kim", "group": "listening", "name": "Japanese course based on Tae Kim’s guide & anime", "page": "https://ankiweb.net/shared/info/911122782", "words": 2164, "unit": "sentence", "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "ja-real", "group": "listening", "name": "Ultimate Japanese Speaking and Listening", "page": "https://ankiweb.net/shared/info/906678536", "words": 2795, "unit": "sentence", "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "en", "decks": [
+   {"id": "en-ielts-zh", "group": "ielts", "name": "雅思词汇", "by": "amemiya02", "page": "https://github.com/amemiya02/anki-ielts-deck", "words": 6786, "meanings": ["zh"], "audio": true, "license": "CC BY-NC 4.0（原创内容）", "decks": ["雅思词汇"], "file": {"name": "IELTS.apkg", "size": 339456928, "sha256": "8c96caff354fea808fe0d7fc447abcb05aedf67e64fad189faa8eb7320e6f47d", "urls": ["https://github.com/amemiya02/anki-ielts-deck/releases/download/v1.1/IELTS.apkg"]}},
+   {"id": "gre-toefl", "group": "toefl-gre", "name": "GRE & TOEFL English Vocabulary", "page": "https://ankiweb.net/shared/info/822417679", "words": 10000, "meanings": ["en"], "audio": "some", "license": "未写"},
+   {"id": "linsays-cet", "group": "cet", "name": "四级 · 六级 · 考研", "by": "Lin Says", "page": "https://github.com/lin-says/everyday-english-conversations", "words": 5791, "meanings": ["zh"], "audio": false, "license": "CC BY 4.0", "decks": ["Lin Says · 四六级考研词汇"], "file": {"name": "cet-kaoyan-words.zh.apkg", "size": 2150618, "sha256": "d2b9173b7b85b30122ab586a837c0943b435f0a9dd2fd2034318dd30a4139069", "urls": ["https://github.com/lin-says/everyday-english-conversations/releases/download/v1.0.0/cet-kaoyan-words.zh.apkg"]}},
+   {"id": "ja-univ-1900", "group": "ja-university", "name": "イラストで覚える大学頻出単語 1900", "page": "https://ankiweb.net/shared/info/584589952", "words": 1900, "meanings": ["ja"], "audio": true, "license": "作者保留著作权，在 AnkiWeb 公开"},
+   {"id": "ngsl-ja", "group": "words", "name": "NGSL 1.2 English–日本語", "page": "https://ankiweb.net/shared/info/632957028", "words": 1000, "meanings": ["ja", "en"], "audio": true, "license": "未写"},
+   {"id": "beyond-ngsl", "group": "words", "name": "Core 10k Beyond NGSL", "page": "https://ankiweb.net/shared/info/1445235496", "words": 7703, "meanings": ["ja", "en"], "audio": false, "license": "未写"},
+   {"id": "lingvoberry-a", "group": "words", "name": "1000 Basic English Words A1–A2", "by": "LingvoBerry", "page": "https://ankiweb.net/shared/info/368131303", "words": 1000, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "lingvoberry-b", "group": "words", "name": "1000 English Words B1–B2", "by": "LingvoBerry", "page": "https://ankiweb.net/shared/info/379700445", "words": 1000, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "linsays-zh", "group": "talk", "name": "Everyday English", "by": "Lin Says", "page": "https://github.com/lin-says/everyday-english-conversations", "words": 5928, "unit": "phrase", "meanings": ["zh"], "audio": false, "license": "CC BY 4.0", "decks": ["Lin Says · Everyday English (简体中文)"], "file": {"name": "everyday-english-key-phrases.zh.apkg", "size": 3227866, "sha256": "7ad704b433814a6ef6d4f4701ea3900387777c25fd673a4e3442606b71033abb", "urls": ["https://github.com/lin-says/everyday-english-conversations/releases/download/v1.0.0/everyday-english-key-phrases.zh.apkg"]}},
+   {"id": "linsays-ja", "group": "talk", "name": "Everyday English", "by": "Lin Says", "page": "https://github.com/lin-says/everyday-english-conversations", "words": 5928, "unit": "phrase", "meanings": ["ja"], "audio": false, "license": "CC BY 4.0", "decks": ["Lin Says · Everyday English (日本語)"], "file": {"name": "everyday-english-key-phrases.ja.apkg", "size": 3846362, "sha256": "84e77d7fe68c40ea2ae1bb37febb744c079cad0763da2579fa8cf06de5ef4cf1", "urls": ["https://github.com/lin-says/everyday-english-conversations/releases/download/v1.0.0/everyday-english-key-phrases.ja.apkg"]}},
+   {"id": "phrasal-200", "group": "talk", "name": "200 most common phrasal verbs", "page": "https://ankiweb.net/shared/info/142363867", "words": 200, "unit": "phrase", "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "ko", "decks": [
+   {"id": "wordgarden-140", "group": "start", "name": "140 basic Korean words", "by": "WordGarden", "page": "https://github.com/jpmajo2137-bot/wordgarden-anki", "words": 140, "meanings": ["en"], "audio": true, "license": "作者在 README 允许自用、上课用和分享", "decks": ["140 basic Korean words (English) – WordGarden"], "file": {"name": "wordgarden-korean-140-english.apkg", "size": 2067979, "sha256": "50a2f3c3544853db59b046cc0f5a10f68195379620d71769697de9693ef52678", "urls": ["https://github.com/jpmajo2137-bot/wordgarden-anki/raw/e68b8155ce67bd9c12ff555fab69751e7f629cb6/wordgarden-korean-140-english.apkg"]}},
+   {"id": "topik-1", "group": "topik", "name": "TOPIK 1 Korean Vocabulary", "by": "LingRow", "page": "https://ankiweb.net/shared/info/950739175", "words": 1103, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "topik-3", "group": "topik", "name": "Korean TOPIK 3 Vocabulary", "by": "Vocabcraft", "page": "https://ankiweb.net/shared/info/1662551435", "words": 1349, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "topik-6000-ja", "group": "topik", "name": "TOPIK単語帳 6000", "page": "https://ankiweb.net/shared/info/2121208121", "words": 5965, "meanings": ["ja"], "audio": false, "license": "未写"},
+   {"id": "wordgarden-eps", "group": "topik", "name": "EPS-TOPIK 366", "by": "WordGarden", "page": "https://github.com/jpmajo2137-bot/wordgarden-anki", "words": 366, "meanings": ["en"], "audio": true, "license": "作者在 README 允许自用、上课用和分享", "decks": ["EPS-TOPIK 366 Korean words (English) – WordGarden"], "file": {"name": "wordgarden-eps-topik-366-english.apkg", "size": 8218931, "sha256": "f6ff667e3531e8feb221d1afcaf642be7234ed60b1c4164e3bb530e2945e31e1", "urls": ["https://github.com/jpmajo2137-bot/wordgarden-anki/raw/e68b8155ce67bd9c12ff555fab69751e7f629cb6/wordgarden-eps-topik-366-english.apkg"]}},
+   {"id": "ko-core-audio", "group": "words", "name": "Korean Core Vocabulary", "page": "https://ankiweb.net/shared/info/693489965", "words": 6500, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "evita-vocabulary", "group": "words", "name": "Korean Vocabulary", "by": "Evita", "page": "https://ankiweb.net/shared/info/4066961604", "words": 6500, "meanings": ["en"], "audio": "some", "license": "未写"},
+   {"id": "evita-grammar", "group": "grammar", "name": "Korean Grammar Sentences", "by": "Evita", "page": "https://ankiweb.net/shared/info/3614346923", "words": 2454, "unit": "sentence", "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "zh", "decks": [
+   {"id": "xiehanzi-new", "group": "hsk", "name": "New HSK (2025) 1–9", "by": "krmanik", "page": "https://github.com/krmanik/Anki-xiehanzi", "words": 10896, "meanings": ["en", "ja", "zh"], "languages": 19, "audio": true, "license": "各部分分别授权，见作者的 License.md", "decks": ["Anki xiehanzi::New HSK (2025)"], "file": {"name": "Anki-xiehanzi-New-HSK-2025.apkg", "size": 81603654, "sha256": "b4a061f3e25b9c9794af88cabc5b0d84f9b6cbe0b129227586c9e80994962b97", "urls": ["https://github.com/krmanik/Anki-xiehanzi/releases/download/v2.6/Anki-xiehanzi-New-HSK-2025.apkg"]}},
+   {"id": "fa9r-hsk", "group": "hsk", "name": "New HSK 3.0 Ultimate", "by": "fa9r", "page": "https://github.com/fa9r/anki-chinese-new-hsk-3.0-ultimate", "words": 11000, "about": true, "meanings": ["en"], "audio": true, "license": "CC BY-NC-SA 4.0"},
+   {"id": "xiehanzi-old", "group": "hsk", "name": "HSK (2012) 1–6", "by": "krmanik", "page": "https://github.com/krmanik/Anki-xiehanzi", "words": 4995, "meanings": ["en", "ja", "zh"], "languages": 19, "audio": true, "license": "各部分分别授权，见作者的 License.md", "decks": ["Anki xiehanzi::Old HSK (2012)"], "file": {"name": "Anki-xiehanzi-Old-HSK-2012.apkg", "size": 43768950, "sha256": "a7397e45b84a5b26b263ea1741005e46d553577ed62a6c2b5316425c1da0f509", "urls": ["https://github.com/krmanik/Anki-xiehanzi/releases/download/v2.6/Anki-xiehanzi-Old-HSK-2012.apkg"]}},
+   {"id": "tocfl-2023", "group": "tocfl", "name": "Taiwan TOCFL 2023 wordlist", "page": "https://ankiweb.net/shared/info/956460973", "words": 7517, "meanings": ["en"], "audio": true, "license": "CC BY-SA 4.0"},
+   {"id": "tocfl-easy", "group": "tocfl", "name": "TOCFL Easy · N–B1", "by": "TOCFL Easy", "page": "https://ankiweb.net/shared/info/66103038", "words": 2332, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "forkfed", "group": "listening", "name": "Forkfed Chinese", "by": "oatlayers", "page": "https://ankiweb.net/shared/info/1014852370", "words": 7326, "unit": "sentence", "meanings": ["en"], "audio": true, "license": "MIT（改自 Spoonfed Chinese）", "decks": ["Forkfed Chinese"]}
+  ]},
+  {"language": "fr", "decks": [
+   {"id": "fr-tcf-zh", "group": "tcf", "name": "你唯一需要的 TCF 法语卡组", "by": "bonorca", "page": "https://github.com/bonorca/the-only-french-deck", "words": 6795, "meanings": ["zh"], "audio": true, "license": "CC BY-NC-SA 4.0", "decks": ["你唯一需要的TCF法语卡组"], "file": {"name": "the-only-french-deck-008.apkg", "size": 453040092, "sha256": "ae068a4263e20d68b473c97116feab440f99168c7e52d299d58261782dc77dff", "urls": ["https://github.com/bonorca/the-only-french-deck/releases/download/008/the-only-french-deck-008.apkg"]}},
+   {"id": "fr-5000", "group": "words", "name": "5000 most frequently used French words", "page": "https://ankiweb.net/shared/info/893324022", "words": 5000, "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "de", "decks": [
+   {"id": "goethe-a1", "group": "goethe", "name": "Goethe-Zertifikat A1", "page": "https://ankiweb.net/shared/info/747172929", "words": 818, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "goethe-b1", "group": "goethe", "name": "B1 Wortliste DTZ Goethe v2", "page": "https://ankiweb.net/shared/info/1623328643", "words": 2658, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "de-words-zh", "group": "words", "name": "德语词汇 A1–C1", "by": "amemiya02", "page": "https://github.com/amemiya02/anki-german-deck", "words": 7142, "meanings": ["zh"], "audio": true, "license": "CC BY-NC 4.0（原创内容）", "decks": ["德语词汇"], "file": {"name": "German-Vocabulary.apkg", "size": 204364591, "sha256": "6135a1047dbc2e4d5319d11f6a169ac5ab78aae2a59da03a0023d1bc44219bdc", "urls": ["https://github.com/amemiya02/anki-german-deck/releases/download/v1.1/German-Vocabulary.apkg"]}},
+   {"id": "de-5000", "group": "words", "name": "German 5000 Frequency Words", "by": "Mohith Akash", "page": "https://github.com/Mohith-akash/german-frequency-deck", "words": 5009, "meanings": ["en"], "audio": true, "license": "MIT（图片除外）", "decks": ["English-Deutsch (Sorted by Frequency)"], "file": {"name": "german-frequency-deck-v2.1.apkg", "size": 170992970, "sha256": "9d537e6ed9e386311edde4f88ae362a59aadbcd644d05effbe620135fe1d720e", "urls": ["https://github.com/Mohith-akash/german-frequency-deck/releases/download/v2.1/german-frequency-deck-v2.1.apkg"]}},
+   {"id": "de-b2", "group": "words", "name": "German B2 Vocabulary", "page": "https://ankiweb.net/shared/info/1656131030", "words": 2824, "meanings": ["en"], "audio": false, "license": "未写"},
+   {"id": "de-grammar-zh", "group": "grammar", "name": "德语语法 A1–C1", "by": "amemiya02", "page": "https://github.com/amemiya02/anki-german-deck", "words": 2144, "unit": "card", "meanings": ["zh"], "audio": true, "license": "CC BY-NC 4.0（原创内容）", "decks": ["德语语法"], "file": {"name": "German-Grammar.apkg", "size": 31380902, "sha256": "a93135c35296c9f4e1e182ac28f1323d38e3d4573a4c7f3b76345dfa6ac63866", "urls": ["https://github.com/amemiya02/anki-german-deck/releases/download/v1.1/German-Grammar.apkg"]}}
+  ]},
+  {"language": "es", "decks": [
+   {"id": "es-words-zh", "group": "words", "name": "西语词汇 A1–C2", "by": "amemiya02", "page": "https://github.com/amemiya02/anki-spanish-deck", "words": 9714, "meanings": ["zh"], "audio": true, "license": "CC BY-NC 4.0（原创内容）", "decks": ["西语词汇"], "file": {"name": "spanish-vocabulary-A1-C2.apkg", "size": 376782995, "sha256": "967f870d816824e85def8c1c813f00c6d5118b62f3d8f6031befb2361e39acb7", "urls": ["https://github.com/amemiya02/anki-spanish-deck/releases/download/v1.0/spanish-vocabulary-A1-C2.apkg"]}},
+   {"id": "es-5000", "group": "words", "name": "New Spanish Top 5000", "page": "https://ankiweb.net/shared/info/2072103552", "words": 5001, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "es-grammar-zh", "group": "grammar", "name": "西语语法 A1–C2", "by": "amemiya02", "page": "https://github.com/amemiya02/anki-spanish-deck", "words": 3611, "unit": "card", "meanings": ["zh"], "audio": true, "license": "CC BY-NC 4.0（原创内容）", "decks": ["西语语法"], "file": {"name": "spanish-grammar-A1-C2.apkg", "size": 55894942, "sha256": "074881cfc38e7428cb67b2e2ef78328d67ab23d348e7241e57b4c6f38c71d3e7", "urls": ["https://github.com/amemiya02/anki-spanish-deck/releases/download/v1.0/spanish-grammar-A1-C2.apkg"]}},
+   {"id": "es-conjugation", "group": "grammar", "name": "Ultimate Spanish Conjugation", "by": "Lisardo", "page": "https://ankiweb.net/shared/info/638411848", "words": 4246, "unit": "card", "meanings": ["en"], "audio": false, "license": "未写"},
+   {"id": "es-9000", "group": "listening", "name": "9000 Spanish sentences", "page": "https://ankiweb.net/shared/info/1713698257", "words": 9263, "unit": "sentence", "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "it", "decks": [
+   {"id": "it-frequency", "group": "words", "name": "Italian by Frequency: Core + Swearwords", "page": "https://ankiweb.net/shared/info/111263822", "words": 6342, "meanings": ["en"], "audio": false, "license": "未写"},
+   {"id": "it-2k", "group": "words", "name": "Italian core 2k", "page": "https://ankiweb.net/shared/info/1788379170", "words": 2000, "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "pt", "decks": [
+   {"id": "pt-spoken", "group": "words", "name": "European Portuguese – Spoken", "by": "professorcdp", "page": "https://github.com/professorcdp/EPspokenfrequency", "words": 10000, "meanings": ["en"], "audio": false, "license": "CC BY-SA 4.0", "decks": ["Portuguese::European Portuguese - Spoken"], "file": {"name": "EP_Spoken_Frequency.apkg", "size": 5923034, "sha256": "276074e757dad2274f4e9aa1d598a7a66c8dd8e95084c1778c9e598b9bc8c61b", "urls": ["https://github.com/professorcdp/EPspokenfrequency/releases/download/v1.1.0/EP_Spoken_Frequency.apkg"]}},
+   {"id": "pt-br-a1", "group": "words", "name": "Brazilian Portuguese A1", "by": "Falando", "page": "https://ankiweb.net/shared/info/1368621822", "words": 500, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "pt-5000", "group": "words", "name": "5000 most common Portuguese words", "page": "https://ankiweb.net/shared/info/63146266", "words": 5182, "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "ru", "decks": [
+   {"id": "ru-smart-a1", "group": "words", "name": "Russian A1 · SMARTool", "page": "https://ankiweb.net/shared/info/667494246", "words": 1410, "unit": "sentence", "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "ru-smart-b2", "group": "words", "name": "Russian B2 · SMARTool", "page": "https://ankiweb.net/shared/info/154614644", "words": 4367, "unit": "sentence", "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "ru-5000", "group": "words", "name": "The Ultimate Guide to Russian", "page": "https://ankiweb.net/shared/info/1147549038", "words": 5004, "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "ar", "decks": [
+   {"id": "ar-araby-a1", "group": "start", "name": "ArabyBuddy A1 Modern Standard Arabic", "by": "ArabyBuddy", "page": "https://ankiweb.net/shared/info/1183772141", "words": 194, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "ar-5000", "group": "words", "name": "5000 Most Frequently Used Arabic Words", "page": "https://ankiweb.net/shared/info/593464734", "words": 5293, "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "th", "decks": [
+   {"id": "th-zero", "group": "start", "name": "Thai From Zero 1.5K", "by": "bee-san", "page": "https://github.com/bee-san/thai_vocab_anki", "words": 1500, "meanings": ["en"], "audio": true, "license": "CC BY-NC-SA 4.0（整副）", "decks": ["Thai From Zero 1.5K"], "file": {"name": "Thai_From_Zero_1.5K.apkg", "size": 38991193, "sha256": "d328c0c9312786b5f5aa6cadd1ba7d89808707cc0862dabb34173f5b889d8b49", "urls": ["https://github.com/bee-san/thai_vocab_anki/releases/download/v1.0.0/Thai_From_Zero_1.5K.apkg"]}},
+   {"id": "th-lingo", "group": "words", "name": "Thai 1000 Common Words", "by": "L-Lingo", "page": "https://ankiweb.net/shared/info/588542997", "words": 1000, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "th-alphabet", "group": "script", "name": "Thai Alphabet", "page": "https://ankiweb.net/shared/info/186821855", "words": 95, "unit": "character", "meanings": ["en"], "audio": true, "license": "未写"}
+  ]},
+  {"language": "vi", "decks": [
+   {"id": "vi-ltl", "group": "start", "name": "LTL Vietnamese Level 1", "by": "LTL", "page": "https://ankiweb.net/shared/info/190476395", "words": 1649, "unit": "sentence", "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "vi-north", "group": "words", "name": "Northern Vietnamese Words", "page": "https://ankiweb.net/shared/info/1169892200", "words": 5810, "meanings": ["en"], "audio": true, "license": "未写"},
+   {"id": "vi-basic", "group": "words", "name": "Basic Vietnamese: Audio", "page": "https://ankiweb.net/shared/info/285983903", "words": 1096, "meanings": ["en"], "audio": true, "license": "未写"}
+  ]}
+ ]
+}

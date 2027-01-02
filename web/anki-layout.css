@@ -33,6 +33,9 @@
 /* grimoire.css sets .main .anki-tools{gap:0!important} for the review page's dot-separated links; the settings row of
    buttons keeps its own spacing. */
 .main .settings-row.anki-tools{gap:8px!important}
+/* which Anki profile is open, only there when Anki has more than one (anki-settings-plain.js) */
+.settings-row.anki-tools .anki-user{display:flex;align-items:center;gap:8px;width:auto;margin:0 0 0 auto;padding:0;border:0;background:none;color:var(--mgc-ink-2);font-size:12px;line-height:16px;white-space:nowrap}
+.settings-row.anki-tools .anki-user :is(select,.select-control){width:160px!important;min-width:0!important;max-width:160px!important}
 
 /* (user 2026-11-12) Anki settings: what plays by itself, as two segmented rows */
 .anki-autoplay .anki-mixer-controls{width:300px}

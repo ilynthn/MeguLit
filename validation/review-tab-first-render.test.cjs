@@ -75,8 +75,8 @@ async function openReview(cdp, url, mode) {
     return {
       children: content ? content.children.length : -1,
       hud: !!content?.querySelector('.anki-hud'),
-      offline: !!content?.querySelector('.review-card h2') && !content.querySelector('.anki-hud'),
-      reconnect: !!content?.querySelector('.review-controls button'),
+      offline: !!content?.querySelector('.ad-off h2') && !content.querySelector('.anki-hud'),
+      reconnect: !!content?.querySelector('.ad-off [data-reconnect]'),
       failedPage: !!document.querySelector('#learning-content .learning-failed'),
     };
   })()`);

@@ -65,6 +65,7 @@ function names(root){
    if(name){all[group][key]=name;changed=true;}
    return name;
   },
+  all,
   save(){
    if(!file||!changed)return;
    /* without the file the card still goes to the same deck, only a later rename would not be known */
@@ -73,8 +74,9 @@ function names(root){
  };
 }
 /* source: {kind,workId,title} — kind one of KINDS (video also carries season, episode and time, which do not decide the deck).
+   remember false: only asked where a card would go (services/anki-tidy.cjs), no name is written down.
    → {deck,parent,tags,keep}: keep is a deck to use instead when Anki has it. */
-function place({root='',config={},language:tag='',source={},locale='zh'}={}){
+function place({root='',config={},language:tag='',source={},locale='zh',remember=true}={}){
  const code=codeOf(tag),kind=Object.hasOwn(KINDS,source?.kind||'')?source.kind:'other',split=cleanV4(config).ankiDeckSplit,parent=parentOf(config,code),known=names(root);
  const levels=parent.split('::'),workId=String(source?.workId||''),title=workName(source?.title);
  const work=kind==='news'||kind==='other'?'':workId?known.pick('works',kind+':'+workId,title):title;
@@ -84,10 +86,10 @@ function place({root='',config={},language:tag='',source={},locale='zh'}={}){
   if(plain(levels.at(-1))!==plain(name))levels.push(name);
   if(split==='work'&&work&&plain(levels.at(-1))!==plain(work))levels.push(work);
  }
- known.save();
+ if(remember)known.save();
  return {parent,deck:levels.join('::'),keep:kind==='news'&&code==='ja'?NEWS_DECK:'',
   tags:['megulit::lang::'+code,'megulit::from::'+kind,...(work?['megulit::work::'+tagText(work)]:[])]};
 }
 /* the deck a new note is added to, once Anki has said which decks there are */
 const settle=(at,decks)=>at.keep&&decks.includes(at.keep)?at.keep:at.deck;
-module.exports={place,settle,parentOf,studyDeck,isStudyDeck,deckLanguages,workName,codeOf,languageName,KINDS,NEWS_DECK};
+module.exports={place,settle,parentOf,studyDeck,isStudyDeck,deckLanguages,workName,codeOf,languageName,KINDS,NEWS_DECK,tagText,knownNames:root=>names(root).all};

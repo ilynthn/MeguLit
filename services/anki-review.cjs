@@ -7,6 +7,12 @@ const manualAudio=new RegExp('<audio controls preload="none" src="'+mediaPrefix,
 const gameAudio=new RegExp('^'+mediaPrefix+'g_[a-f0-9]+\\.wav$');
 const embeddedAudio=new RegExp('<audio controls preload="none" src="('+mediaPrefix+'[a-f0-9_gs]+\\.(?:wav|ogg|mp3|m4a))"></audio>','gi');
 const activeRatings=new Set();
+/* the word of a card and how it is read, for the page between ten cards (web/anki-review.js): MeguLit's own fields, else the first one */
+function wordOf(card){
+ const text=value=>String(value||'').replace(/<(style|script)[\s\S]*?<\/\1>|<rt[\s\S]*?<\/rt>|<[^>]+>|\[sound:[^\]]*\]/gi,' ').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&').replace(/\s+/g,' ').trim().slice(0,60);
+ const fields=card.fields||{},word=text((fields.Word||Object.values(fields).sort((a,b)=>(a?.order??0)-(b?.order??0))[0])?.value),reading=text(fields.WordReading?.value);
+ return word?{word,...(reading&&reading!==word?{reading}:{})}:{};
+}
 class AnkiReviewer{
  constructor({config={},db,fetcher=fetch,speak=null,mediaDir='',voiceCheck=null,gameVoice=null}){this.config=cleanV4(config);this.db=db;this.fetch=fetcher;this.speak=speak;this.mediaDir=mediaDir;this.voiceCheck=voiceCheck;this.gameVoice=gameVoice;db.exec(`CREATE TABLE IF NOT EXISTS anki_actions(operation_id TEXT PRIMARY KEY,card_id INTEGER NOT NULL,ease INTEGER NOT NULL,status TEXT NOT NULL,result TEXT,created_at INTEGER NOT NULL);CREATE TABLE IF NOT EXISTS anki_review_events(operation_id TEXT PRIMARY KEY,card_id INTEGER NOT NULL,ease INTEGER NOT NULL,reviewed_at INTEGER NOT NULL);CREATE UNIQUE INDEX IF NOT EXISTS anki_one_pending_rating ON anki_actions(card_id) WHERE status='pending';`);}
  async call(action,params={}){
@@ -28,10 +34,11 @@ class AnkiReviewer{
     instead of on the level bar that used to hang over the tab). Counts are skipped by the page's connection poll (counts:false) and
     left out when AnkiConnect cannot give them. */
  async status({counts=true}={}){try{const version=await this.call('version');let decks,ids=null;try{ids=await this.call('deckNamesAndIds');decks=orderDecks(ids);}catch{decks=await this.call('deckNames');}
-  const defaultDeck=decks.includes(this.config.ankiDeck)?this.config.ankiDeck:decks[0]||'';const out={connected:true,version,decks,defaultDeck,mining:this.config.ankiDeck||'',languages:require('../core/anki-deck.cjs').deckLanguages(this.config,decks)};
-  if(counts&&decks.length){try{out.counts=await this.deckCounts(decks,ids);}catch{}try{out.reviewedToday=Number(await this.call('getNumCardsReviewedToday'))||0;}catch{}}return out;}catch(error){return {connected:false,reason:error.message};}}
+  const defaultDeck=decks.includes(this.config.ankiDeck)?this.config.ankiDeck:decks[0]||'';const out={connected:true,version,decks,defaultDeck,mining:this.config.ankiDeck||'',languages:require('../core/anki-deck.cjs').deckLanguages(this.config,decks),tenRecap:require('../core/v4-config.cjs').cleanV4(this.config).ankiTenRecap};
+  if(counts&&decks.length){try{out.counts=await this.deckCounts(decks,ids);}catch{}try{out.reviewedToday=Number(await this.call('getNumCardsReviewedToday'))||0;}catch{}
+   try{out.mix=await this.mix().counts();}catch(error){out.mix={decks:this.mix().get().decks,reason:error.message};}}return out;}catch(error){return {connected:false,reason:error.message};}}
  async deckCounts(decks,ids){const byId=new Map(Object.entries(ids||{}).map(([name,id])=>[String(id),name])),stats=await this.call('getDeckStats',{decks}),out={};
-  for(const [id,s] of Object.entries(stats||{})){const name=byId.get(String(s?.deck_id??id))||(decks.includes(s?.name)?s.name:'');if(!name)continue;out[name]={due:(Number(s.learn_count)||0)+(Number(s.review_count)||0),new:Number(s.new_count)||0};}
+  for(const [id,s] of Object.entries(stats||{})){const name=byId.get(String(s?.deck_id??id))||(decks.includes(s?.name)?s.name:'');if(!name)continue;out[name]={due:(Number(s.learn_count)||0)+(Number(s.review_count)||0),new:Number(s.new_count)||0,total:Number(s.total_in_deck)||0};}
   return out;}
  sourceHidden(card){
   const title=card.fields?.Game?.value;
@@ -56,10 +63,16 @@ class AnkiReviewer{
   if(this.sourceHidden(card)){this.saveSession(null);return {done:false,hiddenSource:true};}
   const previous=recovered?null:this.session(),shown=previous?.cardId===Number(card.cardId)&&previous.answerShown===true;
   this.saveSession({cardId:Number(card.cardId),answerShown:shown,buttons:Array.isArray(card.buttons)?card.buttons.filter(n=>[1,2,3,4].includes(n)):[1,2,3,4]});
-  const html=(card.css?'<style>'+String(card.css)+'</style>':'')+String((shown?card.answer:card.question)||'');
-  return {done:false,cardId:Number(card.cardId),deck:card.deckName||'',answerShown:shown,buttons:Array.isArray(card.buttons)?card.buttons.filter(n=>[1,2,3,4].includes(n)):[1,2,3,4],intervals:card.nextReviews||[],hasAudio:/\[sound:|\[anki:play:|<audio\b/i.test(html),manualAudio:manualAudio.test(html),html:await this.withMedia(html,card)};
+  return this.face(card,shown);
  }
+ rating(operationId){return activeRatings.has(operationId);}
+ async face(card,shown){
+  const html=(card.css?'<style>'+String(card.css)+'</style>':'')+String((shown?card.answer:card.question)||'');
+  return {done:false,cardId:Number(card.cardId),deck:card.deckName||'',answerShown:shown,buttons:Array.isArray(card.buttons)?card.buttons.filter(n=>[1,2,3,4].includes(n)):[1,2,3,4],intervals:card.nextReviews||[],...wordOf(card),hasAudio:/\[sound:|\[anki:play:|<audio\b/i.test(html),manualAudio:manualAudio.test(html),html:await this.withMedia(html,card)};
+ }
+ mix(){return new(require('./anki-mix.cjs').AnkiMix)(this);}
  async start(deck){
+  this.mix().stop();
   const decks=await this.call('deckNames');if(!decks.includes(deck))throw Error('ANKI_DECK_MISSING');
   // A deck with nothing left today: Anki refuses or shows its congratulations screen. Report it as finished.
   const opened=await this.call('guiDeckReview',{name:deck});this.saveSession(null);
@@ -88,12 +101,13 @@ class AnkiReviewer{
   if(previous){if(previous.card_id!==cardId||previous.ease!==ease)throw Error('ANKI_INVALID_RATING');if(previous.status==='done')return JSON.parse(previous.result);throw Error('ANKI_ACTION_PENDING');}
   const state=this.session();if(state?.cardId!==cardId||!state.answerShown)throw Error('ANKI_ANSWER_REQUIRED');
   if(!state.buttons.includes(ease))throw Error('ANKI_INVALID_RATING');
-  const card=await this.call('guiCurrentCard');if(!card||Number(card.cardId)!==cardId)throw Error('ANKI_CARD_CHANGED');
+  const mix=state.mix?this.mix():null,card=mix?null:await this.call('guiCurrentCard');if(!mix&&(!card||Number(card.cardId)!==cardId))throw Error('ANKI_CARD_CHANGED');
   try{this.db.prepare('INSERT INTO anki_actions VALUES (?,?,?,?,?,?)').run(operationId,cardId,ease,'pending',null,Math.floor(Date.now()/1000));}catch(error){if(this.db.prepare("SELECT 1 FROM anki_actions WHERE card_id=? AND status='pending'").get(cardId))throw Error('ANKI_ACTION_PENDING');throw error;}
   // Once a rating may have reached Anki, never retry it automatically after a
   // network failure. Reloading the current card is the recovery operation.
   activeRatings.add(operationId);
   try{
+   if(mix){const result=await mix.send({cardId,ease,operationId});mix.done(operationId,result);return result;}
    if(!await this.call('guiAnswerCard',{ease}))throw Error('ANKI_FAILED');
    this.db.prepare('INSERT INTO anki_review_events VALUES (?,?,?,?)').run(operationId,cardId,ease,Math.floor(Date.now()/1000));
    this.saveSession(null);
@@ -152,7 +166,7 @@ function orderDecks(map){const entries=Object.entries(map||{}).map(([name,id])=>
  for(const e of entries){const top=e.name.split('::')[0];const g=groups.get(top)||{newest:0,items:[]};g.newest=Math.max(g.newest,e.id);g.items.push(e);groups.set(top,g);}
  return [...groups.values()].sort((a,b)=>b.newest-a.newest).flatMap(g=>g.items.sort((a,b)=>a.name.localeCompare(b.name)).map(e=>e.name));}
 // E215.7 (user): stop a review half way, keep practising a finished deck, and change a deck's daily limits here.
-AnkiReviewer.prototype.stop=async function(){this.saveSession(null);this.endPractice();try{await this.call('guiDeckBrowser');}catch{}return {stopped:true};};
+AnkiReviewer.prototype.stop=async function(){this.saveSession(null);this.endPractice();this.mix().stop();try{await this.call('guiDeckBrowser');}catch{}return {stopped:true};};
 // Practice shows the deck's cards again without answering them in Anki, so Anki's schedule is untouched.
 AnkiReviewer.prototype.practice=async function(deck,advance=false,resume=false){
  let state;try{state=JSON.parse(this.db.prepare("SELECT value FROM meta WHERE key='anki-practice'").get()?.value||'null');}catch{state=null;}

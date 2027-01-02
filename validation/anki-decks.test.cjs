@@ -43,12 +43,13 @@ const ja=(base,reading,sentence=base+'。')=>({surface:base,base,reading,sentenc
 const en=(base,sentence='I '+base+'.')=>({studyLanguage:'en',base,surface:base,lemmaReading:'x',reading:'x',forms:[],inflection:'',meaning:'m',pos:'v',sentence,dictionary:'English'});
 const SOURCES={game:'游戏',novel:'小说',manga:'漫画',video:'影视',news:'新闻',other:'其他'};
 
-test('every source goes to its own deck below the deck of its language, and the card is tagged with where it came from',async t=>{
+test('every work goes to its own deck below the deck of its source and language, and the card is tagged with where it came from',async t=>{
  const {anki,save,deckOf}=rig(t);let n=0;
  for(const [kind,name] of Object.entries(SOURCES)){
   const source={kind,workId:'w1',title:'ある 作品',season:1,episode:3,time:61};n++;
   const a=await save(ja('語'+n,'ご'+n),source),b=await save(en('word'+n),source);
-  assert.equal(deckOf(a.id),'日本語::'+name);assert.equal(deckOf(b.id),'MeguLit · English::'+name);
+  const level=name+(kind==='news'||kind==='other'?'':'::ある 作品');
+  assert.equal(deckOf(a.id),'日本語::'+level);assert.equal(deckOf(b.id),'MeguLit · English::'+level);
   const work=kind==='news'||kind==='other'?[]:['megulit::work::ある_作品'];
   for(const [id,code] of [[a.id,'ja'],[b.id,'en']]){const {tags}=anki.notes.get(id);
    for(const tag of ['megulit::lang::'+code,'megulit::from::'+kind,...work])assert.ok(tags.includes(tag),kind+' '+tag);
@@ -74,7 +75,7 @@ test('a word met in another source keeps its one card, also after the user has m
  }
 });
 test('the three ways to sort: a switch decides for new cards only',async t=>{
- const {save,deckOf,configure}=rig(t),source={kind:'video',workId:'v1',title:'My Show'};
+ const {save,deckOf,configure}=rig(t,{ankiDeckSplit:'source',ankiDeckSplitV:2}),source={kind:'video',workId:'v1',title:'My Show'};
  const a=await save(en('one'),source);configure({ankiDeckSplit:'work'});
  const b=await save(en('two'),source),c=await save(ja('三','さん'),source);configure({ankiDeckSplit:'none'});
  const d=await save(en('four'),source),e=await save(ja('五','ご'),source);
@@ -99,6 +100,20 @@ test('no setting puts Japanese into the deck of another language',t=>{
  const {place}=require('../core/anki-deck.cjs');
  for(const ankiDeck of ['MeguLit · English','megulit · english::影视'])assert.equal(place({config:{ankiDeck},source:{kind:'video'}}).deck,'MeguLit::影视');
 });
+test('by work is the default: the stored default of 1.4.49 follows it, and whatever the user picks from now on stays',async t=>{
+ const {cleanV4}=require('../core/v4-config.cjs'),{Settings}=require('../services/settings.cjs'),{root}=rig(t);
+ const splitOf=stored=>cleanV4(stored).ankiDeckSplit;
+ /* saving any setting wrote the whole form, so a stored 'source' without the mark says nothing about a choice; the other two do */
+ assert.deepEqual([{},{ankiDeckSplit:'source'},{ankiDeckSplit:'none'},{ankiDeckSplit:'work'},{ankiDeckSplit:'source',ankiDeckSplitV:2}].map(splitOf),['work','work','none','work','source']);
+ const settings=new Settings(root);settings.save({scope:'anki',values:{ankiDeckSplit:'source'}});
+ assert.equal(splitOf(JSON.parse(fs.readFileSync(path.join(root,'data','config','v4-preferences.json'),'utf8'))),'source','picked on the settings page after the change');
+});
+test('the volumes of a series share one deck; a single book has its own',t=>{
+ const {store,root}=rig(t),db=store(),{cardSource}=require('../services/learning-books.cjs'),{place}=require('../core/anki-deck.cjs');
+ for(const [id,title] of [['n1','漫画の話 第1巻'],['n2','漫画の話 第2巻'],['n3','こころ']])db.prepare('INSERT INTO novels(id,title,added_at) VALUES(?,?,1)').run(id,title);
+ const deck=id=>place({root,config:{ankiDeck:'日本語'},source:cardSource(db,root,id)}).deck.split('::').at(-1);
+ assert.deepEqual(['n1','n2','n3'].map(deck),['漫画の話','漫画の話','こころ']);
+});
 test('news: megulit_news goes on for whoever has it, nobody else gets it, English never',async t=>{
  const {anki,save,deckOf}=rig(t),source={kind:'news'};
  assert.equal(deckOf((await save(ja('一','いち'),source)).id),'日本語::新闻');
@@ -110,7 +125,7 @@ test('a card that waits for Anki goes to the deck decided when it was made',asyn
  const {anki,save,configure,queue}=rig(t);anki.down=true;
  await save(ja('待つ','まつ'),{kind:'manga',workId:'m',title:'M'});await save(en('wait'),{kind:'video',workId:'v',title:'V'});
  configure({ankiDeck:'別',ankiDeckSplit:'none'});anki.down=false;await queue.flush();
- assert.deepEqual([...anki.notes.values()].map(n=>n.deckName),['日本語::漫画','MeguLit · English::影视']);
+ assert.deepEqual([...anki.notes.values()].map(n=>n.deckName),['日本語::漫画::M','MeguLit · English::影视::V']);
 });
 test('words, sentences and statistics keep the languages apart',t=>{
  const {store,root}=rig(t),db=store(),language=require('../services/learning-language.cjs');
@@ -126,7 +141,7 @@ test('words, sentences and statistics keep the languages apart',t=>{
 test('a deck made below the user\'s own takes that deck\'s preset; a deck that is there keeps its own',async t=>{
  const {anki,save,deckOf,configure}=rig(t);
  /* before 1.4.49 every card went straight into the chosen deck, which the user gave a preset of their own (new cards a day, steps) */
- configure({ankiDeckSplit:'none'});assert.equal(deckOf((await save(en('cloud'),{kind:'game'})).id),'MeguLit · English');configure({ankiDeckSplit:'source'});
+ configure({ankiDeckSplit:'none'});assert.equal(deckOf((await save(en('cloud'),{kind:'game'})).id),'MeguLit · English');configure({ankiDeckSplit:'source',ankiDeckSplitV:2});
  anki.decks.add('日本語');anki.preset.set('日本語',7);anki.preset.set('MeguLit · English',8);
  anki.decks.add('日本語::小说');anki.preset.set('日本語::小说',9);
  const a=await save(ja('雨','あめ'),{kind:'game',workId:'g',title:'G'}),b=await save(en('rain'),{kind:'video',workId:'v',title:'V'}),c=await save(ja('雪','ゆき'),{kind:'novel',workId:'n',title:'N'});
