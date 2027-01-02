@@ -29,7 +29,7 @@
 html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#hs8):not(#hs9):not(#hs10):not(#hs11):not(#hs12):not(#hs13):not(#hs14):not(#hs15):not(#hs16):not(#hs17):not(#hs18) body{
 
 /* ---------- one surface per page ---------- */
-& .workspace>.main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=daily],[data-route=profile]){
+& .workspace>.main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=profile]){
  background:var(--hs-ground)!important;
  -webkit-backdrop-filter:blur(var(--glass-b,10px)) saturate(1.1);backdrop-filter:blur(var(--glass-b,10px)) saturate(1.1);
 }
@@ -114,10 +114,10 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
 & .main:is([data-route=settings],[data-route=tools]) textarea{height:auto}
 
 /* ---------- buttons: the library's glass pill, one size ---------- */
-& .main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=daily],[data-route=profile]) :is(button.secondary,.text-button,.guide-chip,.mg-btn,.mg-btn-text,.tk-go,.tk-faq,.lm-btn,.lm-more,.tr-more,.rpk-act,.hb-capsule,.megu-hotkeys-small,.about-update,.daily-refresh):not(.icon-button):not(.mg-btn-icon):not(.switch):not(.select-trigger){
+& .main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=profile]) :is(button.secondary,.text-button,.guide-chip,.mg-btn,.mg-btn-text,.tk-go,.tk-faq,.lm-btn,.lm-more,.tr-more,.rpk-act,.hb-capsule,.megu-hotkeys-small,.about-update):not(.icon-button):not(.mg-btn-icon):not(.switch):not(.select-trigger){
  min-height:32px!important;height:32px!important;padding-block:0!important;font-size:var(--fs-body)!important;line-height:var(--lh-note)!important;
 }
-& .main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=daily],[data-route=profile]) :is(button.primary,.mg-btn-primary):not(.titlebar *){
+& .main:is([data-route=settings],[data-route=tools],[data-route=about],[data-route=history],[data-route=profile]) :is(button.primary,.mg-btn-primary):not(.titlebar *){
  min-height:36px!important;padding-block:0!important;font-size:var(--fs-body)!important;line-height:var(--lh-note)!important;
 }
 
@@ -154,8 +154,6 @@ html:not(#hs1):not(#hs2):not(#hs3):not(#hs4):not(#hs5):not(#hs6):not(#hs7):not(#
  & .seed-lead dd,& dl dd{color:var(--mgc-ink-2)}
 }
 
-/* ---------- daily: the issue number is the library's round tag ---------- */
-& .main[data-route=daily] :is(.daily-issue,.dl-issue){border-radius:999px!important}
 
 /* ---------- home: the small print stays the showcase's, but nothing under 12px and no caption below AA ---------- */
 & .main[data-route=home]{

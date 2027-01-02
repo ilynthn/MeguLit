@@ -28,7 +28,7 @@ test('新用户只预填正版商店，未配置时搜索不外发',async t=>{
 test('用户添加的网站跨重启保留，打开需同意，移除后失效',async t=>{
   const {start,opened}=setup(t),app=start();
   const req={operation:'save',protocol:'website',address:'shelf.invalid/path?a=1'};
-  for(const address of ['https://user:pwd@shelf.invalid','javascript:alert(1)','file:///a','http://shelf.invalid']){
+  for(const address of ['https://user:pwd@shelf.invalid','javascript:alert(1)','file:///a','ftp://shelf.invalid']){
     await assert.rejects(app.handle({...req,address}),/HOSTED_ADDRESS/);
   }
   const saved=await app.handle(req);

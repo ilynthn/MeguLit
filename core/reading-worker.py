@@ -30,6 +30,41 @@ def convert(m):
             'normalized':m.normalized_form(),'pos':m.part_of_speech()[0],
             'grammar':list(m.part_of_speech()),'start':m.begin(),'end':m.end(),
             'source':'SudachiDict Full'}
+# 2027-01-02 (first-seen sentences): the dictionaries are mapped files (0.6 GB). Each word met for the first time waited for its pages from the disk: a
+# sentence took 0.17 to 0.48 s, 16 to 47 ms of it computing, and its readings came that much after its characters. They are read once into the system's
+# file cache as soon as the worker runs, behind everything else the disk has to do, and only while that leaves the game room.
+def available():
+    if sys.platform != 'win32': return None
+    import ctypes
+    class Status(ctypes.Structure):
+        _fields_=[('length',ctypes.c_ulong),('load',ctypes.c_ulong)]+[(n,ctypes.c_ulonglong) for n in ('total','free','pageTotal','pageFree','virtualTotal','virtualFree','extended')]
+    status=Status(); status.length=ctypes.sizeof(Status)
+    return status.free if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
+
+def read_ahead():
+    done=0
+    try:
+        import sudachidict_full
+        if sys.platform == 'win32':
+            import ctypes
+            kernel=ctypes.windll.kernel32; kernel.GetCurrentThread.restype=ctypes.c_void_p
+            kernel.SetThreadPriority(ctypes.c_void_p(kernel.GetCurrentThread()),0x10000) # THREAD_MODE_BACKGROUND_BEGIN
+        for file in (Path(sudachidict_full.__file__).parent/'resources'/'system.dic',Path(unidic_lite.DICDIR)/'sys.dic',Path(unidic_lite.DICDIR)/'matrix.bin'):
+            free=available()
+            if free is not None and free < file.stat().st_size+(512<<20): break
+            with open(file,'rb',buffering=0) as f:
+                buffer=bytearray(4<<20)
+                while (n:=f.readinto(buffer)): done+=n
+    except Exception: pass
+    return done
+def read_ahead_told():
+    done=read_ahead()
+    say({'type':'cached','bytes':done})
+import threading
+saying=threading.Lock()
+def say(message): # a whole line at a time: two threads speak
+    with saying: print(json.dumps(message,ensure_ascii=False),flush=True)
+threading.Thread(target=read_ahead_told,daemon=True).start()
 for line in sys.stdin:
     request={}
     try:
@@ -48,6 +83,6 @@ for line in sys.stdin:
             parts=list(m.split(tokenizer.Tokenizer.SplitMode.A))
             if len(parts)>1: token['subtokens']=[convert(p) for p in parts]
             result.append(token)
-        print(json.dumps({'id':request['id'],'tokens':result},ensure_ascii=False),flush=True)
+        say({'id':request['id'],'tokens':result})
     except Exception:
-        print(json.dumps({'id':request.get('id',0),'error':'Sudachi 本地分词失败'},ensure_ascii=False),flush=True)
+        say({'id':request.get('id',0),'error':'Sudachi 本地分词失败'})

@@ -75,16 +75,16 @@
      meta, say where to turn it on. The same word is not spoken twice when the card redraws. */
   audio.title='朗读当前词（Alt+T → 语音 可开启「点读或选中后自动朗读」）';
   if(config.aivisAutoSpeak){const key=[args.studyLanguage||'',args.text,args.start,args.end].join('|'),now=Date.now();if(key!==autoSpoken.key||now-autoSpoken.at>1500){autoSpoken={key,
-   at:now};setTimeout(()=>{if(alive()&&!audio.disabled)act('speak');},0);}}
+   at:now};setTimeout(()=>{if(alive()&&!audio.disabled)act('speak',b.quietAutoSpeech===true);},0);}}
   else if(!card.querySelector('.megulit-autospeak-hint')){let seen=0;try{seen=Number(localStorage.getItem('megulit-autospeak-hint'))||0;}catch{}if(seen<3){try{localStorage.setItem('megulit-autospeak-hint',String(seen+1));
    }catch{}const hint=el('small',({en:'Alt+T → Voice can read words aloud by itself',ja:'Alt+T → 音声 で自動読み上げにできます'})[String(window.__megulitI18n?.get?.()||'zh').slice(0,2)]||'Alt+T → 语音 可开启自动朗读');hint.className='megulit-autospeak-hint';card.querySelector('.megulit-card-meta')?.append(hint);}}
-  async function act(action){
+  async function act(action,quiet=false){
    if(speaking||ankiBusy)return;
    const turn=action==='speak'?++speechTurn:0;
    const current=()=>alive()&&(!turn||turn===speechTurn);
    speaking=!!turn;
-   if(action==='anki'){ankiBusy=true;anki.dataset.state='busy';}audio.disabled=anki.disabled=true;status.textContent=action==='speak'?'合成读音中…':'同步 Anki 中…';
-   const started=performance.now(),ticker=action==='speak'?setInterval(()=>{if(!current())return;const s=Math.floor((performance.now()-started)/1000);status.textContent='合成读音中… '+s+' 秒'+(s>=5?'（语音引擎首次启动或加载模型会慢一些）':'');
+   if(action==='anki'){ankiBusy=true;anki.dataset.state='busy';}audio.disabled=anki.disabled=true;status.textContent=quiet?'':action==='speak'?'合成读音中…':'同步 Anki 中…';
+   const started=performance.now(),ticker=action==='speak'&&!quiet?setInterval(()=>{if(!current())return;const s=Math.floor((performance.now()-started)/1000);status.textContent='合成读音中… '+s+' 秒'+(s>=5?'（语音引擎首次启动或加载模型会慢一些）':'');
    },1000):0;try{
    // Expiry and game ownership of the original handle belong to the service.
    const shot=action==='anki'?await card.__megulitShot:null;
@@ -115,7 +115,7 @@
    keep.markSaved(args.text);status.textContent+=' · '+keep.t().also;paintKeep();}if(value.mediaWarning==='SCREENSHOT_UNAVAILABLE')status.textContent+=' · '+(document.documentElement.lang.startsWith('ja')?'ゲーム画像を取得できませんでした':document.documentElement.lang.startsWith('en')?'Game screenshot unavailable':'未获取到游戏截图');
    if(value.sentenceAudioSource){const labels={game:['例句：游戏原声','Example: game voice','例文：ゲーム音声'],video:['例句：影视原声','Example: original audio','例文：動画の音声'],synthesized:['例句：合成语音','Example: synthesized voice','例文：合成音声']};
    const lang=document.documentElement.lang;status.textContent+=' · '+labels[value.sentenceAudioSource][lang.startsWith('ja')?2:lang.startsWith('en')?1:0];}try{
-   window.__megulitAnkiMined?.({entry:result?.entries?.find(e=>e.id===entryId)||result?.entries?.[0],args,noteId:value.id,word,wordMined:value.wordMined});}catch{}}}catch(e){if(current())status.textContent=e.message==='VOICE_CUT_EXPIRED'?EXPIRED():e.message;
+   window.__megulitAnkiMined?.({entry:result?.entries?.find(e=>e.id===entryId)||result?.entries?.[0],args,noteId:value.id,word,wordMined:value.wordMined});}catch{}}}catch(e){if(current())status.textContent=quiet?'':e.message==='VOICE_CUT_EXPIRED'?EXPIRED():e.message;
    }finally{clearInterval(ticker);if(speaking&&!current()&&alive())status.textContent='';speaking=false;if(action==='anki'){ankiBusy=false;if(anki.dataset.state==='busy')delete anki.dataset.state;}if(alive()){audio.disabled=!!word&&!word.reading&&!word.surface;anki.disabled=minedKeys.has(minedKey());if(anki.disabled)markMined();
    }}}
   request('word',scope).then(value=>{if(!alive())return;word=value;if(!speaking&&!ankiBusy)status.textContent=(value.pronunciationForm==='lemma'?'原形朗读：':'')+(value.reading||value.surface)+(value.pitch?.length?' · 音调 '+value.pitch.join(' / '):'')+' · '+value.pitchSource;

@@ -37,3 +37,13 @@ test('a wide hook keeps the noise the game writes itself, and loses a line the g
  for(const t of ['縲縺昴ｌ縺ｯ縲∫ｨｲ螯ｻ縺ｮ繧医≧縺ｪ蛻・▲蜈医','縺｣縺溘・','邵ｲﾂ邵ｺ譏ｴ・檎ｸｺ・ｯ邵ｲ竏ｫ・ｨ','銆銇濄倢銇紝绋插'])assert.equal(sanity.misdecoded(t),true,t);
  for(const t of ['糸が縺れて、解けない。','縺れに縺れた話だ。','『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梗WfA繙ャナイカナ？』','　それは、稲妻のような切っ先だった。',''])assert.equal(sanity.misdecoded(t),false,t);
 });
+
+/* 2027-01-02, the same game: a short line has one or two kana only, and its copy was still read, annotated and translated. */
+test('a short line decoded wrong is told from a short line that is right',()=>{
+ const wrong=(t,codec)=>new TextDecoder(codec).decode(new TextEncoder().encode(t)).replace(/\ufffd+/g,codec==='gbk'?'\ufffd':'・');
+ for(const t of ['え？','あの……','「違う」','　否。','そう、夢だ。','「問おう、貴方が私のマスターか」','　音もない。','身体は剣で出来ている。'])
+  for(const codec of ['shift_jis','gbk'])assert.equal(sanity.misdecoded(wrong(t,codec)),true,t+' → '+wrong(t,codec));
+ for(const t of ['「縲悟小蝟壹↓蠕薙＞蜿ゆｸ翫＠縺溘・','縲蜷ｦ縲ら岼蜑阪↓','髻ｳ縺ｯ驪ｼ縲・'])assert.equal(sanity.misdecoded(t),true,t);
+ for(const t of ['え？','……','「……」','ん','ッ‥‥ウ‥‥','縺れた','舌が縺れる','足が縺れて……','縺れ合う','繧繝','繧繝彩色の襖','ｱﾊﾊ','OK?','「Never mind.」','銀・鉄・銅'])assert.equal(sanity.misdecoded(t),false,t);
+ assert.equal(sanity.garbledSource('縺茨ｼ・',{controls:false}),true);
+});

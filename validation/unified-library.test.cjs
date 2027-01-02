@@ -106,8 +106,6 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
   const { edge, until } = await openLibrary(t);
   const side = "[...document.querySelectorAll('#library-results .lm-side .lm-item')].map(item=>item.dataset.openBook||item.dataset.openGame)";
   const grid = "[...document.querySelectorAll('#library-results .lm-grid .lm-card')].map(card=>card.dataset.bookId||card.dataset.memberId)";
-  /* 只看漫画（或小说）时主区换成这一类的视图（library-book-view.js），不在 .lm-grid 里 */
-  const kindView = "[...document.querySelectorAll('#library-results .lm-main .lbv-host [data-open-book]')].filter(n=>!n.closest('[inert]')).map(n=>n.dataset.openBook)";
   await edge.evaluate("localStorage.removeItem('megulit-library-view');localStorage.removeItem('megulit-library-manage');window.__megulitTest.navigate('library');1");
   await until(`${grid}.length===4`, '网格里两部游戏两本书');
   assert.deepEqual((await edge.evaluate(side)).sort(), ['game-a', 'game-b', 'novel-aaaaaaaaaaaaaaaa', 'novel-bbbbbbbbbbbbbbbb']);
@@ -116,28 +114,15 @@ test('统一库页面：书和游戏在同一个列表里；注册详情组件�
 
   const pick = (selector, value) => edge.evaluate(`(()=>{const select=document.querySelector('#library-results ${selector}');select.value='${value}';select.dispatchEvent(new Event('change',{bubbles:true}));return 1;})()`);
   const click = selector => edge.evaluate(`document.querySelector('${selector}').click();1`);
-  const kinds = "[...document.querySelectorAll('.lm-menu [role=menuitemcheckbox]')].map(b=>[b.dataset.menu,b.getAttribute('aria-checked'),b.querySelector('small').textContent])";
-  /* 首次启动提示是模态的，先关闭，才能通过键盘操作库里的菜单。 */
   await edge.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close());1");
-  await click('.lm-scope');
-  assert.deepEqual(await edge.evaluate(kinds), [['all','true','4'],['gal','false','2'],['otome','false','0'],['novel','false','1'],['comic','false','1'],['video','false','0']], '全部、四种类型及数量，默认选全部');
-  await click('.lm-menu [data-menu=comic]');
-  assert.equal(await edge.evaluate(`!document.querySelector('#library-results .lm-main .lm-grid') && ${kindView}.join()`), 'novel-bbbbbbbbbbbbbbbb', '只看漫画');
-  await click('.lm-menu [data-menu=gal]');
-  assert.deepEqual((await edge.evaluate(grid)).sort(), ['game-a','game-b','novel-bbbbbbbbbbbbbbbb'], '连续勾选的类型取并集');
-  assert.deepEqual(await edge.evaluate(`${kinds}.filter(k=>k[1]==='true').map(k=>k[0])`), ['gal','comic']);
-  const focus = await edge.evaluate(`(()=>{
-    const before = document.activeElement.dataset.menu;
-    document.querySelector('button[data-layout="grid"]').click();
-    const after = document.activeElement.dataset.menu;
-    document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
-    return [before, after, !!document.querySelector('.lm-menu'), document.activeElement.className];
-  })()`);
-  assert.deepEqual(focus, ['gal','gal',false,'lm-scope'], '重绘时保留菜单焦点，Esc 关菜单并回到类型按钮');
-  await click('.lm-scope');
-  await click('.lm-menu [data-menu=all]');
-  assert.equal(await edge.evaluate(`${grid}.length`), 4, '全部会取消类型限制');
-  await click('.lm-scope');
+  assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.lm-sections [data-section]')].map(b=>[b.dataset.section,b.getAttribute('aria-checked')])"),
+    [['all','true'],['games','false'],['novel','false'],['comic','false'],['video','false']], '五个分区，默认「全部」');
+  await click('[data-section=comic]');
+  assert.deepEqual(await edge.evaluate(grid), ['novel-bbbbbbbbbbbbbbbb'], '漫画分区只有漫画');
+  await click('[data-section=games]');
+  assert.deepEqual((await edge.evaluate(grid)).sort(), ['game-a','game-b'], '游戏分区只有游戏');
+  await click('[data-section=all]');
+  assert.equal(await edge.evaluate(`${grid}.length`), 4, '回到全部');
   await pick('select[data-pref="grouping"]', 'kind');
   await until("[...document.querySelectorAll('#library-results .lm-side .lm-group:not([data-group=status],[data-group=folders]) .lm-group-head span')].map(n=>n.textContent).join('/')==='Galgame/小说/漫画'", '左栏跟着按类型分组');
   assert.equal(await edge.evaluate("[...document.querySelectorAll('#library-results .lm-section-head span')].map(n=>n.textContent).join('/')"), 'Galgame/小说/漫画');
@@ -218,7 +203,7 @@ test('库里开着游戏详情时后台刷新库：详情原样留着，一帧�
     const dh=document.querySelector('.lm-detail .dh'),busy=()=>document.querySelector('#refresh-library')?.getAttribute('aria-busy')==='true';
     /* checked after every DOM change, not once per animation frame: a frame can only show what one of these states left,
        and CI throttles requestAnimationFrame under load (2c2e52e99 saw fewer than 10 frames in the whole refresh) */
-    const side=document.querySelector('.lm-side');let redrawn=0,blank=0;
+    const side=document.querySelector('.lm-side'),item=side.querySelector('.lm-item');let redrawn=0,blank=0;
     const watch=new MutationObserver(records=>{
       if(!document.querySelector('.lm-detail .dh-title'))blank++;
       if(records.some(r=>r.type==='childList'&&!r.target.closest?.('.lm-detail')))redrawn++;
@@ -228,10 +213,10 @@ test('库里开着游戏详情时后台刷新库：详情原样留着，一帧�
     const end=Date.now()+30000;
     while(Date.now()<end&&busy())await new Promise(r=>setTimeout(r,50));
     await new Promise(r=>setTimeout(r,500));watch.disconnect();
-    return {done:started&&!busy(),redrawn:redrawn>0&&!side.isConnected,blank,same:dh.isConnected};
+    return {done:started&&!busy(),redrawn:redrawn>0&&!item.isConnected&&side.isConnected,blank,same:dh.isConnected};
   })()`);
   assert.equal(out.done, true, '点了刷新库、等到它做完（按钮的 aria-busy）');
-  assert.equal(out.redrawn, true, '刷新回来时库真的整块重画了（侧栏换了一份），详情是在这次重画里被看着的');
+  assert.equal(out.redrawn, true, '刷新回来时库真的重画了（左栏的列表换了一份，左栏本身留着），详情是在这次重画里被看着的');
   assert.equal(out.blank, 0, '刷新期间详情一刻都没有空白');
   assert.equal(out.same, true, '还是原来那份详情，没有重新挂载');
 });
@@ -251,9 +236,9 @@ test('库内网文在侧栏刷新时不中断，退出后前进后退仍指向�
   await open();
   const kept = await edge.evaluate(`(() => {
     const back = document.querySelector('.lm-detail [data-nw-back]');
-    const recent = document.querySelector('[data-side-recent]');
-    recent.click();
-    return !recent.isConnected && back.isConnected;
+    const item = document.querySelector('.lm-side .lm-item');
+    document.querySelector('[data-side-recent]').click();
+    return !item.isConnected && back.isConnected;
   })()`);
   if (!kept) await open();
   await click('.lm-detail [data-nw-back]');

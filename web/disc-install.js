@@ -78,7 +78,7 @@ export function openDiscInstall({paths=[],api,invoke,locale='zh',esc=escapeHTML,
 }
 export async function bindDiscDrop({invoke,internals,onImages,root=document,eventInternals=globalThis.__TAURI_EVENT_PLUGIN_INTERNALS__}){
  let alive=true;
- const receive=paths=>{const images=discImagePaths(paths);if(alive&&images.length)onImages(images);};
+ const receive=paths=>{const images=discImagePaths(paths);if(alive&&images.length)onImages(images,paths);};
  const callback=internals?.transformCallback?.(response=>receive(response.payload?.paths));
  let eventId=null;
  if(callback!==undefined)eventId=await invoke('plugin:event|listen',{event:'tauri://drag-drop',target:{kind:'WebviewWindow',label:'main'},handler:callback});

@@ -93,6 +93,13 @@ function read(root,gameId,file){
  if(!fs.existsSync(f))throw Error('SCENE_NOT_FOUND');
  return {mime:'image/jpeg',data:fs.readFileSync(f).toString('base64')};
 }
+/* the kept pictures of one game, newest first; one per look (every one was taken while the dialogue box was away) */
+function list(root,gameId){
+ let files=[];try{files=fs.readdirSync(dirOf(root,String(gameId))).filter(validFile);}catch{}
+ const at=file=>Number(file.slice(17,-4)),out=[];
+ for(const file of files.sort((a,b)=>at(b)-at(a)))if(!out.some(had=>hamming(had.slice(0,16),file.slice(0,16))<=MATCH))out.push(file);
+ return out;
+}
 /* a sentence with this scene was deleted: remove the file once no sentence of the game refers to it */
 function release(db,root,gameId,scene){
  try{
@@ -130,4 +137,4 @@ function mergeGame(db,root,from,to){
  }
 }
 function removeGame(root,gameId){try{if(root&&gameId)fs.rmSync(dirOf(root,String(gameId)),{recursive:true,force:true});}catch{}}
-module.exports={remember,attach,read,release,removeGame,mergeGame,sceneOf,keyOf,dirOf,MATCH,GAP};
+module.exports={remember,attach,read,list,release,removeGame,mergeGame,sceneOf,keyOf,dirOf,MATCH,GAP};

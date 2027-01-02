@@ -332,18 +332,6 @@ html:not(#u):not(#v) body .forum-tag.is-hook{color:#e8a0a8!important;box-shadow:
 html:not(#u):not(#v) body .leaderboard-page [data-forum-tags] button{letter-spacing:.06em!important}
 html:not(#u):not(#v) body .leaderboard-page .forum-list .lb-card-head small{font-family:inherit!important;letter-spacing:.04em!important;font-size:12px!important}
 
-/* ---- daily: a hairline masthead, three news columns of one width with hairline dividers, trend words that wrap
-   between words and leave room for their furigana ---- */
-html:not(#u):not(#v) body .dl .dl-strip{border-top:1px solid color-mix(in srgb,var(--g-t1,#f1e0d2) 55%,transparent)!important}
-html:not(#u):not(#v) body .dl .dl-cols{column-gap:40px}
-html:not(#u):not(#v) body .dl .dl-col{position:relative;padding:0!important;border:0!important}
-html:not(#u):not(#v) body .dl .dl-col+.dl-col::before{content:"";position:absolute;left:-20px;top:0;bottom:0;width:1px;background:var(--dl-hair,rgba(255,255,255,.08))}
-html:not(#u):not(#v) body .dl .dl-term{line-height:1.5!important;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
-
-html:not(#u):not(#v) body .dl .dl-term ruby{ruby-position:over}
-html:not(#u):not(#v) body .dl .dl-word-main{padding-top:14px!important;padding-bottom:12px!important}
-html:not(#u):not(#v) body .dl :is(.dl-head small,.dl-meta,.dl-note,.dl-credit){font-size:12px!important}
-html:not(#u):not(#v) body .dl .dl-kind{border-radius:2px!important}
 @media (max-width:1500px){html:not(#u):not(#v) body .leaderboard-page .lb-subrow .lb-seg button{letter-spacing:.06em!important;padding-inline:clamp(8px,.9vw,14px)!important}}
 @media (max-width:1500px){html:not(#u):not(#v) body .leaderboard-page .lb-tabs{gap:clamp(12px,1.3vw,25px)!important}html:not(#u):not(#v) body .leaderboard-page .lb-tabs button{letter-spacing:.06em!important}}
 @media (max-width:1360px){html:not(#u):not(#v):lang(en) body .leaderboard-page .lb-tabs button,html:not(#u):not(#v):lang(ja) body .leaderboard-page .lb-tabs button{font-size:12.5px!important;letter-spacing:.02em!important}html:not(#u):not(#v):lang(en) body .leaderboard-page .lb-tabs,html:not(#u):not(#v):lang(ja) body .leaderboard-page .lb-tabs{gap:12px!important}}
@@ -390,7 +378,7 @@ html:not(#u):not(#v) body .main .settings-content .sp-preview .sp-stage{min-heig
 
 /* ---- round 1 fixes ---- */
 /* mono labels: Consolas before ui-monospace (Windows resolves ui-monospace to a face with old-style figures) */
-:root,html:not(#u):not(#v) body .ri-page,html:not(#u):not(#v) body #learning-content,html:not(#u):not(#v) body .gm-page,html:not(#u):not(#v) body .stg,html:not(#u):not(#v) body .leaderboard-page,html:not(#u):not(#v) body .dl{--ri-mono:"IBM Plex Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei",monospace;--mg-mono:"IBM Plex Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei",monospace;--stg-mono:"IBM Plex Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei",monospace}
+:root,html:not(#u):not(#v) body .ri-page,html:not(#u):not(#v) body #learning-content,html:not(#u):not(#v) body .gm-page,html:not(#u):not(#v) body .stg,html:not(#u):not(#v) body .leaderboard-page{--ri-mono:"IBM Plex Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei",monospace;--mg-mono:"IBM Plex Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei",monospace;--stg-mono:"IBM Plex Mono",Consolas,"Microsoft YaHei UI","Microsoft YaHei",monospace}
 /* learning sub tabs fit the window in every language */
 /* one content width for every learning tab, centred: the left edge no longer jumps */
 html:not(#u):not(#v) body #learning-content{max-width:1400px;margin-inline:auto}
@@ -435,7 +423,7 @@ html:not(#u):not(#v) body .gm-lesson>.gm-steps{position:sticky;top:60px;align-se
 html:not(#u):not(#v) body .gm-lesson-main{min-height:calc(100vh - 360px)!important}
 html:not(#u):not(#v) body .gm-lesson .gm-stepnav button{font-size:14px!important;height:44px}
 /* one left edge for every page: content starts at the main column's padding */
-html:not(#u):not(#v) body .main :is(.leaderboard-page,.dl,.about-page){padding-left:0!important;padding-right:0!important}
+html:not(#u):not(#v) body .main :is(.leaderboard-page,.about-page){padding-left:0!important;padding-right:0!important}
 /* leaderboard: the ranked cards fill their row whatever the count; values never break */
 html:not(#u):not(#v) body .leaderboard-page :is(.lb-gvalue,.lb-local strong,.lb-local b,.lb-mychip-value,.leaderboard-local strong){white-space:nowrap}
 /* hot words 4–10: term, reason, then the count on the right */
@@ -449,12 +437,9 @@ html:not(#u):not(#v) body .leaderboard-page :is(.lb-follow-button,.lb-chip,.lead
 html:not(#u):not(#v) body .leaderboard-page .lb-follow-button{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g-gold) 60%,transparent)!important}
 html:not(#u):not(#v) body .leaderboard-page .forum-new{height:36px!important;min-height:36px!important}
 /* CJK small labels: no Latin tracking */
-html:is(:lang(zh-CN),:lang(ja-JP)) body :is(.lb-card-head small,.lb-h2 span,.tv-fig small,.tv-heatsum,.history-metrics dt,.lb-week,.stg-foot,.ri-hud-stats,.dl-head small){letter-spacing:.06em!important}
-/* daily: trend words on one line, the frame marks as on the other stages */
-html:not(#u):not(#v) body .dl .dl-term{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:17px!important}
-html:not(#u):not(#v) body .dl .dl-word:nth-child(1) .dl-term{font-size:19px!important}
-html:not(#u):not(#v) body .dl .dl-term ruby{white-space:nowrap}
-html:not(#u):not(#v) body .workspace[data-main-kids~="dl"]>.stage-cover .stage-marks,html:not(#u):not(#v) body .workspace[data-main-kids~="about-page"]>.stage-cover .stage-marks{display:block}
+html:is(:lang(zh-CN),:lang(ja-JP)) body :is(.lb-card-head small,.lb-h2 span,.tv-fig small,.tv-heatsum,.history-metrics dt,.lb-week,.stg-foot,.ri-hud-stats){letter-spacing:.06em!important}
+/* the frame marks as on the other stages */
+html:not(#u):not(#v) body .workspace[data-main-kids~="about-page"]>.stage-cover .stage-marks{display:block}
 /* tools: the line of purpose reads as the headline, the cards use the height */
 html:not(#u):not(#v) body .grimoire-page .tools-intro{font-family:var(--g-serif,serif);font-size:clamp(18px,1.5vw,22px);color:var(--g-t1,#f1e0d2);line-height:1.6}
 html:not(#u):not(#v) body .grimoire-page .tools-intro .tools-kicker{font-family:var(--u-mono)}
@@ -553,8 +538,6 @@ html:not(#u):not(#v) body .leaderboard-page :is(.lb-local,.leaderboard-local) :i
 html:not(#u):not(#v) body .leaderboard-page .lb-grimoire :is(.lb-me,.lb-you,[class*=me-tag]){top:-10px!important}
 html:not(#u):not(#v) body .leaderboard-page .lb-card-head small{letter-spacing:.04em!important}
 html:not(#u):not(#v) body .leaderboard-page .lb-subrow-caption{display:none}
-/* daily: the trends column follows the reader */
-html:not(#u):not(#v) body .dl .dl-rail{position:sticky;top:12px;align-self:start}
 /* tools and about: no lone characters */
 html:not(#u):not(#v) body :is(.tool-key-note,.tool-desc,.about-support-text,.about-intro){text-wrap:pretty;word-break:keep-all;overflow-wrap:anywhere}
 /* dialogs: CJK kickers without Latin tracking */
@@ -1765,12 +1748,6 @@ html:not(#u):not(#v) body dialog.guide-panel [data-pane="report"] :is(.feedback-
 /* 2026-11-12 (user video: the whole UI jerked left once after the search animation) the main scroller always keeps room for its scrollbar, so content growing past the window never shifts the layout */
 html:not(#u) body .main{scrollbar-gutter:stable}
 
-/* 2026-11-12 sign-in modes (web/account-ui.js): code / password tabs, same look on every page that shows the sign-in form */
-.login-modes{display:flex;gap:20px;border-bottom:1px solid var(--g-rule,#ffffff1a);margin:0 0 4px}
-.login-modes [role=tab]{background:none;border:0;border-bottom:1px solid transparent;border-radius:0;padding:6px 0;color:var(--g-t2,var(--muted));cursor:pointer;margin-bottom:-1px}
-.login-modes [role=tab][aria-selected=true]{color:var(--g-t1,var(--text));border-bottom-color:var(--g-gold,var(--accent))}
-.login-modes [role=tab]:focus-visible{outline:1px solid var(--g-gold,var(--accent));outline-offset:2px}
-.login-forgot{padding:0;font-size:inherit;text-align:left}
 .account-username{margin:-4px 0 6px}
 .account-password{max-width:420px;margin:0 0 10px}
 
