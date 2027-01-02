@@ -121,7 +121,7 @@ export const manageWords = locale => W[locale] || W.zh;
 const OVERLAY = [
   ['kind', ['kind']],
   ['libraryStatus', ['libraryStatus']], ['tags', ['genres', 'themes']], ['sub', ['sub', 'publication']], ['play', ['play', 'time']],
-  ['installed', ['installed', 'source']], ['chinese', ['chinese', 'language']], ['year', ['year', 'releaseYear']], ['length', ['length']],
+  ['installed', ['installed', 'source']], ['chinese', ['chinese', 'language']], ['year', ['year', 'releaseYear']], ['length', ['length']], ['difficulty', ['difficulty']],
   ['brand', ['brand']], ['author', ['author']], ['adapt', ['adapt']], ['engine', ['engine']], ['availability', ['availability', 'format']]
 ].map(([id, facets]) => ({ id, facets }));
 /* 这些分面的值多，不铺开，收进一个带搜索的下拉框；其余分面直接列复选框 */

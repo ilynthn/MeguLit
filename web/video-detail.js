@@ -3,6 +3,7 @@
    这里只管分季和分集：每集一行，画面、第几集、名字、多长、看到哪、简介。 */
 import { detailHeadHTML, detailStickyHTML, detailTabsHTML, bindDetailHead } from './detail-head.js';
 import './library-book-head.js';
+import { mountDifficulty } from './difficulty.js';
 import { openPlayer } from './video-player.js';
 import { videoWords, videoError, clock, episodeName, episodeAbout, workSummary } from './video-i18n.js';
 import { episodeTitle, episodeLine } from './episode-title.js';
@@ -30,11 +31,11 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
     const settings = button('rename', w.rename) + button('form', w.form) + button('find', w.find) + (work.source === 'link' ? button('join', w.join) + button('relink', w.relink) : '') + (work.source === 'local' ? button('relocate', w.relocate) : '') + button('remove', w.remove);
     const primary = { label: started ? w.resume : w.watch, at: started && many ? w.episodeNumber(now.number ?? at + 1) : '', attrs: { 'data-act': 'play' }, last: work.openedAt ? { label: w.lastWatched, value: relativeTime(work.openedAt) } : null };
     const head = { esc, locale, kind: 'book', title: work.title, primary, launchMenu: menu, settings, info: false };
-    const facts = [work.year, FORMS.includes(work.form) ? w.forms[work.form] : '', many ? w.episodeCount(episodes.length) : now?.minutes ? w.minutes(now.minutes) : ''].filter(Boolean).map(esc).join(' · ');
+    const line = [work.year, FORMS.includes(work.form) ? w.forms[work.form] : '', many ? w.episodeCount(episodes.length) : now?.minutes ? w.minutes(now.minutes) : ''].filter(Boolean).map(esc).join(' · ');
     unbind?.(); near?.disconnect(); stopRecords(); stopRecords = () => {};
     box.innerHTML = `<article class="nv-detail nv-book-detail vd">${detailStickyHTML({ ...head, thumb: work.cover })}
       ${detailHeadHTML({ ...head, cover: '', titleTag: 'h2', className: 'dh-bookhead', secondary: work.listed ? [] : [{ label: w.addToLibrary, attrs: { 'data-act': 'keep' } }],
-    sub: `${work.original && work.original !== work.title ? `<span lang="ja">${esc(work.original)}</span>` : ''}<span>${facts}</span>` })}
+    sub: `${work.original && work.original !== work.title ? `<span lang="ja">${esc(work.original)}</span>` : ''}<span data-vd-facts>${line}</span>` })}
       ${detailTabsHTML({ esc, attr: 'data-vd-tab', className: 'nv-detail-tabs', current: tab === 'info' ? 'overview' : tab, tabs: [{ id: 'overview', value: 'info', label: many ? w.episodes : w.about }, { id: 'words', label: w.words }, { id: 'sentences', label: w.sentences }] })}
       <div class="nv-detail-layout"><div class="vd-info">${workSummary(work, locale) ? `<p class="vd-summary">${esc(workSummary(work, locale))}</p>` : ''}${episodeList(work, episodes, at, started)}</div><div class="nv-detail-side vd-side" hidden><aside class="detail-aside"><div class="detail-technical"></div></aside></div><div class="vd-records" hidden></div></div></article>`;
     const grid = box.querySelector('.dh-grid'), cover = document.createElement('div');
@@ -49,6 +50,8 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
     near = new IntersectionObserver(entries => { for (const one of entries) if (one.isIntersecting) { near.unobserve(one.target); void thumb(one.target); } }, { rootMargin: '400px 0px' });
     for (const one of box.querySelectorAll('[data-thumb]')) near.observe(one);
     void showTab(tab); void bangumi(work);
+    const facts = box.querySelector('[data-vd-facts]');
+    void mountDifficulty(facts, { api, item: 'book:video:' + id, locale, isCurrent: () => !dead() });
   }
   /* 对着哪个 Bangumi 条目、我的评分：和游戏、小说同一份，没连接就不占地方 */
   async function bangumi(work) {
