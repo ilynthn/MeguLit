@@ -71,6 +71,15 @@ test('连着换两集、资料回来的先后反了：还是后点的那一集',
   await video.close();
 });
 
+test('教程的提示不盖在播放页上：已经弹出来的收掉，放着的时候不再弹', { skip, timeout: 60000 }, async () => {
+  const visit = route => ev(`dispatchEvent(new CustomEvent('megulit-route',{detail:{route:'${route}'}}))`), asks = "!!document.querySelector('.tut-ask')";
+  for (const route of ['settings', 'novel', 'learning']) { await visit(route); await video.sleep(1200); if (await ev(asks)) break; }
+  assert.ok(await ev(asks), '平时照样问'); await video.open('/film.mkv'); assert.equal(await ev(asks), false, '放起来就收掉');
+  await ev("import(new URL('tutorial-help.js',document.querySelector('script[src*=\"app.js\"]').src).href).then(one=>Promise.all(['library','learning','novel','game'].map(route=>one.firstVisit(route))))"); await video.sleep(300);
+  assert.equal(await ev("!!document.querySelector('body > .vp')"), true); assert.equal(await ev(asks), false, '放着的时候不弹');
+  await video.close();
+});
+
 test('停在进度条上：写着那一刻的台词；网上的片子不为小图多取数据', { skip, timeout: 90000 }, async () => {
   await video.open('/film.mkv'); await video.until(`${LAYER}?.querySelector('.megulit-hook-reader')`, '字幕层');
   await at(5.5); await ev(`${V}.pause()`); await video.sleep(1500);
