@@ -57,13 +57,13 @@ test('engine-uncalibrated: only a game nobody calibrated gets the advice; a game
  /* this PC's first-play calibration and the player's switches are made over the advice and stay over it */
  assert.equal(Profiles.profileFor({engine:'kirikiri',exe:'D:/g/Unknown.exe',auto:{page:{holdMs:5}}}).layers,'core+engine+engine-uncalibrated+auto');
  /* 2026-12-23 an engine whose file gives no advice gets the part every engine gets (core/profiles/uncalibrated.cjs) and nothing else */
- const generic=Domains.leaves(require('../core/profiles/uncalibrated.cjs'));assert.ok(generic.length>0);
+ const every=require('../core/profiles/uncalibrated.cjs'),generic=Domains.leaves(every);assert.ok(generic.length>0);
  for(const k of generic)assert.ok([false,0].includes(Profiles.get(D,k,null)),k+': left out, the kernel keeps the old behaviour');
  for(const file of fs.readdirSync(Profiles.ENGINE_DIR).filter(f=>f.endsWith('.cjs'))){
   const e=require(path.join(Profiles.ENGINE_DIR,file));if(e.parent)continue; /* a framework or component inside that engine, found by the program (unityComponent below) */
   const p=Profiles.profileFor({engine:e.engine,exe:'D:/g/Unknown.exe'});assert.equal(has(p),true,e.engine);
   /* an engine file may leave a part of it out */const said=k=>Profiles.get(e.uncalibrated||{},k,null);
-  for(const k of generic)assert.equal(Profiles.get(p,k,null),said(k)??true,e.engine+' '+k);
+  for(const k of generic)assert.equal(Profiles.get(p,k,null),said(k)??Profiles.get(every,k,null),e.engine+' '+k);
   if(!Domains.leaves(e.uncalibrated||{}).some(k=>!generic.includes(k))){const known=require('./helpers/kirikiri-seeded.cjs').seededFor(e.engine,{exe:'D:/g/Unknown.exe'});for(const k of Domains.leaves(D))if(!generic.includes(k))assert.deepEqual(Profiles.get(p,k,null),Profiles.get(known,k,null),e.engine+' '+k);}
  }
  assert.equal(has(Profiles.profileFor({})),false);
