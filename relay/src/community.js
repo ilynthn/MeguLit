@@ -115,10 +115,12 @@ export async function avatarReport(env,avatarId,reporter,now=new Date()){
  return json({ok:true,hidden:false});
 }
 /* approved avatar ids for a set of id hashes (board rows) */
+/* D1 takes at most 100 bound values in a query and answers a longer IN list with an error */
+export const inParts=(list,size=90)=>Array.from({length:Math.ceil(list.length/size)},(_,i)=>list.slice(i*size,i*size+size));
 export async function avatarsFor(env,hashes){
- if(!hashes.length)return new Map();
- const {results}=await env.DB.prepare(`SELECT id_hash,avatar_id FROM avatars WHERE status='approved' AND id_hash IN (${hashes.map(()=>'?').join(',')})`).bind(...hashes).all();
- return new Map(results.map(r=>[r.id_hash,r.avatar_id]));
+ const found=new Map();
+ for(const part of inParts(hashes))for(const r of (await env.DB.prepare(`SELECT id_hash,avatar_id FROM avatars WHERE status='approved' AND id_hash IN (${part.map(()=>'?').join(',')})`).bind(...part).all()).results)found.set(r.id_hash,r.avatar_id);
+ return found;
 }
 export async function avatarStatus(env,subject){const row=subject?await env.DB.prepare('SELECT avatar_id,status,reason,appealed_at,appeal_issue FROM avatars WHERE id_hash=?').bind(subject).first():null;return json({status:row?.status||'none',reason:row?.reason||'',avatar:row?.status==='approved'?row.avatar_id:null,appealed:!!row?.appealed_at,issueUrl:row?.appeal_issue||''});}
 
