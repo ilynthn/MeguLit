@@ -65,12 +65,20 @@ async function openCard(page, url, card, {layout = null, testBuild = ''} = {}) {
   const cover = await page.evaluate(() => document.querySelector('.lv-dialog,dialog[open]')?.textContent.trim().slice(0, 40));
   if (cover) throw Error('a first-run dialog covers the review page: ' + cover);
 }
-/* sizes settle over a few frames: fonts, the page's enter motion, the picture */
+/* Done when the card has placed its blocks, no font or finite animation is under way, and nothing moved over four drawn frames.
+   2027-01-02: this counted 200 ms of the clock instead. The card builds its blocks, then places them in the next animation frame, before
+   anything is drawn; on a machine that drew no frame for 200 ms the blocks were measured still piled up in the corner. */
 async function settle(page) {
+  const drawn = () => new Promise(done => requestAnimationFrame(() => done(document.fonts.status === 'loaded' &&
+    !document.getAnimations().some(a => a.playState === 'running' && a.timeline === document.timeline && a.effect?.getComputedTiming().endTime < Infinity))));
+  const placed = () => { const blocks = [...document.querySelectorAll('#hud-stage > .hud-block')]; return blocks.length > 0 && blocks.every(b => b.style.left); };
   let last = '', same = 0;
-  for (let i = 0; i < 60 && same < 4; i++) {
-    const now = JSON.stringify(await parts(page)); same = now === last ? same + 1 : 0; last = now; await page.waitForTimeout(50);
+  for (let i = 0; i < 600; i++) {
+    const frame = cardFrame(page), still = await page.evaluate(drawn) && !!frame && await frame.evaluate(drawn).catch(() => false) && await frame.evaluate(placed).catch(() => false);
+    const now = JSON.stringify(await parts(page)); same = still && now === last ? same + 1 : 0; last = now;
+    if (same === 4) return;
   }
+  throw Error('the review card never came to rest');
 }
 const cardFrame = page => page.frames().find(f => f.url().includes('anki-card.html#'));
 

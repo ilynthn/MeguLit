@@ -115,6 +115,9 @@ function playableGame(g){
  const exe=g.exe&&!isTranslated(g.exe)?g.exe:variants[0]?.exe||mainExe(g.dir||'')||g.exe||'';
  return {...g,exe,localeJapanese:recommended(g,exe),variants:variants.map(v=>({...v,localeJapanese:recommended(g,v.exe)}))};
 }
+/* 2027-01-02 (ほたるゆき: the scan said 日文环境 for it, added by hand it started without and its buttons were garbled): the scan's answer
+   for a program the user picked. A program whose own name says Chinese or English was picked as that version. */
+function localeAdvice(exe,source=''){return !isTranslated(path.basename(exe))&&recommended({source,engine:engineOf(path.dirname(exe))?.name||''},exe);}
 /* 2026-11-21 (群友: BALDR SKY Steam 版 Dive1+Dive2 扫不出/打不开) a Steam install that holds one work in parts: the install
    root's program and a program of the same file name in a subfolder (BALDR SKY: BaldrSky.exe + Dive1\BaldrSky.exe, the part
    folder carries only its own override archives and no steam_api.dll). Steam's single launch option starts only the root
@@ -527,4 +530,4 @@ class Synopses{
   return out;
  }
 }
-module.exports={steamArtFiles,folderProgram,label,_vndb:vndb,_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame};
+module.exports={steamArtFiles,folderProgram,label,_vndb:vndb,_moegirlText:moegirlText,norm,searchNames,machine,restoreTool,Library,libraryScanFields,Synopses,engineOf,findGame,steamGames,steamAppidFor,folderGames,findSteam,registryString,findVariants,steamParts,isTranslated,playableGame,localeAdvice};

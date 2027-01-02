@@ -13,6 +13,8 @@ mod webview_recovery;
 mod browser_access;
 #[cfg(not(target_os = "macos"))]
 mod runtime_setup;
+#[cfg(not(target_os = "macos"))]
+mod setup_outcome;
 mod single_instance;
 #[cfg(windows)]
 mod game_front;
@@ -818,7 +820,13 @@ fn main() {
     #[cfg(windows)]
     let opening_shows = if isolated { None } else { single_instance::opening_show_channel(&root) };
     #[cfg(not(target_os = "macos"))]
-    if !isolated&&!runtime_setup::ensure(&root){yui::mark("runtime-unavailable");return;}
+    if !isolated {
+        match runtime_setup::ensure(&root) {
+            runtime_setup::Setup::Ready => {}
+            runtime_setup::Setup::Left => { yui::mark("closed"); return; }
+            runtime_setup::Setup::Failed(why) => { yui::write_detail("~runtime-unavailable", &why); yui::mark("runtime-unavailable"); return; }
+        }
+    }
     #[cfg(target_os = "macos")]
     if !root.join("runtime/node").is_file() || !root.join("services/server.cjs").is_file() {
         macos_startup::fail("the app is incomplete: runtime/node or services/server.cjs is missing");

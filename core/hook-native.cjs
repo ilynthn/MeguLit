@@ -249,6 +249,7 @@ class HookNative{
   if(this.profile?.draw?.krkrAnyPackage===true)profile.krkrAnyPackage=true;
   if(this.profile?.draw?.krkrStdcall===true)profile.krkrStdcall=true;
   if(this.profile?.draw?.rgssLines===true)profile.rgssLines=true;
+  if(this.profile?.hide?.engineRetrial===true)profile.engineRetrial=true;
   if(this.profile?.hide?.engineOpenLine===true)profile.engineOpenLine=true;
   if(this.profile?.page?.scriptWindow===true)profile.scriptWindow=true;
   /* 2026-12-22 HookBridge makes its one-time KiriKiri choices (krkrAnyPackage, krkrStdcall: native/HookBridge.cs KrkrText) only once the

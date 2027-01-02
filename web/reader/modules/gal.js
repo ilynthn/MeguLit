@@ -377,7 +377,7 @@
     if(page.length)return page;
     const one=document.querySelector('.sentence-text');return one?[one]:[];
   }
-  const RUBY_FLAT=.7; // how flat a reading gets before it becomes smaller
+  const RUBY_FLAT=.7,RUBY_STOOD_FLAT=.45; // how flat a reading gets before it becomes smaller; one that stands already keeps its size longer
   function paint(tokens,sentence=document.querySelector('.sentence-text'),all=true) {
     if(!sentence){if(all)clearRuby();return;}
     sentence.classList.toggle('megulit-furigana',!!preferences.furigana);
@@ -507,6 +507,10 @@
        known ends where it ends; over a spoken line with none told, the name keeps half a character off the line (the games of the cloud
        runs of 2026-12-25, four engines: 0.5 to 0.7) */
     const nameEdge=(glyph,high,em)=>bridge.placedNameAbove?.(glyph.top,glyph.height)??(/^\s*[「『（(“"]/.test(sourceText(sentence))?high-em*.5:-Infinity);
+    /* 2027-01-02 (S01, S17, S34 of the cloud's games, nobody calibrated them): a reading keeps the size it came with while its sentence stands. What is over
+       the row is often known only later (read off the picture, 0.3 s after the line), and the reading went from 12.7 to 8.6 px under the player's eyes:
+       it gets flatter instead. Half a character left for a name nobody told of is a guess: it made readings 3 % smaller, and no guess does */
+    const typedRows=placed&&window.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true;
     let kanji=null,kana=null;
     for(const node of bases){
       if(fitted&&standing&&!node.__megulitOrigin)continue;
@@ -524,7 +528,7 @@
       const rowIndex=rows.length?rowOf(glyph):0,previous=rows[rowIndex-1];
       // Keep the Y offset independent of line height and constrain it to the space between the outlined glyphs.
       const space=previous?(boxTop-previous.bottom)/scaleY:Infinity;
-      let font=Math.max(6,baseFont*preferences.rubyScale),flat=1;
+      let font=Math.max(6,baseFont*preferences.rubyScale),flat=1;const full=font,stoodSize=typedRows&&first.__megulitRubySize,stood=stoodSize&&stoodSize.reading===reading&&stoodSize.full===full&&Math.abs(stoodSize.top-glyph.top)<.5&&Math.abs(stoodSize.height-glyph.height)<.5?stoodSize.size:0;
       const maxLift=Math.max(minGap,space-minGap-font);
       /* 影视字幕（video-host.js）：注音贴着字，行距由字幕自己定；用户调过的高低照样加在上面 */
       const rest=bridge.subtitleRubyRest?bridge.subtitleRubyRest(baseFont):Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
@@ -569,8 +573,9 @@
         const free=above>=edge?Math.max(em*.06,Math.min(room*.2,room-6)):1;
         if(!gives&&row!=null&&row>=edge&&room>0&&inkTop<row)gives=true;
         if (gives && Number.isFinite(low) && inkTop < low + free*.75) {
-          const share=Math.max(0,Math.min(1,(room-free)/tall)),size=share<RUBY_FLAT?Math.max(Math.min(font,8),font*share/RUBY_FLAT):font;
-          flat=Math.max(.5,Math.min(1,share*font/size));font=size;
+          const share=Math.max(0,Math.min(1,(room-free)/tall)),guessed=typedRows&&row==null&&!previous&&bridge.placedNameAbove?.(glyph.top,glyph.height)==null,least=stood||guessed?RUBY_STOOD_FLAT:RUBY_FLAT,most=stood||font;
+          const size=share*font<most*least?Math.min(most,Math.max(Math.min(font,8),font*share/least)):most;
+          flat=Math.max(least===RUBY_FLAT?.5:RUBY_STOOD_FLAT,Math.min(1,share*font/size));font=size;
           const left=Math.max(Math.min(em*.06,free),(room-tall*share)*(above>=edge?.25:.5));
           lift=(boxTop-high+left)/scaleY-(.5-kana.down)*font*flat;
           /* nothing is shown over the game's picture: under its upper edge a reading comes down to it, 6 px high at least, even where the room is less */
@@ -581,6 +586,7 @@
       const rowX=(Number(String(preferences.rubyRowOffsetsX||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
       node.style.setProperty('--megulit-ruby-row-x',rowX+'px');
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
+      if(stood&&font>stood)font=stood;if(typedRows)first.__megulitRubySize={reading,full,size:font,top:glyph.top,height:glyph.height};
       canvas.font=font+'px '+family;
       items.push({node,gives,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
         top:glyph.top,height:glyph.height,scaleY,boxTop,lift,font,flat,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
@@ -701,12 +707,18 @@
   /* rows of the game's page (text-place.js rowsWait): how many of the characters told so far have their readings, or need none. whole: the sentence the
      script says it will be. ready() is called when more of them are known. Without the script a word is known once the characters after it say where it ends */
   const typedWords=[],endOfWords=chars=>{let end=0;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;return end;};
-  const typedOf=text=>typedWords.findLast(w=>w.text.startsWith(text))||typedWords.findLast(w=>text.startsWith(w.text));
+  /* 2027-01-02 (a LiveMaker game: 【name】 opens every sentence): the whole row waited for the reading of a name that had been read a sentence before. What stands
+     in the brackets is a word of its own, whatever follows. */
+  const namesRead=new Map(),nameTag=text=>/^【[^【】]{1,16}】/.exec(text)?.[0]||'';
+  function rememberName(text,tokens){const tag=nameTag(text);if(!tag||!Array.isArray(tokens))return;let n=0,k=0;while(k<tokens.length&&n<tag.length)n+=String(tokens[k++]?.surface??'').length;
+    if(n!==tag.length)return;const key=rubyKey(tag);namesRead.delete(key);namesRead.set(key,{name:true,text:tag,tokens:tokens.slice(0,k),end:[...tag].length});if(namesRead.size>64)namesRead.delete(namesRead.keys().next().value);}
+  const nameRead=text=>{const tag=nameTag(text);return tag?namesRead.get(rubyKey(tag)):undefined;};
+  const typedOf=text=>{const all=typedWords.findLast(w=>w.text.startsWith(text));if(all)return all;const part=typedWords.findLast(w=>text.startsWith(w.text)),name=nameRead(text);return name&&!(part?.end>name.end)?name:part;};
   /* a row drawn at once tells its characters one by one within a few ms, a row typed fast ends a word every frame or two: only the newest row is asked
      for, and never more than two questions at a time, or the queue of them would hold up the whole sentence's */
   let typedWant=null,typedTimer=0,typedBusy=0,typedLast='';
   function askTyped(now){ if(typedBusy>1||!typedWant||typedTimer&&!now)return; clearTimeout(typedTimer); const ask=()=>{ typedTimer=0; if(!typedWant)return; const {text,ready}=typedWant; typedWant=null; typedBusy++;
-    readingsDue('typed\0'+rubyKey(text),async()=>{const key=rubyKey(text),mine=rubyInflight.get(key)||tokenCache.get(key)||tokenize(text,key,false);if(!Array.isArray(mine)){typedAsked.set(key,mine);if(typedAsked.size>16)typedAsked.delete(typedAsked.keys().next().value);}const tokens=await mine;typedWords.push({text,tokens,end:endOfWords([...text])});if(typedWords.length>16)typedWords.shift();}).ready.then(()=>{typedBusy--;ready();askTyped();});
+    readingsDue('typed\0'+rubyKey(text),async()=>{const key=rubyKey(text),mine=rubyInflight.get(key)||tokenCache.get(key)||tokenize(text,key,false);if(!Array.isArray(mine)){typedAsked.set(key,mine);if(typedAsked.size>16)typedAsked.delete(typedAsked.keys().next().value);}const tokens=await mine;rememberName(text,tokens);typedWords.push({text,tokens,end:endOfWords([...text])});if(typedWords.length>16)typedWords.shift();}).ready.then(()=>{typedBusy--;ready();askTyped();});
   }; if(now)ask();else typedTimer=setTimeout(ask,6); }
   bridge.rowReadings = (text, whole, ready) => {
     const chars=[...text],firstHan=from=>{const i=chars.findIndex((c,i)=>i>=from&&HAN.test(c));return i<0?chars.length:i;};
@@ -717,7 +729,7 @@
     const due=end<chars.length&&comingFor(text); if(due){ arrival(due).then(ready); return { known: firstHan(end), wait: READINGS_MS }; }
     if (endOfWords(chars) > end && !asked.get('typed\0'+rubyKey(text))?.done) { typedWant={text,ready}; askTyped(!text.startsWith(typedLast)||chars.length>[...typedLast].length+1/* told whole: nothing to wait for */); }
     typedLast=text;
-    return { known: firstHan(end), wait: READINGS_MS };
+    return { known: firstHan(end), wait: READINGS_MS, name: had?.name ? had.end : 0 };
   };
   /* 2027-01-01 (魔法使いの夜（魔法使之夜）): a row being typed in a game whose script nobody can say: a word gets its reading once the characters after it
      say where it ends (ランス03（兰斯03）: 降 alone is こう, 降って is ふ). One question at a time, and only when another word ended */
@@ -732,6 +744,8 @@
       if(list.length<=sentence.querySelectorAll('.megulit-ruby-base').length)return false;
       sentence.__megulitPast=true;sentence.__megulitSettled=Math.max(sentence.__megulitSettled||0,list.at(-1).end);paintReadings(sentence,nodes,sourceText(sentence),list);return true;
     }
+    /* the name alone: the words after it are still being asked for */
+    if(told?.name&&!sentence.querySelector('.megulit-ruby-base')){const list=lineAnnotations(told.text,told.tokens,true);if(list.length){sentence.__megulitPast=true;sentence.__megulitSettled=Math.max(sentence.__megulitSettled||0,told.end);paintReadings(sentence,nodes,sourceText(sentence),list);return true;}}
     const due=comingFor(text);if(due){sentence.__megulitSettling=true;await arrival(due);sentence.__megulitSettling=false;return sentence.isConnected&&bridge.readSettled(sentence);}
     let end=-1;for(let i=0;i<chars.length;i++)if(HAN.test(chars[i])&&!nodes[i].closest('.megulit-ruby-base')&&!HAN.test(chars[i+1]||'')&&wordEnds(chars,i+1))end=i+1;
     if (end <= (sentence.__megulitSettled || 0)) return false;
@@ -774,7 +788,7 @@
       for (const [own, words] of off ? [[text, tokens], [line, tokens.slice(from).map(moved)]] : [[text, tokens]]) {
         ahead.set(own, words); if (ahead.size > 32) ahead.delete(ahead.keys().next().value);
         const read = window.MeguLitFurigana.contextual(own, words);
-        if (Array.isArray(read)) { typedWords.push({ text: own, tokens: read, end: Infinity }); if (typedWords.length > 16) typedWords.shift(); }
+        if (Array.isArray(read)) { rememberName(own, read); typedWords.push({ text: own, tokens: read, end: Infinity }); if (typedWords.length > 16) typedWords.shift(); }
       }
     }
     for (const asked of aheadAsked.get(text) || []) asked(tokens); aheadAsked.delete(text);
@@ -800,11 +814,29 @@
       throw Error('当前行注音未取得 Full 原生分词结果');
     if(cacheKey!==rubyKey(text))return [];
     const tokens = tag!=null ? raw.filter(t=>t.studyLanguage===tag) : window.MeguLitFurigana.contextual(text, full?raw:await spellingReadings(Array.isArray(raw)?raw:[]));
-    const result = Array.isArray(tokens) ? tokens : [];
+    const result = tag==null && Array.isArray(tokens) ? await nameWhole(text, tokens) : Array.isArray(tokens) ? tokens : [];
     if (!keep) return result;
     return keepTokens(cacheKey, result);
   }
-  function keepTokens(key, tokens) { tokenCache.set(key, tokens); if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value); return tokens; }
+  /* 2027-01-02: 【椎　名】, the spaces a game sets a name with. The row being typed is read without them (text-place.js rowsWait) and has the name's reading;
+     the whole sentence comes with them, was split at them, and the reading went away again. The name is read as one word there too */
+  async function nameWhole(text, tokens) {
+    const name = nameTag(text), bare = name.replace(/\s/gu, '');
+    if (name === bare || !window.MeguLitProfile?.get?.('page.rowsAsTyped', false)) return tokens;
+    let n = 0, k = 0; while (k < tokens.length && n < name.length) n += String(tokens[k++]?.surface ?? '').length;
+    if (n !== name.length) return tokens;
+    const key = rubyKey(bare); if (!namesRead.has(key)) await tokenize(bare, key, false).then(read => rememberName(bare, read), () => {});
+    const read = namesRead.get(key)?.tokens; if (!read || key !== rubyKey(bare)) return tokens;
+    const chars = [...name], cells = chars.flatMap((c, i) => /\s/u.test(c) ? [] : [i]), own = []; let at = 0, end = 0;
+    for (const t of read) {
+      const from = at, to = at += [...t.surface].length, start = cells[from], past = cells[to - 1] + 1, within = i => cells[from + i] - start;
+      if (start > end) own.push({ surface: chars.slice(end, start).join(''), reading: '', pos: '空白', start: end, end: start });
+      own.push({ ...t, surface: chars.slice(start, past).join(''), start, end: past, ...(Array.isArray(t.ruby?.parts) && { ruby: { ...t.ruby, parts: t.ruby.parts.map(p => ({ ...p, start: within(p.start), end: within(p.end - 1) + 1 })) } }) });
+      end = past;
+    }
+    return own.concat(tokens.slice(k));
+  }
+  function keepTokens(key, tokens) { rememberName(key.slice(key.indexOf('\0') + 1), tokens); tokenCache.set(key, tokens); if (tokenCache.size > 400) tokenCache.delete(tokenCache.keys().next().value); return tokens; }
   /* the line on screen with more text after it: its readings stay until those of the whole line are there (paint takes away the ones that changed).
      inject.js hands the text over without its spaces and breaks.
      A new line that happens to begin the same has characters of its own, without any */
