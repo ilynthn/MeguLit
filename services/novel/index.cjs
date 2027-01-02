@@ -92,8 +92,11 @@ async function invoke(request, ctx) {
       if (detail.editions.length > 1) void bilingual.prepare(db, root, id, detail.editions);
       return detail;
     }
-    case 'novel_progress_excerpt':
-      return library.progressExcerpt(db, root, String(request.id || ''));
+    case 'novel_progress_excerpt': {
+      const id = String(request.id || ''), local = library.progressExcerpt(db, root, id);
+      const remote = local.paragraphs.length ? null : db.prepare("SELECT remote_id FROM novels WHERE id=? AND source='syosetu' AND remote_id<>''").get(id);
+      return remote ? { ...local, paragraphs: await webnovel.excerpt(root, { id: remote.remote_id, index: local.chapterIdx, place: request.place }, ctx.web) } : local;
+    }
     case 'novel_image':
       return library.image(root, String(request.id || ''), request.name);
     case 'novel_reveal_file': {

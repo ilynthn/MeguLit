@@ -53,7 +53,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
   const video = $('.vp-video'), stage = $('.vp-stage'), seek = $('.vp-seek'), menu = $('.vp-menu'), note = $('.vp-note'), panel = $('.vp-panel'), rows = panel.querySelector('ol'), freeze = $('.vp-freeze');
 
   let detail = null, play = null, media = null, tracks = { study: null, assist: null, third: null }, look = { ...LAYOUT }, study = 'ja', native = 'zh', speaks = true, filling = false, version = 0, offset = 0, chapters = [];
-  let aligned = align([null]), spoken = [], shown = null, seconds = 0, host = null;
+  let aligned = align([null]), spoken = [], shown = null, said = null, seconds = 0, host = null;
   let retried = 0, stillAt = 0, held = false, looking = false, closedAt = 0, menuName = '', panelName = '', full = false, closed = false, waking = 0, resuming = 0, saving = 0, loading = 0, dragging = false, streamIndex = 0, passed = null;
   const translations = new Map();
 
@@ -157,7 +157,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     if (!play) return;
     save(true); still();
     void api('video_stop', { session: play.session, seconds }).catch(() => {});
-    media?.detach(); media = null; play = null; hlsCues = []; hlsAudio = null; tracks = { study: null, assist: null, third: null }; chapters = []; arrange();
+    media?.detach(); media = null; play = null; said = null; hlsCues = []; hlsAudio = null; tracks = { study: null, assist: null, third: null }; chapters = []; arrange();
   }
   function save(force = false) {
     if (!play || !(seconds > 0) || (!force && Date.now() - saving < 5000)) return;
@@ -165,11 +165,11 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const duration = media?.duration() || play.source.duration || 0;
     void api('video_progress', { session: play.session, id, episode, seconds, duration, paused: video.paused }).catch(() => {});
   }
-  /* 停下的那一帧留给「接着看」 */
+  /* 停下的那一帧留给「接着看」，当时屏幕上（或者刚说完）的那句原文和译文一起记在本机 */
   function still() {
     if (!play || !(seconds > 0) || !video.videoWidth || Date.now() - stillAt < 3000) return;
-    stillAt = Date.now(); const which = episode;
-    void frame(video, 640, 0.76).then(toData).then(data => data && data.length < 200000 && api('video_still', { id, episode: which, data })).catch(() => {});
+    stillAt = Date.now(); const which = episode, now = said && Math.abs(seconds - said.at) < 12 ? { line: said.text, meaning: said.row || translations.get(said.text) || '' } : {};
+    void frame(video, 640, 0.76).then(toData).then(data => data && data.length < 200000 && api('video_still', { id, episode: which, data, ...now })).catch(() => {});
   }
   async function broken() {
     if (!play || closed) return;
@@ -250,6 +250,7 @@ export function openPlayer({ api, invoke, locale, toast, id, episode = '', fromS
     const next = force === null ? null : aligned.at(seconds, offset), key = next && next.text + '\0' + next.rows.join('\0') + '\0' + next.start;
     if (shown && shown.key === key || !shown && !next && force !== null) { if (next) shown.next = next; return; }
     shown = next && { key, next, text: next.text };
+    if (next?.text) said = { text: next.text, row: next.rows[0] || '', at: seconds };
     if (panelName === 'lines') follow();
     /* 这部的字号、注音、字体还没到：等它，不先用别的大小画一下 */
     if (!revealed) return;
