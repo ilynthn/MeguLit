@@ -118,7 +118,7 @@ test('window closed mid-way: next launch reuses the finished pack and resumes th
  const P=packs();
  try{
   const ev1=await runWindow(root,{MEGULIT_SETUP_PREFETCH:'1',MEGULIT_SETUP_STAGING:stage,MEGULIT_SETUP_CLOSE_AT:String(P.base.length+5*MB)});
-  assert.equal(ev1.at(-1).code,1);assert.ok(ev1.some(e=>e.kind==='close'));
+  assert.equal(ev1.at(-1).code,2,'closed by the user, nothing failed');assert.ok(ev1.some(e=>e.kind==='close'));
   assert.ok(fs.existsSync(path.join(stage,'runtime-base.setup.part.ok')),'finished pack marked');
   assert.ok(fs.existsSync(path.join(stage,'runtime-reading.setup.part.json')),'half pack has resume state');
   assert.equal(fs.existsSync(path.join(root,'runtime')),false,'nothing installed without Install');
@@ -156,7 +156,7 @@ test('not enough space on the chosen drive: says so up front and does not start 
   assert.ok(msg&&/空间不够/.test(msg.text),JSON.stringify(ev));
   assert.ok(!ev.some(e=>e.kind==='confirmed'),'not confirmed');
   assert.ok(at(ev,'download-start')<Infinity,'download still runs meanwhile');
-  assert.equal(ev.at(-1).code,1);
+  assert.equal(ev.at(-1).code,2,'closed by the user, nothing failed');
  }finally{src.close();fs.rmSync(work,{recursive:true,force:true,maxRetries:30,retryDelay:300});}
 });
 

@@ -15,6 +15,7 @@ if (window === window.top) {
       window.__TAURI_INTERNALS__?.invoke('yui_detail', {stage, detail: kind + ' ' + text}).catch(() => {})
     } catch {}
   }
+  window.megulitYuiDetail = detail
   const rejectionStage = reason => {
     if (reason && typeof reason === 'object' && reason.name === 'AbortError') return 'frontend-rejection-abort'
     const code = typeof reason === 'string' ? reason : reason instanceof Error ? reason.message : ''

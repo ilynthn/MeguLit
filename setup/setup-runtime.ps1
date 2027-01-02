@@ -44,7 +44,7 @@ function Show-SetupBootStatus([string]$step) {
 function Test-SetupBootCancellation {
   if (-not $script:bootStatus) { return }
   [Windows.Forms.Application]::DoEvents()
-  if ($script:startupCancelled) { $script:bootStatus = $null; Boot-Mark 'startup-cancelled'; exit 1 }
+  if ($script:startupCancelled) { $script:bootStatus = $null; Boot-Mark 'startup-cancelled'; exit 2 }
 }
 Boot-Mark 'script-start'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -1424,6 +1424,8 @@ if ($env:MEGULIT_SETUP_PREVIEW) {
     } catch { Note 'error' @{ text = $_.ToString() + ' @ ' + $_.InvocationInfo.PositionMessage } } }
     $script:done = $false; $form.Close() })
 }
+# Without an installed runtime the app reads from this whether something failed (1) or the user just closed the window (2): desktop/src/setup_outcome.rs.
+function Get-SetupExitCode { if ($script:mode -eq 'failed' -or -not $script:cancelRequested) { 1 } else { 2 } }
 # With the web skin the setup window is only the invisible control surface: a modal loop would disable the skin's window (no mouse, no keys), so run a plain message loop instead.
 if ($script:webActive) { [Windows.Forms.Application]::Run($form) } else { [void]$form.ShowDialog() }
 if ($script:fetch) { $script:fetch.Cancel(); [void]$script:fetch.Wait(3000) }
@@ -1444,4 +1446,4 @@ if ($script:done -and (Test-Path (Join-Path $Root 'runtime\node.exe'))) {
   # Installed somewhere else: start that copy (its own single-instance lock) and tell this exe to quit (exit 3 = not ready here).
   if ($script:moved) { Start-Process -FilePath (Join-Path $Root 'MeguLit.exe') -WorkingDirectory $Root; exit 3 }
   exit 0
-} else { Note 'exit' @{ code = 1 }; exit 1 }
+} else { $code = Get-SetupExitCode; Note 'exit' @{ code = $code }; exit $code }

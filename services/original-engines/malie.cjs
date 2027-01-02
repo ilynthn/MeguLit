@@ -16,7 +16,7 @@
    ((offset >> 4) & 15) + 16 bits, alternately left and right, then a standard Camellia-128 decryption; the cipher is
    Node's) or CFI (newer titles: XOR with the block's first byte, then rotations from a 32-byte key and four words).
    The key is per title; the reader tries every known scheme on the first block (it must decrypt to LIBP / LIBU), so
-   no title list is needed. A new title's key comes in an adapter pack (params target "malie-scheme": {title,
+   no title list is needed, then the key the game's own .exe carries (Camellia titles). A new title's key comes in an adapter pack (params target "malie-scheme": {title,
    cipher: camellia | cfi, key hex, align, rotate: [4 words] for cfi}).
    The scenario is EXEC (exec.dat / exec in the archive, or the "EXEC" resource of the game .exe, Karin): variables,
    functions, labels (each u32 length | 0x80000000 + UTF-16 name …), u32 data length + data, u32 code length + code,
@@ -74,14 +74,33 @@ function libpList(file,scheme){const h=readDec(file,scheme.dec,0,16);if(h.length
  const dir=(root,first,n,depth)=>{for(let i=0;i<n;i++){const k=first+i;if(k>=count||seen.has(k))return;seen.add(k);const p=k*0x20,z=idx.indexOf(0,p),name=root+sj.decode(idx.subarray(p,z<0||z>p+0x14?p+0x14:z)),flags=idx.readInt32LE(p+0x14),off=idx.readInt32LE(p+0x18),esz=idx.readUInt32LE(p+0x1c);
   if(!(flags&0x30000)){if(off>k&&depth<16)dir(name?name+'/':'',off,esz,depth+1);continue;}if(off<0||off>=noff)continue;const at=base+table.readUInt32LE(off*4)*1024;if(at+esz<=fsz)out.push({name,offset:at,size:esz,dec:scheme.dec});}};
  dir('',0,1,0);return out.length?out:null;}
-/* the entries of a Malie archive (names with "/"), or null; tried: plain LIB, plain LIBU, each known key */
+/* 2027-01-02 (two trial versions no list has the key of): the engine keeps its Camellia key in its .exe as a text of 16 characters, on a 4-byte
+   boundary between two NULs; there are about 40 such texts. One of them opens the first block, or the archive stays closed. CFI keys do not stand there.
+   Only the .exe files next to the archive or one folder up, and only Malie's own: they name the engine */
+const exeKeys=new Map();
+function keysOf(exe){let st;try{st=fs.statSync(exe);}catch{return [];}if(st.size>64*1048576)return [];
+ const key=st.size+':'+st.mtimeMs,m=exeKeys.get(exe);if(m&&m.key===key)return m.val;
+ const val=new Set();try{const text=fs.readFileSync(exe).toString('latin1');
+  if(/malie|m\0a\0l\0i\0e\0/i.test(text))for(const hit of text.matchAll(/\0([\x21-\x7e]{16})(?=\0)/g))if((hit.index+1)%4===0)val.add(Buffer.from(hit[1],'latin1').toString('hex'));}catch{}
+ exeKeys.set(exe,{key,val:[...val]});return exeKeys.get(exe).val;}
+function ownSchemes(file){const dir=path.dirname(file),exes=[dir,path.dirname(dir)].flatMap(d=>kit.files(d,{name:/\.exe$/i,max:8}));
+ return [...new Set(exes.flatMap(keysOf))].flatMap(key=>[0x400,0x1000].map(align=>({title:'own key',align,dec:camellia(key)})));}
+/* the key says nothing about the alignment: with the right one the scenario can be read, and the last entry ends where the file does */
+function ownIndex(file,head){const fsz=kit.size(file);let best=null;
+ for(const s of ownSchemes(file)){const b=Buffer.from(head);s.dec(b,0);const t=b.toString('latin1',0,4);
+  const l=t==='LIBP'?libpList(file,s):t==='LIBU'?(out=>libuList(file,s.dec,0,'',out)&&out.length?out:null)([]):null;if(!l)continue;
+  const exec=l.find(e=>EXEC.test(e.name));if(exec&&messages(read(file,exec)))return Object.assign(l,{scheme:s.title});
+  const left=exec?Infinity:fsz-l.reduce((n,e)=>Math.max(n,e.offset+e.size),0);
+  if(left<(best?best.left:0x1000))best={left,l:Object.assign(l,{scheme:s.title})};}
+ return best&&best.l;}
+/* the entries of a Malie archive (names with "/"), or null; tried: plain LIB, plain LIBU, each known key, the key in the game's own .exe */
 function index(file,all=schemes()){const fsz=kit.size(file);if(fsz<32)return null;const head=kit.readAt(file,0,16);if(head.length<16)return null;const sig=head.toString('latin1',0,4);
  if(sig==='LIB\0'){const out=[];return libList(file,0,fsz,'',out)&&out.length?out:null;}
  if(sig==='LIBU'){const out=[];return libuList(file,null,0,'',out)&&out.length?out:null;}
  for(const s of all){const b=Buffer.from(head);s.dec(b,0);const t=b.toString('latin1',0,4);
   if(t==='LIBP'){const l=libpList(file,s);if(l)return Object.assign(l,{scheme:s.title});}
   if(t==='LIBU'){const out=[];if(libuList(file,s.dec,0,'',out)&&out.length)return Object.assign(out,{scheme:s.title});}}
- return null;}
+ return ownIndex(file,head);}
 const listed=new Map();
 function list(file){let st;try{st=fs.statSync(file);}catch{listed.delete(file);return null;}
  const extra=extraSchemes(),key=st.size+':'+st.mtimeMs+':'+extra.fp,m=listed.get(file);

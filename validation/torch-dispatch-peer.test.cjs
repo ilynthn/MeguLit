@@ -29,6 +29,8 @@ function bridge({fail='',match=false}={}){
   '../core/library-title.cjs':require(path.join(sourceRoot,'core/library-title.cjs')),
   /* save_game reads a chosen launch script (.bat/.cmd/.lnk) through its one reader; an .exe passes through unchanged */
   './launch-script.cjs':require(path.join(sourceRoot,'services/launch-script.cjs')),
+  /* and asks the scan's own rule whether the program wants a Japanese environment */
+  '../core/library.cjs':require(path.join(sourceRoot,'core/library.cjs')),
   './series.cjs':{autoGroup(){events.push('series');}},
   './patch-swap.cjs':{replacedProgram:()=>false},'./game-language.cjs':{originalExecutable(){events.push('mutation');if(fail==='mutation')throw Error('DB_MUTATION_FAILED');return {saved:true};}}
  }).dispatch;
