@@ -65,6 +65,19 @@ test('reallive: quoted pieces are one line, so a patch\'s 【name】 stays on it
   q,Buffer.from([0xa1,0xbe]),q,q,Buffer.from([0xc5,0xae,0xba,0xa2]),q,q,Buffer.from([0xa1,0xbf]),q,q,Buffer.from([0xa1,0xb8,0xc4,0xe3,0xba,0xc3,0xa1,0xb9]),q,
   Buffer.from('\n\x10\x00','latin1'),Buffer.alloc(700,0x2c)]);
  assert.deepEqual(rl.parse(gb).lines,['【女孩】「你好」']);});
+/* 2027-01-02 (a trial version): one scenario held only headings like 第一章. It was taken for a Chinese patch, and with it the whole script was given up */
+test('reallive: a scenario of kanji alone is Japanese, and the sentences of the whole script are kept',t=>{
+ const fs=require('node:fs'),path=require('node:path'),rust=require('../services/original-engines/rust-reader.cjs');
+ const chapter=Buffer.concat([Buffer.from([10,1,0]),Buffer.from([0x91,0xe6,0x88,0xea,0x8f,0xcd]),Buffer.from([10,2,0]),Buffer.from([0x95,0xfa,0x89,0xdb,0x8c,0xe3]),Buffer.alloc(700,0x2c)]);
+ assert.deepEqual(rl.parse(chapter).lines,['第一章','放課後']);
+ const dir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'megulit-rl-kanji-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const model=[{name:'SEEN0001',records:[1]},{name:'SEEN0002',records:[2]}];
+ t.mock.method(rust,'extract',(root,args)=>{args(dir,path.join(dir,'out.json'));return model;}); // the strict reader is compiled; what becomes of its answer is this file's
+ const put=second=>fs.writeFileSync(path.join(dir,'Seen.txt'),seen([[1,scenario(code('「あい」','あいう'),10002,null)],[2,scenario(second,10002,null)]]));
+ put(chapter);assert.equal(rl.semanticScenes(dir,dir).length,2);
+ /* a scenario that really is Chinese still leaves the archive to the other reader */
+ put(Buffer.concat([Buffer.from([10,1,0]),Buffer.from([0xc4,0xe3,0xba,0xc3,0xa3,0xa1]),Buffer.alloc(700,0x2c)]));assert.equal(rl.semanticScenes(dir,dir).length,0);
+});
 test('reallive: a kana-less line in a Japanese scenario stays Shift-JIS',()=>{
  assert.deepEqual(rl.parse(code('「あい」','あいう','名名')).lines,['「あい」','あいう','名名']);});
 test('reallive: quoted text keeps embedded ASCII, escapes and Shift-JIS 0x5c trail bytes',()=>{
