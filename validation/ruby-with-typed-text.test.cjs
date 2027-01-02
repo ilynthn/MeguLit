@@ -41,10 +41,12 @@ test('the row goes to the page with its whole sentence; asked once, and again wh
 const NAMED=['【博文】あれ、いない。','【博文】どこへいった？'];
 /* spaced — the same with a space inside the name, and a kanji right after it, all drawn at once */
 const SPACED=['【博　文】あれ、いない。','【博　文】窓を見て。'];
+/* gaps — the script knows the sentence, and the game draws spaces inside it that the script's sentence is told without */
+const GAPS=['【博　文】窓を見た！　誰もいない。','【博　文】西館の窓に、　青い灯が見える。'],bare=s=>s.replace(/\s/g,'');
 const CUT=6;
-function script(engine,mode){const ROWS=mode==='named'?NAMED:mode==='spaced'?SPACED:BOTH,begin=mode==='named'?5:mode==='spaced'?6:1;
+function script(engine,mode){const ROWS=mode==='named'?NAMED:mode==='spaced'?SPACED:mode==='gaps'?GAPS:BOTH,begin=mode==='named'?5:mode==='spaced'?6:1;
  const profile=Profiles.profileFor({engine}),steps=[];let now=[];
- const placement=new OverlayPlacement({send:m=>now.push(m),typedWhole:t=>['bare','burst','told','named','spaced'].includes(mode)?null:(text=>text?{text,ruby:text===ROWS[1]?[['灯','ひ']]:[],next:text===ROWS[0]?ROWS[1]:''}:null)((mode==='pieces'?[ROWS[0].slice(0,CUT),ROWS[0].slice(CUT),ROWS[1]]:ROWS).find(r=>r.startsWith(t)))});
+ const placement=new OverlayPlacement({send:m=>now.push(m),typedWhole:t=>['bare','burst','told','named','spaced'].includes(mode)?null:(text=>text?{text:bare(text),ruby:text===ROWS[1]?[['灯','ひ']]:[],next:text===ROWS[0]?bare(ROWS[1]):''}:null)((mode==='pieces'?[ROWS[0].slice(0,CUT),ROWS[0].slice(CUT),ROWS[1]]:ROWS).find(r=>bare(r).startsWith(bare(t))))});
  placement.profile=profile;placement.configure({hookProfile:'embed'},{bound:true,clientWidth:1280,clientHeight:720});
  const spoken=engine==='kirikiri'?'krkr':engine/* the name its reports go by */;
  const say=(line,text,y,typing,x=200)=>placement.hook({type:'hookCharRects',engine:spoken,line,hidden:true,...(typing&&{typing}),sw:1280,sh:720,viewport:[0,0,0,0],text,rects:[...text].map((_,i)=>[x+i*G,y,G,G])});
@@ -102,7 +104,7 @@ async function play(engine,mode){
  }finally{await browser.close();}
 }
 /* every word with a reading on the two rows: [position, the kanji, reading] */
-const WORDS=ROWS.flatMap((text,i)=>{const out=[];for(let k=0;k<text.length;){const hit=RUBY.find(([w])=>text.startsWith(w,k));if(hit){out.push([(315+i*60)+':'+k,hit[0],hit[0]==='灯'?'ひ':hit[1]]);k+=hit[0].length;}else k++;}return out;});
+const wordsOf=rows=>rows.flatMap((row,i)=>{const out=[],cells=[...row].flatMap((c,k)=>/\s/.test(c)?[]:[k]),text=bare(row);for(let k=0;k<text.length;){const hit=RUBY.find(([w])=>text.startsWith(w,k));if(hit){out.push([(315+i*60)+':'+cells[k],hit[0],hit[0]==='灯'?'ひ':hit[1]]);k+=hit[0].length;}else k++;}return out;}),WORDS=wordsOf(ROWS);
 function checkTyping(frames){
  const from=frames.findIndex(f=>f.step===1),own=frames.slice(from);let most=0;
  for(const f of own){const n=Object.keys(f.chars).length;assert.ok(n>=most||f.step<=1,'no character goes away: '+n+' after '+most+' at step '+f.step);if(f.step>1)most=Math.max(most,n);assert.deepEqual(f.alone,[],'no reading before its kanji');assert.ok(Object.values(f.chars).every(c=>c.length===1),'nothing is drawn twice');}
@@ -121,6 +123,17 @@ for(const engine of ['hunex','kirikiri'])test(engine+': the script knows the sen
   const there=f.findIndex(x=>x.ruby[at]),wait=f[there]?.t-f[0].t;assert.ok(there>=0&&(at==='315:0'?wait<=120:there===0),word+': the reading came '+wait+' ms after the kanji');
   const begun=f[there].ruby[at][0][1],full=f.find(x=>x.ruby[at]?.[0][1]===1);assert.ok(begun<.6,word+' fades in, it began at '+begun);
   assert.ok(full.t-f[there].t>=FADE*.5&&full.t-f[there].t<=FADE*3,word+' took '+(full.t-f[there].t)+' ms');
+  once(own,at,reading);
+ }
+});
+/* 2027-01-02 (a third of the games of the cloud runs): one space in a row and the script's sentence was not known for it any more; its words were read one by
+   one again, each after the characters behind it */
+test('a space the game draws inside a row: the script\'s sentence is still known, each reading comes in together with its kanji',{skip:!chromium&&'playwright-core unavailable',timeout:90000},async()=>{
+ const {frames}=await play('hunex','gaps'),own=frames.slice(frames.findIndex(f=>f.step===1)).filter(f=>f.step>1),words=wordsOf(GAPS);
+ assert.equal(words.length,10);
+ for(const [at,word,reading] of words){
+  const first=own.findIndex(f=>f.chars[at]),f=own.slice(first);assert.ok(first>=0,word);
+  const there=f.findIndex(x=>x.ruby[at]),wait=f[there]?.t-f[0].t;assert.ok(there>=0&&(at.startsWith('315:')?wait<=120:there===0),word+' at '+at+': the reading came '+wait+' ms after the kanji');
   once(own,at,reading);
  }
 });
