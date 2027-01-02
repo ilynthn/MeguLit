@@ -513,6 +513,28 @@ namespace Il2cppUiHide
     out = *(T *)A.unbox(boxed);
     return true;
   }
+  /* The camera's way from the world to the screen; matrix: the component's own, whose place and scale say where to ask when the
+     build stripped the matrix getters (UnityChoiceText.h FromPoints). The engine's _Injected calls would answer as well, but what
+     they take for the camera changed between Unity versions. */
+  static bool CameraWay(void *camera, const UnityChoiceText::Matrix &matrix, UnityChoiceText::Projection &projection)
+  {
+    if (!camera || !Read(camera, "get_pixelRect", projection.viewport)) return false;
+    if (Read(camera, "get_worldToCameraMatrix", projection.view) && Read(camera, "get_projectionMatrix", projection.projection)) return projection.camera = true;
+    const float *m = matrix.m, *origin = m + 12, step = 100 * std::sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2]);
+    UnityChoiceText::Seen seen[5];
+    for (int i = 0; i < 5; i++)
+    {
+      float point[3];
+      for (int k = 0; k < 3; k++) point[k] = origin[k] + (i == 4 || i == k + 1 ? step : 0);
+      int eye = 2; // Camera.MonoOrStereoscopicEye.Mono
+      void *args[] = {point, &eye};
+      void *boxed = Call(camera, "WorldToScreenPoint", args, 1);
+      if (!boxed) boxed = Call(camera, "WorldToScreenPoint", args, 2);
+      if (!boxed) return false;
+      seen[i] = *(UnityChoiceText::Seen *)A.unbox(boxed);
+    }
+    return projection.camera = UnityChoiceText::FromPoints(origin, step, seen, projection);
+  }
   static bool ScreenSize(int &w, int &h)
   {
     static void *width = nullptr, *height = nullptr;
@@ -597,10 +619,7 @@ namespace Il2cppUiHide
     Projection projection{sh, false};
     if (mode != 0)
     {
-      void *camera = Call(canvas, "get_worldCamera");
-      if (!camera || !Read(camera, "get_worldToCameraMatrix", projection.view) || !Read(camera, "get_projectionMatrix", projection.projection) ||
-          !Read(camera, "get_pixelRect", projection.viewport)) return false;
-      projection.camera = true;
+      if (!CameraWay(Call(canvas, "get_worldCamera"), matrix, projection)) return false;
     }
     const bool tmp = IsTmp(c.component);
     float font = 0, preferred = 0;
