@@ -701,6 +701,10 @@ module.exports={
      shadow that was told, and an outline the player set, stay. false = the kernel: the settings' outline, one pixel at 1280 wide and thinner for
      the readings */
   plainOutline:false,
+  /* 2027-01-02 (うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）: dark letters on a pale box, and every sentence began in the reader's own white for the
+     0.2 to 0.6 s until its colour was read): until the game's colour of a sentence is told it stands in the one told of the sentence before it, of the
+     same read state; its own replaces it, and nothing is learned from the one it waited in. false = the kernel: the colours of the settings */
+  colorStays:false,
   /* 2026-12-24 (塩味の夢の中: pink letters with a pale shadow were set with a black outline): the page tells the outline and the shadows
      of its own letters and the reader draws the same. false = the kernel: the reader's own outline and glow */
   webLook:false,
