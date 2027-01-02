@@ -22,7 +22,7 @@ after(() => video?.stop());
 /* 每画一帧记一次：哪一句、这一帧原文、注音、译文各有多实、字在哪里多大 */
 const record = () => video.evaluate(`(()=>{const seen=window.__seen=[],my=window.__run=(window.__run||0)+1;(function look(){if(window.__run!==my)return;const doc=${LAYER},win=doc?.defaultView,solid=n=>{let o=1;for(let x=n;x&&x.nodeType===1;x=x.parentElement){const s=win.getComputedStyle(x);if(s.display==='none'||s.visibility==='hidden')return 0;o*=Number(s.opacity)}return o};
   const s=doc?.querySelector('.megulit-hook-reader .sentence-text'),chars=s?[...s.querySelectorAll('.char-token')].filter(x=>x.textContent.trim()):[],ink=chars.length?solid(chars[0]):0;
-  if(ink>0){const r=s.querySelector('[data-megulit-reading]'),c=doc.querySelector('.megulit-hook-reader .megulit-cn-output'),b=chars[0].getBoundingClientRect(),z=chars.at(-1).getBoundingClientRect(),cb=c?.getBoundingClientRect();
+  if(ink>0){const r=s.querySelector('[data-megulit-reading]'),c=doc.querySelector('[data-row]'),b=chars[0].getBoundingClientRect(),z=chars.at(-1).getBoundingClientRect(),cb=c?.getBoundingClientRect();
     seen.push({text:chars.map(x=>x.textContent).join(''),ink,ruby:r?solid(r)*Number(win.getComputedStyle(r,'::before').opacity):0,lift:r?Math.round(parseFloat(win.getComputedStyle(r,'::before').top)*2)/2:null,cn:c?.textContent?solid(c):0,said:c?.textContent||'',place:[b.left,b.top,z.bottom,b.height].map(Math.round).join(),under:c?.textContent?[cb.left,cb.top,cb.height].map(Math.round).join():''})}
   else seen.push(null);requestAnimationFrame(look)})()})()`);
 /* 连着出现的同一句合成一段 */
@@ -60,7 +60,7 @@ test('跳到别处、分词很慢：绝不先出字再蹦注音', { skip, timeou
 function heldAt(line, answered, wait = 20000) {
   const call = video.service.call; let go; const gone = new Promise(done => { go = done; }), timer = setTimeout(go, wait);
   let held = false, open = false; void gone.then(() => { open = true; });
-  video.service.call = async (request, ms) => { const reply = await call(request, ms); if (held && request.action === 'video_cues' && answered(reply?.tracks)) go(); return reply; };
+  video.service.call = async (request, ms) => { const reply = await call(request, ms); if (held && request.action === 'video_cues' && answered(tag => reply?.lines?.find(one => one.language === tag)?.cues.length || 0)) go(); return reply; };
   serve = (req, res, data, from, to) => {
     if (open || !/-$/.test(req.headers.range || '')) return false;
     const cut = data.indexOf(Buffer.from(line.text)) - 12; held = true; if (from < cut) res.write(data.subarray(from, cut)); void gone.then(() => res.end(data.subarray(Math.max(from, cut), to + 1))); return true;
@@ -69,7 +69,7 @@ function heldAt(line, answered, wait = 20000) {
 }
 
 test('原文和译文的字幕没有一起到：也不先出原文再蹦译文', { skip, timeout: 60000 }, async () => {
-  const film = heldAt(ZH[0], tracks => tracks?.study?.cues.length && !tracks.assist?.cues.length, 2500);
+  const film = heldAt(ZH[0], known => known('ja') && !known('zh'), 2500);
   try { await video.open('/gap'); await record(); await film.gone; assert.ok(film.held()); await video.until(`${V}.currentTime>3.2`, '放过两句'); } finally { film.stop(); }
   const list = (await lines()).slice(0, 2); assert.equal(list.length, 2); whole(list); await video.close();
 });
@@ -97,7 +97,7 @@ test('字幕层刚准备好就跳过去、字体最后才到：那一句只画�
 });
 
 test('刚跳过去字幕才取到：不到一秒的一句也要出来', { skip, timeout: 60000 }, async () => {
-  const film = heldAt(JA[0], tracks => !tracks?.study?.cues.length);
+  const film = heldAt(JA[0], known => !known('ja'));
   try {
     await video.open('/late'); await film.gone; assert.ok(film.held()); await record();
     await video.evaluate(`(()=>{const s=document.querySelector('.vp-seek');s.value=${at(7).start + 0.65}/${V}.duration*Number(s.max);s.dispatchEvent(new Event('change'))})()`);

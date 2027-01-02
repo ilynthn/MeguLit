@@ -99,11 +99,13 @@ const paste = url => edge.evaluate(`(()=>{const i=document.querySelector('.vh-pa
 const key = value => edge.evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:${JSON.stringify(value)},bubbles:true,cancelable:true}))`);
 async function mouse(at) { await edge.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at }); await sleep(80); for (const type of ['mousePressed', 'mouseReleased']) await edge.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }); }
 const V = "document.querySelector('.vp-video')";
-/* 字幕在阅读层那个 iframe 里：[原文, 第二行, 第三行]，看不见的给空 */
-const ROWS = `(window.__rows=()=>{const d=document.querySelector('iframe.mg-lookup-host')?.contentDocument;if(!d)return ['','',''];const g=n=>{if(!n||!n.textContent.trim())return '';const c=d.defaultView.getComputedStyle(n);return c.display==='none'||c.visibility==='hidden'||Number(c.opacity)<.05?'':n.dataset.row||n.matches('.megulit-cn-row')?n.textContent.trim():[...n.querySelectorAll('.char-token')].map(x=>x.dataset.char||x.textContent).join('')||n.textContent.trim()};return [g(d.querySelector('.megulit-hook-reader .sentence-text')),g(d.querySelector('.megulit-hook-reader .megulit-cn-row')),g(d.querySelector('[data-row=third]'))]})()`;
+/* 字幕在阅读层那个 iframe 里：[阅读层画的那一行, 中文那一行, 英文那一行]，看不见的给空 */
+const ROWS = `(window.__rows=()=>{const d=document.querySelector('iframe.mg-lookup-host')?.contentDocument;if(!d)return ['','',''];const g=n=>{if(!n||!n.textContent.trim())return '';const c=d.defaultView.getComputedStyle(n);return c.display==='none'||c.visibility==='hidden'||Number(c.opacity)<.05?'':n.dataset.row?n.textContent.trim():[...n.querySelectorAll('.char-token')].map(x=>x.dataset.char||x.textContent).join('')||n.textContent.trim()};return [g(d.querySelector('.megulit-hook-reader .sentence-text')),g(d.querySelector('[data-row]:lang(zh)')),g(d.querySelector('[data-row]:lang(en)'))]})()`;
 const rows = () => edge.evaluate(ROWS);
 const CARD = "!!document.querySelector('iframe.mg-lookup-host')?.contentDocument.querySelector('.megulit-selection-card')";
-const mode = name => edge.evaluate(`(()=>{const b=document.querySelector('[data-vp=subtitles]');if(document.querySelector('.vp-menu').hidden)b.click();document.querySelector('[data-mode=${name}]').click();if(!document.querySelector('.vp-menu').hidden)b.click()})()`);
+/* 在字幕菜单里勾上、勾掉一种语言，或者拨一下「只看第一行」「全部隐藏」 */
+const inMenu = js => edge.evaluate(`(async()=>{const b=document.querySelector('[data-vp=subtitles]'),m=document.querySelector('.vp-menu');if(m.hidden)b.click();${js};if(!m.hidden)b.click()})()`);
+const tick = name => inMenu(`[...m.querySelectorAll('[data-tick]')].find(one=>one.textContent.startsWith('${name}')).click()`), turn = name => inMenu(`m.querySelector('[data-switch=${name}]').click()`);
 /* 两句之间有一秒空着：等到一句刚开始再点，慢的机器上也不会点到空处 */
 async function clickWord(word) {
   await until(`(t=>t>1.1&&t<2.6)(${V}.currentTime%4)&&${ROWS}[0].includes('${word}')`, '这一句刚开始');
@@ -126,13 +128,14 @@ test('粘贴链接就播；三种语言同一句一起出；点词暂停，关�
      两行同一帧出现由 video-line-together 管 */
   let two; for (let n = 0; n < 200 && !(two = await rows()).slice(0, 2).every(Boolean); n++) await sleep(50);
   const nth = LINES.findIndex(line => line.text === two[0]); assert.ok(nth >= 0, JSON.stringify(two)); assert.deepEqual(two, [LINES[nth].text, `这是中文第${nth + 1}句`, ''], '默认双语：学的在上，母语在下');
-  await mode('triple'); await until(`(r=>r[1]&&r[2].startsWith('This is line'))(${ROWS})`, '三语');
+  await tick('英语'); await until(`(r=>r[1]&&r[2].startsWith('This is line'))(${ROWS})`, '三种语言');
   const three = await rows(), at = three[0].at(-1); assert.deepEqual([three[1].match(/\d/)[0], three[2].at(-1)], [at, at], '三行是同一句');
-  await mode('main'); await until(`!${ROWS}[1]&&!${ROWS}[2]&&!!${ROWS}[0]`, '只看原文');
-  await mode('dual'); await until(`!!${ROWS}[0]&&!!${ROWS}[1]`, '又是双语');
-  /* 换成学英语：上面那行换成英文，点词查的是英语词典 */
-  await edge.evaluate("document.querySelector('[data-vp=subtitles]').click();[...document.querySelectorAll('.vp-menu .vp-columns>*')][1].querySelectorAll('[data-pick]')[2].click();if(!document.querySelector('.vp-menu').hidden)document.querySelector('[data-vp=subtitles]').click()");
-  await until(`${ROWS}[0].startsWith('This is line')&&!!${ROWS}[1]`, '英文在上');
+  await turn('first'); await until(`!${ROWS}[1]&&!${ROWS}[2]&&!!${ROWS}[0]`, '只看第一行');
+  await turn('first'); await until(`!!${ROWS}[0]&&!!${ROWS}[1]&&!!${ROWS}[2]`, '又是三行');
+  await turn('none'); await until(`${ROWS}.join('')===''`, '全部隐藏'); await turn('none');
+  /* 不看日文了：英文那行换成阅读层画，点词查的是英语词典 */
+  await tick('日语');
+  await until(`${ROWS}[0].startsWith('This is line')&&!!${ROWS}[1]`, '剩英文和中文');
   /* 还没下载英语词典：词卡里就有下载按钮，点了才下，下完在同一张卡里出释义，画面一直停着 */
   await clickWord('line');
   await until(CARD, '查词卡');
@@ -195,14 +198,14 @@ test('上一句、下一句、换音轨、用户改过的热键；图形字幕�
   await key('a'); await until(`Math.abs(${V}.currentTime-${first})<1.5`, '上一句');
   await key('c');
   assert.match(await edge.evaluate("document.querySelector('.vp-menu').textContent"), /图形字幕/);
+  await edge.evaluate("document.querySelector('[data-page=audio]').click()");
   assert.deepEqual(await edge.evaluate("[...document.querySelectorAll('.vp-menu [data-pick]')].slice(0,2).map(b=>[b.textContent.replace(/\\s+/g,''),b.ariaChecked])"), [['中文', 'false'], ['日语', 'true']], '默认日语');
   const at = await edge.evaluate(`${V}.currentTime`);
-  await edge.evaluate("document.querySelector('.vp-menu .vp-columns [data-pick]').click()"); await key('Escape');
+  await edge.evaluate("document.querySelector('.vp-menu [data-pick]').click()"); await key('Escape'); await key('Escape');
   await until(`${V}.readyState>2&&Math.abs(${V}.currentTime-${at})<3`, '换了音轨还在原来的位置');
-  /* Alt+H 轮着换显示方式，和游戏里切原文是同一个键 */
-  await edge.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'h',code:'KeyH',altKey:true,bubbles:true,cancelable:true}))");
-  await until("document.querySelector('.vp-toast')?.textContent==='三语'", '换成三语');
-  await mode('dual');
+  /* Alt+H 在勾的那几行和只看第一行之间切，和游戏里切原文是同一个键 */
+  const hide = () => edge.evaluate("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'h',code:'KeyH',altKey:true,bubbles:true,cancelable:true}))"), toast = text => until(`document.querySelector('.vp-toast')?.textContent==='${text}'`, text);
+  await hide(); await toast('只看第一行'); await hide(); await toast('勾选的都显示');
   /* 字幕列表：点一句跳过去 */
   await key('l'); await until("document.querySelectorAll('.vp-panel [data-line]').length===9", '字幕列表');
   await edge.evaluate("document.querySelectorAll('.vp-panel [data-line]')[6].click()"); await until(`Math.abs(${V}.currentTime-25)<2`, '跳到第七句');
@@ -225,6 +228,13 @@ test('Alt+T 里多一页影视，改的样式只存在这部影视上', { skip, 
   let saved; for (let at = 0; at < 100 && saved !== 1500; at++) { await sleep(100); saved = (await service.call({ action: 'video_detail', id: works[0].id })).work.offsetMs; }
   assert.equal(saved, 1500);
   await service.call({ action: 'video_offset', id: works[0].id, offsetMs: 0 });
+});
+
+test('设置面板刚打开就按 Esc 也会关，播放页还在', { skip, timeout: 120000 }, async () => {
+  const D = "document.querySelector('iframe.mg-lookup-host').contentDocument", press = (name, code, altKey) => `document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'${name}',code:'${code}',altKey:${altKey},bubbles:true,cancelable:true}))`;
+  const took = await edge.evaluate(`(async()=>{const began=performance.now(),open=()=>${D}.querySelector('.megulit-cn-dialog[open]');${press('t', 'KeyT', true)};while(!open()&&performance.now()-began<20000)await new Promise(next=>setTimeout(next));const shown=performance.now();${press('Escape', 'Escape', false)};return performance.now()-shown})()`);
+  assert.ok(took >= 0); await until(`!${D}.querySelector('.megulit-cn-dialog[open]')`, '面板关了', 3000);
+  assert.equal(await edge.evaluate("!!document.querySelector('.vp')"), true);
 });
 
 test('关掉再打开接着原来的地方；过期了说过期，换一条接着播', { skip, timeout: 120000 }, async () => {
