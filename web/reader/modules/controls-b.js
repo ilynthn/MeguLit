@@ -541,7 +541,11 @@ ${A} .megulit-menu-content .megulit-look-colour .megulit-look-follow{margin:0!im
  /* The reader's appearance is applied as --theme-* on <html> (bootstrap.js). Mirror its light / dark choice onto the
     shared control tokens: light when the theme background is light. */
  const root=document.documentElement;
- const sync=()=>{const bg=getComputedStyle(root).getPropertyValue('--theme-background').trim();const m=bg.match(/^#([0-9a-f]{6})$/i);let light=false;
+ /* 2027-01-02: a line sets its own colours on <html> several times while it comes, and asking for the computed background there made the page work out
+    every style again each time (8 ms of a sentence in the cloud). Only another theme, or another class, can change the answer */
+ let known=null;
+ const sync=()=>{const now=root.style.getPropertyValue('--theme-background')+'|'+root.className;if(now===known)return;known=now;
+  const bg=getComputedStyle(root).getPropertyValue('--theme-background').trim();const m=bg.match(/^#([0-9a-f]{6})$/i);let light=false;
   if(m){const n=parseInt(m[1],16);const l=(0.2126*((n>>16)&255)+0.7152*((n>>8)&255)+0.0722*(n&255))/255;light=l>0.6;}
   if(light)root.dataset.theme='light';else if(root.dataset.theme==='light')delete root.dataset.theme;};
  sync();new MutationObserver(sync).observe(root,{attributes:true,attributeFilter:['style','class']});

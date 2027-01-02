@@ -156,12 +156,26 @@
  let sliderHeld=false;
  document.addEventListener('pointerdown',e=>{if(e.target?.type==='range'&&e.target.closest(MENUS))sliderHeld=true;},true);
  for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{if(!sliderHeld)return;sliderHeld=false;schedule();},true);
+ /* 2027-01-02 (cloud traces, 4 of 10 sentences: the page was busy from the line's arrival to its first letter, and each of the four or five messages
+    of one frame was followed by a whole report): the characters of a line, and the colours and sizes it sets on <html>, change several times before
+    they are painted. The first change of a frame is reported at once as before, the others of that frame together, just before it is painted.
+    Not while a mouse button is down: what is dragged reaches the native pointer gate at every step */
+ let lineReported=false,held=false;
+ document.addEventListener('pointerdown',()=>{held=true;},true);
+ for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{held=false;},true);
+ const ofLine=({target})=>target===document.documentElement||!!(target.nodeType===3?target.parentElement:target)?.closest?.('.sentence-window');
  function onMutations(records){
   // Only changes inside the open form can share its next frame. Window, drag
   // and overlay changes need to reach the native pointer gate immediately.
   const menuOnly=sliderHeld&&!document.hidden||records?.length&&!document.hidden&&records.every(({target})=>
    (target.nodeType===3?target.parentElement:target)?.closest?.('.megulit-cn-dialog[open] > form'));
-  if(!menuOnly){schedule();return;}
+  if(!menuOnly){
+   if(held||document.hidden||!records?.length||!records.every(ofLine)){schedule();return;}
+   if(!lineReported){
+    lineReported=true;const next=()=>{clearTimeout(late);lineReported=false;},late=setTimeout(next,32);requestAnimationFrame(next);
+    schedule();return;
+   }
+  }
   if(queued)return;
   if(nextReport>clock()){schedule();return;}
   queued=true;reportFrame=requestAnimationFrame(runReport);
