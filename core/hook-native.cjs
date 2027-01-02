@@ -1639,6 +1639,7 @@ class HookNative{
   this.source({...base,text:parts[first]},name);
  }
  advance(){
+  require('./first-line-watch.cjs').pressed(this);
   const now=this.now();this.advanceTimes=(this.advanceTimes||[]).filter(t=>now-t<20000);this.advanceTimes.push(now);
   const q=this.pageQueue;if(!q||!q.rest.length){this.pageQueue=null;return false;}
   /* a double click or key repeat is one advance */if(now-(this.partAt||0)<250)return false;this.partAt=now;
@@ -2472,7 +2473,7 @@ class HookNative{
   const {LayoutLearn}=require('./layout-learn.cjs');let stored=null;try{stored=store?.load?.(game)||null;}catch{}
   const learn=this.layoutLearn=new LayoutLearn({stored,glyphs:Profiles.get(this.profile,'placement.learnGlyphs',true),counts:old?.counts||null,save:l=>{try{const now=this.layoutStorage?.run===HookNative.runOf(this.pid,this.started)?this.layoutStorage:null;if(now&&learn.game!==null)now.save?.(l,learn.game);}catch{}},read:t=>{try{this.layoutRead?.(t,!!(this.layoutLearn?.held||this.layoutLearn?.giving));}catch{}},trace:t=>this.trace(t),
    /* said once in the reader (hookNotice) and kept in the settings panel (hookMessage); the display mode stays the player's choice */
-   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以点主界面顶栏的「遇到问题？点这里反馈」告诉我们':'这部游戏认不出文字位置，原文照常显示；可以点主界面顶栏的「遇到问题？点这里反馈」告诉我们';this.notify({hookMessage:text,hookNotice:text,hookNoticeFor:'layout',hookNoticeAt:this.now()});}});
+   hint:code=>{const text=code==='layoutKept'?'这部游戏的原文藏不住，照常显示；可以点主界面顶栏的「遇到问题？点这里反馈」告诉我们':'台词读到了，但认不出游戏把字写在哪；原文照常显示，注音和译文先放在画面另一头。可以点主界面顶栏的「遇到问题？点这里反馈」告诉我们';this.notify({hookMessage:text,hookNotice:text,hookNoticeFor:'layout',hookNoticeAt:this.now()});}});
   learn.serial=this.serial;learn.identity=this.identity;learn.store=!!store;learn.game=game;if(old?.font)learn.fontIs(...old.font.split('|'));return learn;
  }
  /* a game in an emulator nobody calibrated: its line is blank in the game's own memory and stays so until the next one is drawn, and nothing says that the game
@@ -2499,9 +2500,19 @@ class HookNative{
     them unpainted, for lookups, readings and the translation (web/reader/modules/gal.js), and the Japanese on screen is the game's alone */
  /* hookGameAside: the line is the game's, nobody knows where it stands, and the profile has the reader shown all the same: at the edge of the
     picture the game does not write at (placement.learnAside). A line the hide took and whose picture is awaited stays away as before */
+ /* placement.learnAsideAfter: that many lines came and the layout is still not known (twice as many where some of them were read: it is about to be), or
+    the game was given up on: the reader is shown at the edge as well, and stays there until a line has its place. A game learned from its first lines
+    never gets there, so its reader comes up once, in place */
+ countUnplaced(learn){
+  const after=Number(Profiles.get(this.profile,'placement.learnAsideAfter',0))||0;
+  if(!after||learn.state==='ready'){this.unplacedRun=null;return;}
+  const u=this.unplacedRun?.run===this.identity?this.unplacedRun:this.unplacedRun={run:this.identity,lines:0,aside:false};
+  if(u.aside||++u.lines<=after*(learn.layout?2:1)&&learn.state!=='off')return;
+  u.aside=true;this.trace('layout: '+u.lines+' lines without a known place ('+learn.state+'); the reader is shown at the edge of the picture');
+ }
  layoutHold(on,over=on&&this.state?.hookGameLinePlaced===true){
   const back=this.handedBack?.run===this.identity?this.handedBack:null;if(back){back.hold=on;on=over=false;}
-  const aside=on&&!over&&!this.lineHidden&&Profiles.get(this.profile,'placement.learnAside',false)===true?(this.layoutLearn?.half==='top'?'bottom':'top'):'',was=this.state?.hookGameAside||'';
+  const aside=on&&!over&&!this.lineHidden&&(Profiles.get(this.profile,'placement.learnAside',false)===true||this.unplacedRun?.aside===true)?(this.layoutLearn?.half==='top'?'bottom':'top'):'',was=this.state?.hookGameAside||'';
   if((this.state?.hookGameDraws===true)!==on||(this.state?.hookGameLinePlaced===true)!==over||was!==aside)this.notify({hookGameDraws:on,...(over||this.state?.hookGameLinePlaced===true?{hookGameLinePlaced:over}:{}),...((aside||was)&&{hookGameAside:aside})});
  }
  /* 2026-12-25 (an old KiriKiri 2 game without KAG): the hide went off so that the game's lines could be read, the reader stepped aside in the
@@ -2569,12 +2580,12 @@ class HookNative{
   const late=this.layoutLate===this.identity;this.layoutLate=null;
   this.lineHidden=this.enabled===true&&!this.preflight&&!late;if(this.lineHidden)this.gameLine=false;
   this.placesDue(text);GpuKnown.line(this);
-  const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){this.layoutHold(!learn&&require('./engine-body.cjs').notYet(this));return;}
+  const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){if(!learn)this.unplacedRun=null;this.layoutHold(!learn&&require('./engine-body.cjs').notYet(this));return;}
   /* what the hide left undone on the line before is no matter of this one: it came while the hide was off, so the game draws it. Only a
      hook that skips the game's own draws may go on skipping (KiriKiri 2 without KAG); there the reader waits until the game was seen drawing */
   if(!this.lineHidden&&this.handedBack&&!this.originalBlank(text)&&!this.skippedAtSource()){this.handedBack=null;this.trace('layout: a line came with the hide off: the game draws it');}
   const before=learn.waits||!!this.layoutResume,placed=learn.line(text,{client,hidden:this.lineHidden,bare:this.cameIndented===true&&!/^\s/.test(text)});
-  learn.gameDrew=!this.lineHidden;
+  learn.gameDrew=!this.lineHidden;this.countUnplaced(learn);
   if(learn.pending||learn.held)learn.reading=true;
   /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
   /* the player switched the hide off: the game's lines stay the game's. Where the reader stands beside such a line (placement.learnAside) it does so for

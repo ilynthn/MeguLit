@@ -44,6 +44,14 @@ for (const name of ['plain', 'outline-shadow', 'spacing', 'light-box', 'vertical
   });
 }
 
+/* 2027-01-02: on a pale paper box with grey butterflies beside the text, a line that ends in dashes and dots. The detector leaves those out */
+test('a row that goes on after the detected box, with pictures of the text\'s colour left of it, is read whole and no further', { skip: !windows && 'needs the .NET Framework compiler' }, t => {
+  const c = replay(t).beside, r = L.fitLine({ text: c.text, rows: c.rows, vertical: false, em: 0 });
+  assert.equal(r.ok, true, `not calibrated: ${r.reason}`); assert.deepEqual(r.cuts.slice(1), c.truth.breaks);
+  const off = r.cells.slice(0, c.truth.breaks[0]).map((cell, i) => Math.abs(cell.x - c.truth.pens[i]));
+  assert.ok(Math.max(...off) <= 2, `largest offset ${Math.max(...off).toFixed(2)} px`);
+});
+
 test('white text told from a light box only by its outline (hollow) is not calibrated from', { skip: !windows && 'needs the .NET Framework compiler' }, t => {
   const c = replay(t).hollow, r = L.calibrate({ text: c.text, advances: c.advances, rows: c.rows, vertical: c.vertical });
   assert.equal(r.ok, false); assert.equal(r.reason, 'gaps');

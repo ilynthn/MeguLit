@@ -1320,6 +1320,14 @@ test('a game that was given up on (no line can be placed): the player reads once
  await page.waitForFunction(()=>!document.querySelector('.megulit-hook-notice'),null,{timeout:20000});
 });
 
+test('no line of the game was read: the player reads what to do over the game; the first line takes the notice away',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),{TEXT}=require('../core/first-line-watch.cjs');
+ const notice=()=>page.evaluate(()=>[...document.querySelectorAll('.megulit-hook-notice')].filter(e=>e.checkVisibility({visibilityProperty:true,opacityProperty:true})).map(e=>e.textContent).join('|'));
+ await host({type:'hook',hookNotice:TEXT,hookNoticeFor:'noLine',hookNoticeAt:1});assert.equal(await notice(),TEXT);
+ for(const [lang,word] of [['en',/Retry memory reading/],['ja',/メモリ読み取りを再試行/]]){await page.evaluate(l=>window.__megulitI18n.set(l),lang);await settle(page);assert.match(await notice(),word,lang);}
+ await host({type:'hook',hookSource:'ようやく読めた台詞です。',hookSequence:3,hookSourceOrigin:'live',hookActive:true});assert.equal(await notice(),'');
+});
+
 test('a calibrated game, line by line as the core sends it: while the game draws a line nothing of ours is seen, the translation neither; the first hidden line stands on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),cn=(jp,zh)=>page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]).then(()=>settle(page));
  await prefs(page,{x:20,y:76,width:60,height:24});
