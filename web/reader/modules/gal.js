@@ -687,8 +687,8 @@
     sentence.__megulitRubyText = text; sentence.__megulitRubyKey = key; paint(tokens, sentence, false); bridge.islandPage?.refresh?.(); return true;
   };
   /* 2027-01-02 (うたわれるもの, マブラヴ（Muv-Luv）): a reading is there together with its characters, never after them. Splitting a sentence takes 10 to 45 ms; the
-     characters wait for that, and never longer than READINGS_MS: a sentence nobody can read is shown as it is */
-  const READINGS_MS=70,asked=new Map();
+     characters wait for that, and never longer than READINGS_MS (with the two frames it takes to paint, less than 0.1 s): a sentence nobody can read is shown as it is */
+  const READINGS_MS=50,asked=new Map();
   function readingsDue(key,ask) { let a=asked.get(key); if(!a){a={done:false};asked.set(key,a);if(asked.size>64)asked.delete(asked.keys().next().value);a.ready=Promise.resolve(ask()).catch(()=>{}).then(()=>{a.done=true;});} return a; }
   bridge.readingsReady = (sentence, since, nodes, want) => {
     if (!preferences.furigana || performance.now() - since >= READINGS_MS || !sentence?.classList?.contains('sentence-text')) return want;
