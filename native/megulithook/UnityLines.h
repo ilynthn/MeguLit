@@ -382,6 +382,34 @@ namespace Il2cppUiHide
     if (!Read(renderer, "GetInheritedAlpha", alpha)) alpha = GroupsAlpha(component);
     return alpha > .3f;
   }
+  static void TellWay(void *component)
+  {
+    static int times = 0;
+    if (times++ > 2) return;
+    UnityChoiceText::Matrix m{}; UnityChoiceText::Projection p{};
+    void *transform = Call(component, "get_transform");
+    const bool world = Read(transform, "get_localToWorldMatrix", m);
+    Msg::Log("ToMe_UNITYWHY way transform %d world %d (%s)", transform != nullptr, (int)world, Why);
+    void *canvas = Call(component, "get_canvas"); Msg::Log("ToMe_UNITYWHY way canvas %d (%s)", canvas != nullptr, Why);
+    void *root = Call(canvas, "get_rootCanvas"); Msg::Log("ToMe_UNITYWHY way root %d (%s)", root != nullptr, Why);
+    if (!root) root = canvas;
+    bool shown = true; int mode = -1;
+    const bool on = Read(root, "get_isActiveAndEnabled", shown); Msg::Log("ToMe_UNITYWHY way on %d %d (%s)", (int)on, (int)shown, Why);
+    const bool enabled = Read(root, "get_enabled", shown); Msg::Log("ToMe_UNITYWHY way enabled %d %d (%s)", (int)enabled, (int)shown, Why);
+    const bool moded = Read(root, "get_renderMode", mode); Msg::Log("ToMe_UNITYWHY way mode %d %d (%s)", (int)moded, mode, Why);
+    void *camera = Call(root, "get_worldCamera"); Msg::Log("ToMe_UNITYWHY way camera %d (%s) class %d", camera != nullptr, Why, CameraClass != nullptr);
+    if (!camera && CameraClass) { void *main = A.method(CameraClass, "get_main", 0), *exc = nullptr; camera = main ? A.invoke(main, nullptr, nullptr, &exc) : nullptr; Msg::Log("ToMe_UNITYWHY way main %d %d %d", main != nullptr, camera != nullptr, exc != nullptr); }
+    const bool v = Read(camera, "get_worldToCameraMatrix", p.view); Msg::Log("ToMe_UNITYWHY way view %d (%s)", (int)v, Why);
+    const bool q = Read(camera, "get_projectionMatrix", p.projection); Msg::Log("ToMe_UNITYWHY way projection %d (%s)", (int)q, Why);
+    const bool r = Read(camera, "get_pixelRect", p.viewport); Msg::Log("ToMe_UNITYWHY way viewport %d (%s)", (int)r, Why);
+    for (const char *n : {"get_orthographic", "get_orthographicSize", "get_fieldOfView", "get_aspect", "get_nearClipPlane", "get_farClipPlane", "get_rect", "get_pixelWidth", "get_pixelHeight"}) Msg::Log("ToMe_UNITYWHY way has %s %d", n, camera && Find(camera, n, 0) != nullptr);
+    for (const char *n : {"WorldToScreenPoint", "WorldToViewportPoint"}) for (int k = 1; k < 3; k++) Msg::Log("ToMe_UNITYWHY way has %s/%d %d", n, k, camera && Find(camera, n, k) != nullptr);
+    for (const char *n : {"UnityEngine.Camera::get_worldToCameraMatrix_Injected", "UnityEngine.Camera::get_projectionMatrix_Injected", "UnityEngine.Camera::get_pixelRect_Injected", "UnityEngine.Camera::WorldToScreenPoint_Injected", "UnityEngine.Canvas::get_renderMode", "UnityEngine.Canvas::get_worldCamera", "UnityEngine.Transform::get_localToWorldMatrix_Injected"}) Msg::Log("ToMe_UNITYWHY way icall %s %d", n, A.icall(n) != nullptr);
+    UnityChoiceText::Projection projection{}; UnityChoiceText::Matrix matrix{}; UnityChoiceText::Box b{};
+    const bool done = Project(component, 1080, 1080, projection, matrix), boxed = done && projection.box(matrix, 0, 0, 26, 26, b);
+    Msg::Log("ToMe_UNITYWHY way project %d box %d  %d %d %d %d", (int)done, (int)boxed, b.l, b.t, b.r, b.b);
+    Msg::Log("ToMe_UNITYWHY way world %g %g %g %g / %g %g %g %g", ((float *)&m)[0], ((float *)&m)[1], ((float *)&m)[5], ((float *)&m)[10], ((float *)&m)[12], ((float *)&m)[13], ((float *)&m)[14], ((float *)&m)[15]);
+  }
   /* the cells on screen, "x,y,w,h,code;" with r after the code for a character of a reading. false: the text is not on screen */
   static bool Place(void *component, const Layout &layout, int sw, int sh, std::vector<std::wstring> &cells, int &em)
   {
@@ -843,7 +871,7 @@ namespace Il2cppUiHide
       Uncover(kept);
       /* an emptied box is between two lines, not a line that cannot be placed */
       if (body && !LineLost && !WordsOf(*body).empty()) { LineLost = true; Msg::Log("ToMe_UNITYLINE lost"); }
-      { static ULONGLONG again = 0; if (body && now > again && !WordsOf(*body).empty()) { again = now + 3000; Layout l; const bool m = Measure(body->component, l); Msg::Log("ToMe_UNITYWHY measure %d cells %d em %d screen %d %d", (int)m, (int)l.cells.size(), (int)l.em, sw, sh); if (m) { std::vector<std::wstring> c; int e = 0; const bool p = Place(body->component, l, sw, sh, c, e); Msg::Log("ToMe_UNITYWHY place %d told %d em %d", (int)p, (int)c.size(), e); for (size_t i = 0; i < c.size() && i < 200; i += 12) Msg::Log(L"ToMe_UNITYWHY cell %ls", c[i].c_str()); } TellWhy(body->component); } }
+      { static ULONGLONG again = 0; if (body && now > again && !WordsOf(*body).empty()) { again = now + 3000; Layout l; const bool m = Measure(body->component, l); Msg::Log("ToMe_UNITYWHY measure %d cells %d em %d screen %d %d", (int)m, (int)l.cells.size(), (int)l.em, sw, sh); if (m) { std::vector<std::wstring> c; int e = 0; const bool p = Place(body->component, l, sw, sh, c, e); Msg::Log("ToMe_UNITYWHY place %d told %d em %d", (int)p, (int)c.size(), e); for (size_t i = 0; i < c.size() && i < 200; i += 12) Msg::Log(L"ToMe_UNITYWHY cell %ls", c[i].c_str()); } TellWay(body->component); TellWhy(body->component); } }
       return;
     }
     LineLost = false;
