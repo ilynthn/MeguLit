@@ -291,11 +291,9 @@ namespace Il2cppUiHide
       camera = main ? A.invoke(main, nullptr, nullptr, &exc) : nullptr;
       if (exc) camera = nullptr;
     }
-    if (!camera || !Read(camera, "get_worldToCameraMatrix", projection.view) || !Read(camera, "get_projectionMatrix", projection.projection) ||
-        !Read(camera, "get_pixelRect", projection.viewport)) return false;
+    if (!CameraWay(camera, matrix, projection)) return false;
     /* a camera that draws into a picture the game then shows on the whole screen */
     if (Call(camera, "get_targetTexture")) projection.viewport = {0, 0, (float)sw, (float)sh};
-    projection.camera = true;
     return true;
   }
   static bool CanvasOff(void *canvas)
