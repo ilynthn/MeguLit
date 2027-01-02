@@ -212,4 +212,23 @@ static void Options() {
   for (int i = 0; i < 30; i++, t += 33) { all &= lane.draw(Piece("たちつてとなにぬねのはひふへほまみむめ", 40, 360), true, t); all &= lane.draw(Piece("もやゆよ", 40, 392), true, t); lane.settle(true, t); }
   Check(all && Said.size() == 1 && Said[0] == "たちつてとなにぬねのはひふへほまみむめ\nもやゆよ", "a line clicked through is still the reader's");
 }
-int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); Reset(); ByLetters(); Reset(); FontAgain(); Reset(); Options(); return Result(); }
+// 2027-01-02 (S62, cloud): a game that reads a file in the middle of a line looks for window messages again and again and draws nothing. The window
+// was taken for empty after 60 ms, and the line, longer when it came back, for text that stands there at once: in the game's own letters to its end
+static void Stalls() {
+  for (int pass = 0; pass < 2; pass++) { // it draws nothing for 0: a quarter of a second; 1: most of a second
+    BodyPage::Page page("test", Speak); DxTextLane::Lane lane(page); unsigned long t = 1000; bool all = true;
+    Typed(lane, t, "こんにちは", 360); for (int i = 0; i < 30; i++, t += 33) { lane.draw(Piece("こんにちは", 40, 360), true, t); lane.settle(true, t); }
+    for (int i = 0; i < 10; i++, t += 33) lane.settle(true, t);
+    Reset(); Typed(lane, t, "はたちに", 360);
+    for (const unsigned long end = t + (pass ? 800 : 250); t < end; t += 10) lane.settle(true, t);
+    Check(pass || !Logged("cleared="), "a picture without any text while a line is typed is no empty window");
+    std::string cur = "はたちにしてぼくに"; all &= lane.draw(Piece(cur.c_str(), 40, 360), true, t); lane.settle(true, t); t += 33; // the letters of the time between, all at once
+    for (const std::string &c : Letters("うまれて")) { cur += c; all &= lane.draw(Piece(cur.c_str(), 40, 360), true, t); lane.settle(true, t); t += 33; }
+    for (int i = 0; i < 30; i++, t += 33) { all &= lane.draw(Piece(cur.c_str(), 40, 360), true, t); lane.settle(true, t); }
+    Check(all && !Said.empty() && Said.back() == "はたちにしてぼくにうまれて", pass ? "a line cut off by a long stop is still the reader's when it goes on" : "a line goes on after the game read a file");
+    Check(pass || Said.size() == 1, "and is said once");
+    Reset(); for (int i = 0; i < 4; i++, t += 33) lane.settle(true, t);
+    Check(Logged("cleared="), "a message that stood whole leaves with its window, as soon as before");
+  }
+}
+int main() { Pages(); Reset(); Log(); Reset(); Painted(); Reset(); Lanes(); Reset(); ByLetters(); Reset(); FontAgain(); Reset(); Options(); Reset(); Stalls(); return Result(); }
