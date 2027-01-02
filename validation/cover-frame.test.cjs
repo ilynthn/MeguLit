@@ -1328,6 +1328,34 @@ test('no line of the game was read: the player reads what to do over the game; t
  await host({type:'hook',hookSource:'ようやく読めた台詞です。',hookSequence:3,hookSourceOrigin:'live',hookActive:true});assert.equal(await notice(),'');
 });
 
+test('the notices about the game\'s text: over the game\'s own picture, off the reader\'s text and off other notices, and a click or the wheel on them is the game\'s',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),{TEXT}=require('../core/first-line-watch.cjs');
+ const look=()=>page.evaluate(()=>{const box=e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round);},own=document.querySelector('.megulit-hook-notice[data-for]'),o=box(own),x=(o[0]+o[2])/2,y=(o[1]+o[3])/2;
+  window.__sent.length=0;window.__megulitHitRegionsRefresh?.(true);window.__megulitResolveWheel(1,x,y);
+  return new Promise(r=>setTimeout(r,300)).then(()=>{const on=(window.__sent.filter(m=>m.type==='galHitRegions').at(-1)?.regions||[]).filter(g=>g.x<=x&&g.x+g.width>=x&&g.y<=y&&g.y+g.height>=y);
+   return {own:o,others:[...document.querySelectorAll('.megulit-shared-notice,.megulit-chinese-notice')].map(box),text:[...document.querySelectorAll('.megulit-hook-reader .sentence-text:not(.megulit-old-line) .char-token,.megulit-hook-reader .megulit-cn-output')].filter(e=>e.checkVisibility({visibilityProperty:true})).map(box).filter(b=>b[2]>b[0]),
+    painted:on.length>0,eats:on.filter(g=>!g.pass),game:on.every(g=>g.pass===true&&g.toGame===true),wheel:window.__sent.find(m=>m.type==='galWheelDecision')};});});
+ const meet=(a,b)=>a[0]<b[2]&&a[2]>b[0]&&a[1]<b[3]&&a[3]>b[1],inside=(a,g)=>a[0]>=g[0]&&a[1]>=g[1]&&a[2]<=g[2]&&a[3]<=g[3];
+ for(const [name,game] of [['full screen',[0,0,1280,720]],['a window in the corner',[620,300,1260,660]]])for(const side of ['','top','bottom'])for(const about of ['layout','noLine']){
+  await page.evaluate(([c,g])=>window.__megulitChinese.galLayout({readerX:g[0]+10,readerY:g[1]+(g[3]-g[1])*.72,readerWidth:g[2]-g[0]-20,readerHeight:(g[3]-g[1])*.26,clientX:g[0],clientY:g[1],clientWidth:g[2]-g[0],clientHeight:g[3]-g[1]}),[CLIENT,game]);
+  await host({type:'hookStatus',hookGameDraws:!!side,hookGameLinePlaced:false,hookGameAside:side});
+  await host({type:'hook',hookNotice:TEXT,hookNoticeFor:about,hookNoticeAt:1,sharedAdaptation:Math.random()+1});
+  const v=await look(),say=[name,side,about,JSON.stringify(v)].join(' ');
+  assert.ok(v.text.length&&v.others.length===1,say);assert.ok(v.painted&&v.game,'a click goes through '+say);assert.equal(v.wheel.panel||v.wheel.panelUp,false,'the wheel too '+say);
+  assert.ok(inside(v.own,game),'on the picture '+say);assert.ok(!v.others.some(o=>meet(o,v.own)),'apart '+say);
+  if(side)assert.ok(!v.text.some(b=>meet(b,v.own)),'off the line '+say);
+ }
+});
+
+test('the reader beside a game\'s text goes when the player shows nothing, in the game\'s own LOG, and for a line that is not readable',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
+ const page=await reader(t),host=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page));
+ const painted=()=>page.evaluate(()=>[...document.querySelectorAll('.megulit-hook-reader .char-token,.megulit-hook-reader .megulit-cn-output')].some(e=>e.getBoundingClientRect().width&&e.checkVisibility({visibilityProperty:true,opacityProperty:true})));
+ await host({type:'textPlaceMode',on:true,game:'test'});await host({type:'hookStatus',hookGameDraws:true,hookGameAside:'top'});await host({type:'textPlace',visible:true,text:JP,hiding:true});assert.equal(await painted(),true);
+ for(const [what,on,off] of [['LOG',{hookNativeLog:true},{hookNativeLog:false}],['unreadable',{hookLineUnreadable:true},{hookLineUnreadable:false}],['cover off',{coverEnabled:false},{coverEnabled:true}]]){
+  await host({type:'hook',...on});assert.equal(await painted(),false,what);await host({type:'hook',...off});assert.equal(await painted(),true,what+' over');}
+ await prefs(page,{display:'none'});assert.equal(await painted(),false,'nothing shown');await prefs(page,{display:'bilingual'});assert.equal(await painted(),true);
+});
+
 test('a calibrated game, line by line as the core sends it: while the game draws a line nothing of ours is seen, the translation neither; the first hidden line stands on its place',{skip:!findBrowser()&&'Edge not installed',timeout:120000},async t=>{
  const page=await reader(t),send=m=>page.evaluate(m=>window.__host(m),m).then(()=>settle(page)),cn=(jp,zh)=>page.evaluate(([jp,zh])=>window.__megulitChinese.deliverBackfill(jp,zh,'better',{source:'machine',target:'zh'}),[jp,zh]).then(()=>settle(page));
  await prefs(page,{x:20,y:76,width:60,height:24});

@@ -15,19 +15,31 @@
  /* 2026-12-28 (蒼の彼方のフォーリズム（苍之彼方的四重奏）, screenshot: 「这个游戏暂时不能隐藏原文」 stood across the end of the translation). The bottom of the
     picture is where the dialogue box is, so a notice stands near the top of the picture, one under another; only where text stands there (a page
     of text from the top) and none at the bottom, it goes to the bottom */
- const FIXED='position:fixed;z-index:2147481500;left:var(--megulit-screen-cx,50%);transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:min(620px,calc(var(--megulit-screen-width,100vw) - 32px));margin:0;';
+ const FIXED='position:fixed;z-index:2147481500;box-sizing:border-box;width:max-content;margin:0;';
+ /* All of them over the game's own picture (a window may be anywhere on the monitor), the one about the game's text (gal.js layoutNotice) first. Where
+    the reader stands away from the game's text (gal.js gameAside) the game's line is in the other half: the notice goes between the two */
  function placeNotices(){
-  if(!notices.size)return;
-  const texts=[...document.querySelectorAll('.char-token,.megulit-cn-output,.megulit-page-lines>div')].map(n=>n.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
-  let at=document.querySelector('.megulit-hook-notice[data-for=layout]')?.offsetHeight||0;if(at)at+=8;
-  for(const {node} of notices.values()){
-   const top=()=>{node.style.bottom='auto';node.style.top='calc(var(--megulit-screen-top,0px) + var(--megulit-screen-height,100vh) * .09 + '+at+'px)';};
+  const own=document.querySelector('.megulit-hook-notice[data-for]'),nodes=[...(own?[own]:[]),...[...notices.values()].map(n=>n.node)];
+  if(!nodes.length)return;
+  const screen=b.gameScreen?.()||{left:0,top:0,width:window.innerWidth,height:window.innerHeight},game=b.gameArea?.()||screen;
+  const left=Math.max(screen.left,game.left),y=Math.max(screen.top,game.top),right=Math.min(screen.left+screen.width,game.left+game.width),end=Math.min(screen.top+screen.height,game.top+game.height);
+  const area=right-left>=200&&end-y>=150?{left,top:y,right,bottom:end}:{left:screen.left,top:screen.top,right:screen.left+screen.width,bottom:screen.top+screen.height};
+  const texts=[...document.querySelectorAll('.char-token,.megulit-cn-output,.megulit-page-lines>div')].filter(n=>n.checkVisibility({visibilityProperty:true})).map(n=>n.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);
+  const aside=!!document.querySelector('body.megulit-game-aside'),low=!!document.querySelector('body.megulit-game-aside-low');
+  /* under the capsule, which has a place of its own at the top of a small window */
+  const keys=[...document.querySelectorAll('.mg-cap-hit')].map(n=>n.getBoundingClientRect()).filter(r=>r.width>0&&r.top<area.top+(area.bottom-area.top)*.3&&r.bottom>area.top&&r.left<area.right&&r.right>area.left);
+  const first=Math.max(area.top+(area.bottom-area.top)*.09,...keys.map(r=>r.bottom+4)),under=aside&&!low&&texts.length?Math.max(first,...texts.map(r=>r.bottom+12)):first,over=aside&&low&&texts.length?Math.min(...texts.map(r=>r.top))-12:0;
+  let at=0;
+  for(const node of nodes){
+   node.style.transform='translateX(-50%)';node.style.left=(area.left+area.right)/2+'px';node.style.maxWidth=Math.min(node===own?560:620,area.right-area.left-32)+'px';node.style.bottom='auto';
+   const height=node.offsetHeight||0,put=top=>{node.style.top=Math.round(top)+'px';};
    const covers=()=>{const n=node.getBoundingClientRect();return texts.some(r=>r.left<n.right&&r.right>n.left&&r.top<n.bottom&&r.bottom>n.top);};
-   top();
-   if(texts.length&&covers()){node.style.top='auto';node.style.bottom='calc(var(--megulit-screen-bottom,0px) + 24px + '+at+'px)';if(covers())top();}
-   at+=(node.offsetHeight||0)+8;
+   if(over)put(over-at-height);
+   else{put(under+at);if(!aside&&texts.length&&covers()){put(area.bottom-24-at-height);if(covers())put(under+at);}}
+   at+=height+8;
   }
  }
+ b.placeNotices=placeNotices;
  function trackNotice(key,node,ms){
   removeNotice(key);
   const item={node,closing:false};

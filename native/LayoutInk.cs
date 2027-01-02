@@ -87,22 +87,30 @@ public static class LayoutInk {
         // Then followed to its end only (Tail; the host asks it when neither of the two fits. 2027-01-02, grey letters on a pale paper box with grey butterflies left of them): the detector leaves out
         // the dashes and dots a row ends with, so the box alone was too short, and followed both ways the butterflies were the row's start.
         foreach (var c in centres) {
-            foreach (var r in rows) r.Cores.Add(Core(px, W, H, r.Box, vertical, c, 2.4, 2.4));
-            foreach (var r in rows) r.Cores.Add(Core(px, W, H, r.Box, vertical, c, .3, .3));
-            foreach (var r in rows) { var core = Core(px, W, H, r.Box, vertical, c, .3, 2.4); if (core != null) core.Tail = true; r.Cores.Add(core); }
+            foreach (var r in rows) {
+                // the picture is gone through once for the three
+                var on = Inked(px, W, H, r.Box, vertical, c);
+                r.Cores.Add(Core(px, W, H, r.Box, vertical, c, on, 2.4, 2.4)); r.Cores.Add(Core(px, W, H, r.Box, vertical, c, on, .3, .3));
+                var tail = Core(px, W, H, r.Box, vertical, c, on, .3, 2.4); if (tail != null) tail.Tail = true; r.Cores.Add(tail);
+            }
         }
     }
-    static Row Core(byte[] px, int W, int H, Rectangle box, bool vertical, double[] centre, double before, double after) {
+    static bool OfColour(byte[] px, int p, double[] centre) { return Math.Abs(px[p] - centre[0]) + Math.Abs(px[p + 1] - centre[1]) + Math.Abs(px[p + 2] - centre[2]) <= Same; }
+    // along the whole picture at the row's height: where there is ink of this colour
+    static bool[] Inked(byte[] px, int W, int H, Rectangle box, bool vertical, double[] centre) {
+        int limA = vertical ? H : W, limC = vertical ? W : H, c0 = Math.Max(0, vertical ? box.Left : box.Top), c1 = Math.Min(limC, vertical ? box.Right : box.Bottom); var on = new bool[limA];
+        for (int a = 0; a < limA; a++) for (int c = c0; c < c1; c++) if (OfColour(px, At(a, c, vertical, W), centre)) { on[a] = true; break; }
+        return on;
+    }
+    static Row Core(byte[] px, int W, int H, Rectangle box, bool vertical, double[] centre, bool[] on, double before, double after) {
         int limA = vertical ? H : W, limC = vertical ? W : H, c0 = Math.Max(0, vertical ? box.Left : box.Top), c1 = Math.Min(limC, vertical ? box.Right : box.Bottom);
-        int b0 = Math.Max(0, vertical ? box.Top : box.Left), b1 = Math.Min(limA, vertical ? box.Bottom : box.Right); var on = new bool[limA]; var across = new int[Math.Max(1, c1 - c0)];
-        Func<int, int, bool> hit = (a, c) => { int p = At(a, c, vertical, W); return Math.Abs(px[p] - centre[0]) + Math.Abs(px[p + 1] - centre[1]) + Math.Abs(px[p + 2] - centre[2]) <= Same; };
-        for (int a = 0; a < limA; a++) for (int c = c0; c < c1; c++) if (hit(a, c)) { on[a] = true; break; }
+        int b0 = Math.Max(0, vertical ? box.Top : box.Left), b1 = Math.Min(limA, vertical ? box.Bottom : box.Right); var across = new int[Math.Max(1, c1 - c0)];
         int from = -1, to = -1; for (int a = b0; a < b1; a++) if (on[a]) { if (from < 0) from = a; to = a; }
         if (from < 0) return null;
         int ahead = (int)((c1 - c0) * before), reach = (int)((c1 - c0) * after);
         for (int a = from - 1, gap = 0; a >= 0 && gap <= ahead; a--) if (on[a]) { from = a; gap = 0; } else gap++;
         for (int a = to + 1, gap = 0; a < limA && gap <= reach; a++) if (on[a]) { to = a; gap = 0; } else gap++;
-        for (int a = from; a <= to; a++) for (int c = c0; c < c1; c++) if (hit(a, c)) across[c - c0]++;
+        for (int a = from; a <= to; a++) for (int c = c0; c < c1; c++) if (OfColour(px, At(a, c, vertical, W), centre)) across[c - c0]++;
         int tc = -1, bc = -1; for (int c = c0; c < c1; c++) if (across[c - c0] >= 2) { if (tc < 0) tc = c; bc = c; }
         if (tc < 0) return null;
         int start = Math.Max(0, from - PadAlong), end = Math.Min(limA, to + 1 + PadAlong); var cols = new StringBuilder(end - start); for (int a = start; a < end; a++) cols.Append(on[a] ? '1' : '0');

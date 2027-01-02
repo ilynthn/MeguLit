@@ -83,7 +83,7 @@
  /* 2026-12-04 (owner: 「log、Alt+T 菜单、点读框这些地方，鼠标放上去了就不要影响游戏了」): the capsule is a MeguLit panel as well */
  const CAPSULE='.mg-cap,.mg-cap-hit';
  // Some visible reader surfaces deliberately let DOM pointer events through. Their painted box still owns the wheel.
- const WHEEL_BOXES='.megulit-selection-card,.lookup-tooltip,.mg-tip,.megulit-learning-notice,.megulit-hook-notice,.megulit-chinese-notice,.megulit-shared-notice,.megulit-hook-permission-notice';
+ const WHEEL_BOXES='.megulit-selection-card,.lookup-tooltip,.mg-tip,.megulit-learning-notice,.megulit-chinese-notice,.megulit-shared-notice,.megulit-hook-permission-notice';
  function wheelOwner(x,y) {
   const at=document.elementFromPoint(x,y);
   if(at?.closest(MENUS+','+CAPSULE+',.megulit-first-run,.mg-tour'))return {panel:true,panelUp:false};
@@ -445,7 +445,9 @@
    const relay=!lookup&&node.matches('.megulit-backlog');
    if(right>x&&bottom>y){const leftPx=Math.floor(x*scale),topPx=Math.floor(y*scale);
     if(!isMenu&&node.closest('.sentence-window'))texts.push({x:Math.floor(Math.min(x,room?.x??x)*scale),y:Math.floor(Math.min(y,room?.y??y)*scale),right:Math.ceil(Math.max(right,room?.right??right)*scale),bottom:Math.ceil(Math.max(bottom,room?.bottom??bottom)*scale)});
-    const words=bound&&!isMenu&&!!node.closest('.megulit-cn-output'),picks=words||!isMenu&&(pickedLine&&node.closest('.sentence-window')||!looks&&node.closest('.megulit-art-item[data-choice]'))?{pass:true,toGame:true,line:true}:{};
+    const words=bound&&!isMenu&&!!node.closest('.megulit-cn-output'),picks=words||!isMenu&&(pickedLine&&node.closest('.sentence-window')||!looks&&node.closest('.megulit-art-item[data-choice]'))?{pass:true,toGame:true,line:true}:
+     /* only to be read (gal.js layoutNotice): painted, and a press or the wheel on it is the game's */
+     node.matches('.megulit-hook-notice')?{pass:true,toGame:true}:{};
     /* 2026-12-27 (maintainer): a translation is there to be read. It is painted and keeps the wheel where it scrolls; every press on it, on its
        words as on the edge round them, is the game's */
     if(words){

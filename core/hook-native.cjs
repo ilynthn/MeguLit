@@ -373,6 +373,8 @@ class HookNative{
  exeHashed(key,run){this.runFact(String(run),'hash',/^[0-9a-f]{64}$/.test(String(key||''))?String(key):'');if(Profiles.get(this.profile,'draw.glyphWatch',false)===true||Profiles.get(this.profile,'draw.engineBody',false)===true||Profiles.get(this.profile,'draw.aliceText',false)===true)this.drawSync();}
  static runOf(pid,started){return runOf(pid,started);}
  notify(v){
+  /* a line was read in this run of the game, or the player was told why not (core/first-line-watch.cjs) */
+  if(v.hookSource||v.hookNotice)this.heardRun=this.identity;
   // Clears and side streams can bypass emitSource. Metadata belongs to
   // this occurrence of the line, even when the next one has the same text.
   if(this.state.hookColorSpeaker&&'hookSource' in v&&!('hookColorSpeaker' in v))v={...v,hookColorSpeaker:''};
@@ -585,7 +587,7 @@ class HookNative{
   if(this.profile?.draw?.spikechunsoftInput===true&&require('./danganronpa-pc-source.cjs').allowed(this)){const draw=this.ensureEngineDraw(pid);draw.transport.flush(draw.cfg,draw.entries);}HookNative.syncShippedHook(this.folder);
   HookNative.fetchRuntimeDump(this.folder);
   const root=this.layout.hook,required=['LunaHost64.dll','LunaHook32.dll','LunaHook64.dll'],missing=required.filter(n=>!fs.existsSync(path.join(root,n)));if(missing.length||!fs.existsSync(path.join(this.folder,'HookBridge.exe'))){require('./yui-journal.cjs').mark('hook-components-missing');this.retryAt=this.now()+30000;this.notify({hookMessage:'Hook 组件缺失：'+missing.join('、'),hookAvailable:false});return;}
-  this.flowPage=FLOW_PAGE_EXES.test(name);this.flowGridName=(FLOW_GRIDS.find(([re])=>re.test(name))||[])[1]||'';  const identity=pid+"|"+started;if(identity!==this.identity){/* 2026-11-16 (沙耶の唄 restarted: its first line was taken for a LOG replay of the previous run and dropped) the LOG detector's seen lines belong to one game process */if(this.nativeLog){clearTimeout(this.nativeLog.timer);this.nativeLog=null;}this.pageText=null;this.doubles=null;this.glyphColors=null;this.drawnProof=null;this.layoutLearn=null;this.layoutOther='';this.textPathActive=false;this.marksOn=false;this.noDotLines=0;this.lastSource="";this.lastSourceAt=0;this.preferredThread=null;this.remembered=null;this.identity=identity;this.state.hookFramework=null;this.state.hookEmbedPending=false;}this.pid=pid;this.started=started;/* whether MeguLit's layer is on the screen: without it the bridge leaves every line to the game (native/GpuHideLayer.cs CoverOff) */this.coverTold=this.windowState?.bound===true&&this.windowState.coverEnabled!==false&&this.readerPageReady?.()!==false;this.enabled=this.preferences?.hookProfile!=='read'&&!this.preflight&&this.coverTold;this.route=this.renderRoute(this.preferences,this.enabled);this.markerKey='';this.state={...this.state,processAttached:false};/* a new bridge has the attach grace until it reports the process attached */this.lastHeartbeat=this.now();const serial=++this.serial;let child;try{child=this.process=this.spawn(path.join(this.folder,'HookBridge.exe'),[String(pid),hwnd,name,started,...(!this.enabled||this.route==='read'?['--read-only']:this.route==='embed'?['--official-embed']:[])],{cwd:this.folder,windowsHide:true,stdio:['pipe','pipe','ignore'],/* dot mode from the start: the bridge pre-selects the dialogue stream when its hook goes in */env:{...process.env,/* this launch's adapt component hook DLL (services/adapt-components.cjs hookEnv) */...require('../services/adapt-components.cjs').hookEnv(name),MEGULIT_PROFILE:JSON.stringify(this.bridgeProfile()),MEGULIT_COVER_OFF:this.coverTold?'':'1',...(this.sourceLanguage?{MEGULIT_SOURCE_LANGUAGE:this.sourceLanguage}:{}),...require('./glyph-dots.cjs').bridgeEnv(path.join(this.folder,'..')),...(this.compositedFn?.()===true?{MEGULIT_GLYPH_MODE:'dot',MEGULIT_GLYPH_ALL:'1'}:{})}});}
+  this.flowPage=FLOW_PAGE_EXES.test(name);this.flowGridName=(FLOW_GRIDS.find(([re])=>re.test(name))||[])[1]||'';  const identity=pid+"|"+started;if(identity!==this.identity){/* 2026-11-16 (沙耶の唄 restarted: its first line was taken for a LOG replay of the previous run and dropped) the LOG detector's seen lines belong to one game process */if(this.nativeLog){clearTimeout(this.nativeLog.timer);this.nativeLog=null;}this.pageText=null;this.doubles=null;this.glyphColors=null;this.drawnProof=null;this.layoutLearn=null;this.layoutOther='';this.textPathActive=false;this.marksOn=false;this.noDotLines=0;this.lastSource="";this.lastSourceAt=0;this.preferredThread=null;this.remembered=null;this.identity=identity;this.state.hookFramework=null;this.state.hookEmbedPending=false;/* what language the last game's text was in says nothing about this one's */this.state.sourceChinese=this.state.sourceForeign=false;this.chineseRun=this.chineseForeign=this.foreignRun=0;this.chineseSamples=null;}this.pid=pid;this.started=started;/* whether MeguLit's layer is on the screen: without it the bridge leaves every line to the game (native/GpuHideLayer.cs CoverOff) */this.coverTold=this.windowState?.bound===true&&this.windowState.coverEnabled!==false&&this.readerPageReady?.()!==false;this.enabled=this.preferences?.hookProfile!=='read'&&!this.preflight&&this.coverTold;this.route=this.renderRoute(this.preferences,this.enabled);this.markerKey='';this.state={...this.state,processAttached:false};/* a new bridge has the attach grace until it reports the process attached */this.lastHeartbeat=this.now();const serial=++this.serial;let child;try{child=this.process=this.spawn(path.join(this.folder,'HookBridge.exe'),[String(pid),hwnd,name,started,...(!this.enabled||this.route==='read'?['--read-only']:this.route==='embed'?['--official-embed']:[])],{cwd:this.folder,windowsHide:true,stdio:['pipe','pipe','ignore'],/* dot mode from the start: the bridge pre-selects the dialogue stream when its hook goes in */env:{...process.env,/* this launch's adapt component hook DLL (services/adapt-components.cjs hookEnv) */...require('../services/adapt-components.cjs').hookEnv(name),MEGULIT_PROFILE:JSON.stringify(this.bridgeProfile()),MEGULIT_COVER_OFF:this.coverTold?'':'1',...(this.sourceLanguage?{MEGULIT_SOURCE_LANGUAGE:this.sourceLanguage}:{}),...require('./glyph-dots.cjs').bridgeEnv(path.join(this.folder,'..')),...(this.compositedFn?.()===true?{MEGULIT_GLYPH_MODE:'dot',MEGULIT_GLYPH_ALL:'1'}:{})}});}
   /* Windows out of memory, or the bridge held back by security software: Node throws here instead of emitting 'error'. This runs from the
      one-second timer, so it ended the service in the middle of a game (#2832, #2891); it is a bridge that did not start, like any other */
   catch(error){if(error.syscall!=='spawn')throw error;this.trace('hook bridge did not start: '+error.message);this.retry('Hook 连接组件无法启动（'+error.code+'）');return;}
@@ -2500,19 +2502,12 @@ class HookNative{
     them unpainted, for lookups, readings and the translation (web/reader/modules/gal.js), and the Japanese on screen is the game's alone */
  /* hookGameAside: the line is the game's, nobody knows where it stands, and the profile has the reader shown all the same: at the edge of the
     picture the game does not write at (placement.learnAside). A line the hide took and whose picture is awaited stays away as before */
- /* placement.learnAsideAfter: that many lines came and the layout is still not known (twice as many where some of them were read: it is about to be), or
-    the game was given up on: the reader is shown at the edge as well, and stays there until a line has its place. A game learned from its first lines
-    never gets there, so its reader comes up once, in place */
- countUnplaced(learn){
-  const after=Number(Profiles.get(this.profile,'placement.learnAsideAfter',0))||0;
-  if(!after||learn.state==='ready'){this.unplacedRun=null;return;}
-  const u=this.unplacedRun?.run===this.identity?this.unplacedRun:this.unplacedRun={run:this.identity,lines:0,aside:false};
-  if(u.aside||++u.lines<=after*(learn.layout?2:1)&&learn.state!=='off')return;
-  u.aside=true;this.trace('layout: '+u.lines+' lines without a known place ('+learn.state+'); the reader is shown at the edge of the picture');
- }
+ /* placement.learnAsideAfter: that many lines were read and gave no place (core/layout-learn.cjs astray), or the game was given up on: the reader is shown
+    at the edge as well, and stays there until the layout is known. A game learned from its first lines never gets there, so its reader comes up once, in place */
+ layoutAstray(){const after=Number(Profiles.get(this.profile,'placement.learnAsideAfter',0))||0,learn=this.layoutLearn;return after>0&&learn?.identity===this.identity&&learn.astray(after);}
  layoutHold(on,over=on&&this.state?.hookGameLinePlaced===true){
   const back=this.handedBack?.run===this.identity?this.handedBack:null;if(back){back.hold=on;on=over=false;}
-  const aside=on&&!over&&!this.lineHidden&&(Profiles.get(this.profile,'placement.learnAside',false)===true||this.unplacedRun?.aside===true)?(this.layoutLearn?.half==='top'?'bottom':'top'):'',was=this.state?.hookGameAside||'';
+  const aside=on&&!over&&!this.lineHidden&&(Profiles.get(this.profile,'placement.learnAside',false)===true||this.layoutAstray())?(this.layoutLearn?.half==='top'?'bottom':'top'):'',was=this.state?.hookGameAside||'';
   if((this.state?.hookGameDraws===true)!==on||(this.state?.hookGameLinePlaced===true)!==over||was!==aside)this.notify({hookGameDraws:on,...(over||this.state?.hookGameLinePlaced===true?{hookGameLinePlaced:over}:{}),...((aside||was)&&{hookGameAside:aside})});
  }
  /* 2026-12-25 (an old KiriKiri 2 game without KAG): the hide went off so that the game's lines could be read, the reader stepped aside in the
@@ -2580,12 +2575,12 @@ class HookNative{
   const late=this.layoutLate===this.identity;this.layoutLate=null;
   this.lineHidden=this.enabled===true&&!this.preflight&&!late;if(this.lineHidden)this.gameLine=false;
   this.placesDue(text);GpuKnown.line(this);
-  const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){if(!learn)this.unplacedRun=null;this.layoutHold(!learn&&require('./engine-body.cjs').notYet(this));return;}
+  const learn=this.layoutFor(),client=this.layoutClient();if(!learn||!client){this.layoutHold(!learn&&require('./engine-body.cjs').notYet(this));return;}
   /* what the hide left undone on the line before is no matter of this one: it came while the hide was off, so the game draws it. Only a
      hook that skips the game's own draws may go on skipping (KiriKiri 2 without KAG); there the reader waits until the game was seen drawing */
   if(!this.lineHidden&&this.handedBack&&!this.originalBlank(text)&&!this.skippedAtSource()){this.handedBack=null;this.trace('layout: a line came with the hide off: the game draws it');}
   const before=learn.waits||!!this.layoutResume,placed=learn.line(text,{client,hidden:this.lineHidden,bare:this.cameIndented===true&&!/^\s/.test(text)});
-  learn.gameDrew=!this.lineHidden;this.countUnplaced(learn);
+  learn.gameDrew=!this.lineHidden;
   if(learn.pending||learn.held)learn.reading=true;
   /* hookProfile is no choice of the player's: `read` is also what a stream that cannot be written back is given */
   /* the player switched the hide off: the game's lines stay the game's. Where the reader stands beside such a line (placement.learnAside) it does so for
