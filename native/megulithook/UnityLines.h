@@ -227,6 +227,48 @@ namespace Il2cppUiHide
     }
     return true;
   }
+  static void Fields(const char *what, void *object)
+  {
+    static void *(*next)(void *, void **) = nullptr;
+    static const char *(*name)(void *) = nullptr;
+    HMODULE module = GetModuleHandleW(L"GameAssembly.dll");
+    if (!next && module) { next = (decltype(next))GetProcAddress(module, "il2cpp_class_get_fields"); name = (decltype(name))GetProcAddress(module, "il2cpp_field_get_name"); }
+    if (!object) { Msg::Log("ToMe_UNITYWHY %s null", what); return; }
+    auto &M = UnityRoles::M;
+    for (void *k = M.class_of(object); k; k = M.parent(k))
+    {
+      std::string line;
+      void *it = nullptr;
+      if (next && name) while (void *f = next(k, &it)) { line += name(f); line += ':'; line += std::to_string(M.offset(f)); line += ' '; if (line.size() > 300) { Msg::Log("ToMe_UNITYWHY %s %s %s", what, M.class_name(k), line.c_str()); line.clear(); } }
+      Msg::Log("ToMe_UNITYWHY %s %s %s", what, M.class_name(k), line.c_str());
+      if (M.class_name(k) && (!strcmp(M.class_name(k), "MonoBehaviour") || !strcmp(M.class_name(k), "Text"))) break;
+    }
+  }
+  static void *FirstOf(void *list)
+  {
+    void *items = nullptr; int size = 0;
+    const bool ok = list && ListOf(list, items, size);
+    Msg::Log("ToMe_UNITYWHY list %p ok %d size %d", list, (int)ok, size);
+    return ok && size > 0 ? ((void **)ArrayData(items))[0] : nullptr;
+  }
+  static void TellWhy(void *component)
+  {
+    static int times = 0;
+    if (times++ > 6) return;
+    Fields("component", component);
+    void *generator = FieldRef(component, "textGenerator");
+    Fields("generator", generator);
+    if (!generator) return;
+    void *info = FieldRef(generator, "info");
+    Fields("info", info);
+    void *lines = FieldRef(generator, "lineDataList");
+    if (!lines) lines = FieldRef(info, "<LineDataList>k__BackingField");
+    void *line = FirstOf(lines);
+    Fields("line", line);
+    void *ch = FirstOf(FieldRef(line, "characters"));
+    Fields("char", ch);
+    Fields("data", FieldRef(ch, "charData"));
+  }
   static bool UtageCells(void *generator, Layout &out)
   {
     void *lines = FieldRef(generator, "lineDataList");
@@ -801,6 +843,7 @@ namespace Il2cppUiHide
       Uncover(kept);
       /* an emptied box is between two lines, not a line that cannot be placed */
       if (body && !LineLost && !WordsOf(*body).empty()) { LineLost = true; Msg::Log("ToMe_UNITYLINE lost"); }
+      { static ULONGLONG again = 0; if (body && now > again && !WordsOf(*body).empty()) { again = now + 3000; Layout l; const bool m = Measure(body->component, l); Msg::Log("ToMe_UNITYWHY measure %d cells %d em %d screen %d %d", (int)m, (int)l.cells.size(), (int)l.em, sw, sh); if (m) { std::vector<std::wstring> c; int e = 0; const bool p = Place(body->component, l, sw, sh, c, e); Msg::Log("ToMe_UNITYWHY place %d told %d em %d", (int)p, (int)c.size(), e); for (size_t i = 0; i < c.size() && i < 200; i += 12) Msg::Log(L"ToMe_UNITYWHY cell %ls", c[i].c_str()); } TellWhy(body->component); } }
       return;
     }
     LineLost = false;
