@@ -57,6 +57,15 @@ test('review card: nothing lies on anything else', {skip:!chromium && 'playwrigh
     await page.evaluate(() => document.querySelector('[data-hud-layout]').click()); await settle(page); assert.equal(await example(), shown);
   });
 });
+/* CI, 2027-01-02: 「四行释义」 at 2560×1440 was measured before the card had its first frame, and every part lay on every other one. The card is laid
+   out in an animation frame; a busy machine gives none for longer than the page's sizes were watched */
+test('a machine that is slow to draw a frame: the card is measured once it is laid out', {skip:!chromium && 'playwright-core not installed', timeout:120000}, async t => {
+  const site = await serve(), browser = await chromium.launch({channel:'msedge', headless:true});
+  t.after(async () => { await browser.close(); site.close(); });
+  const page = await (await browser.newContext({viewport:{width:1280, height:820}, reducedMotion:'reduce'})).newPage();
+  await page.addInitScript(() => { if (window === window.top) return; const raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = fn => raf(() => setTimeout(() => fn(performance.now()), 700)); });
+  await openCard(page, site.url, card(4)); await check(page, '四行释义', wantedOf(card(4)));
+});
 test('which blocks count as placed by the user', () => {
   assert.deepEqual(M.moved(M.cleanLayout({})), []);
   for (const name of Object.keys(M.PRESETS)) assert.deepEqual(M.moved(M.preset(name)), []);
