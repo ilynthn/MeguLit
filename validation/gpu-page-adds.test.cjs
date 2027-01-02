@@ -151,3 +151,25 @@ test('at a page turn the sentence the GPU layer keeps undrawn brings the reader 
     assert.deepEqual(order, ['page', 'shown'], 'the new page is there before the reader shows: the old one does not flash');
   }
 });
+
+/* Fate/stay night, 2027-01-02: a white flash behind the page ended, the picture probe took it for a closed text window ("text window hidden: box 92%,
+   picture 0%") 0.2 s after the GPU layer had the new sentence on the page, and the page stood empty until the next click */
+test('the picture does not take a sentence away that the GPU layer says stands on the page; once the layer says it left, it does', () => {
+  const { HookNative } = require('../core/hook-native.cjs'), { GalNative } = require('../core/gal-native.cjs'), Profiles = require('../core/profiles/index.cjs');
+  const flash = { type: 'dialogScene', visible: false, box: true, reason: 'text window hidden: box 92%, picture 0%' };
+  const game = adds => {
+    const input = { engine: 'nobody-knows', exe: 'D:/g/Game.exe' }, h = Object.create(HookNative.prototype);
+    Object.assign(h, { state: {}, target: { pid: 7 }, gamePid: () => 7, now: () => 5000, serial: 1, lastSource: '', emit() {}, send() {}, trace() {}, notify() {}, drawLog() {}, layoutGlyph() {}, deliverSource(t) { this.lastSource = t; } });
+    h.setProfile(Profiles.profileFor({ ...input, user: { hide: { gpuPageAdds: adds } } }), input, '7:1');
+    const host = Object.assign(Object.create(GalNative.prototype), { hooks: h });
+    return { h, stays: (m = flash) => host.staleScene(m) };
+  };
+  const a = game(true); assert.equal(a.stays(), false, 'nothing on the page yet: the picture is asked');
+  a.h.charRects(row(6, 366, '稲妻は、', ' page=2')); a.h.deliverSource('稲妻は、');
+  assert.equal(a.stays(), true, 'the sentence is on the page');
+  assert.equal(a.stays({ ...flash, box: undefined, reason: 'scene changed 90%' }), false, 'a menu over the scene still takes the reader away');
+  a.h.charRects('ToMe_CHARS engine=gpu line=6 hidden=1 sw=800 sh=600 vx=0 vy=0 vw=800 vh=600 n=0 rects= text=');
+  assert.equal(a.stays(), false, 'the player closed the text window: the layer said the sentence left');
+  const b = game(false); b.h.charRects(row(6, 366, '稲妻は、')); b.h.deliverSource('稲妻は、');
+  assert.equal(b.stays(), false, 'a game whose profile does not add pages: as before');
+});
