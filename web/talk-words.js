@@ -2,7 +2,7 @@
 /* 交流新界面（talk-view.js、talk-compose.js、talk-bell.js）的文字，三种语言同一套键。分类名和服务器错误还用 forum-view.js 的词表。 */
 const W = {
   zh: {
-    search: '搜帖子、作品、句子', say: '今天读到什么了？', sayWork: '读到这里，想说点什么？', picture: '图片', quote: '句子', work: '作品', publish: '发布', publishing: '发布中…',
+    search: '搜帖子、作品、句子', searchGo: '搜索', say: '今天读到什么了？', sayWork: '读到这里，想说点什么？', picture: '图片', quote: '句子', work: '作品', publish: '发布', publishing: '发布中…',
     latest: '最新', hot: '最热', followed: '关注的', saved: '收藏的', mine: '我的', hidden: '不看的',
     reading: '你在看的', empty: '这里还没有帖子', emptySearch: '没找到', more: '加载更多',
     learned: '学到了', like: '喜欢', save: '收藏', reply: '回复', menu: '更多', replies: '{n} 条回复', edited: '编辑过', op: '楼主', floor: '{n} 楼', spoiler: '有剧透', adult: '成人话题',
@@ -21,7 +21,7 @@ const W = {
     INVALID_WORK: '这部作品的编号不对，去掉再发一次', INVALID_PROGRESS: '读到哪填得不对', INVALID_REPLY_TO: '那一楼已经不在了', INVALID_MENTION: '那一楼已经不在了', READ_ONLY_SESSION: '这个登录只能看，请重新登录', TOO_MANY_FOLLOWS: '关注的作品太多了', TOO_MANY_HIDES: '不看的名单满了', CANNOT_HIDE_SELF: '不能不看自己', CANNOT_REPORT_SELF: '不能举报自己'
   },
   ja: {
-    search: '投稿・作品・文を検索', say: '今日はどこまで読みましたか？', sayWork: 'ここまで読んで、どうでしたか？', picture: '画像', quote: '文', work: '作品', publish: '投稿', publishing: '投稿中…',
+    search: '投稿・作品・文を検索', searchGo: '検索', say: '今日はどこまで読みましたか？', sayWork: 'ここまで読んで、どうでしたか？', picture: '画像', quote: '文', work: '作品', publish: '投稿', publishing: '投稿中…',
     latest: '新着', hot: '人気', followed: 'フォロー中', saved: '保存した投稿', mine: '自分の投稿', hidden: '非表示リスト',
     reading: '読んでいる作品', empty: 'まだ投稿がありません', emptySearch: '見つかりませんでした', more: 'もっと見る',
     learned: '勉強になった', like: 'いいね', save: '保存', reply: '返信', menu: 'その他', replies: '返信 {n} 件', edited: '編集済み', op: '投稿者', floor: '{n} 番', spoiler: 'ネタバレ', adult: '成人向けの話題',
@@ -40,7 +40,7 @@ const W = {
     INVALID_WORK: '作品の番号が正しくありません。外してもう一度どうぞ', INVALID_PROGRESS: 'どこまでの話かが正しくありません', INVALID_REPLY_TO: 'その返信はもうありません', INVALID_MENTION: 'その返信はもうありません', READ_ONLY_SESSION: 'このログインは閲覧専用です。ログインし直してください', TOO_MANY_FOLLOWS: 'フォロー中の作品が多すぎます', TOO_MANY_HIDES: '非表示リストがいっぱいです', CANNOT_HIDE_SELF: '自分は非表示にできません', CANNOT_REPORT_SELF: '自分は通報できません'
   },
   en: {
-    search: 'Search posts, works, lines', say: 'What did you read today?', sayWork: 'Got this far. Anything to say?', picture: 'Picture', quote: 'Line', work: 'Work', publish: 'Post', publishing: 'Posting…',
+    search: 'Search posts, works, lines', searchGo: 'Search', say: 'What did you read today?', sayWork: 'Got this far. Anything to say?', picture: 'Picture', quote: 'Line', work: 'Work', publish: 'Post', publishing: 'Posting…',
     latest: 'Latest', hot: 'Popular', followed: 'Following', saved: 'Saved', mine: 'Mine', hidden: 'Hidden',
     reading: 'What you’re reading', empty: 'No posts here yet', emptySearch: 'Nothing found', more: 'Load more',
     learned: 'Learned', like: 'Like', save: 'Save', reply: 'Reply', menu: 'More', replies: '{n} replies', edited: 'Edited', op: 'OP', floor: '#{n}', spoiler: 'Spoilers', adult: 'Adult topic',

@@ -128,7 +128,9 @@ export function noticesFor(env,{me,post,postAuthor,floorAuthor,mentioned,reply,a
  const reasons=new Map([[postAuthor,'reply'],[floorAuthor,'floor'],[mentioned,'mention']]);
  return [...reasons].filter(([to])=>to&&to!==me).map(([to,kind])=>env.DB.prepare("INSERT INTO notices(account,created_at,reply_id,post_id,kind,actor) SELECT ?1,?2,?3,?4,?5,?6 WHERE NOT EXISTS (SELECT 1 FROM forum_hides WHERE account=?1 AND kind='person' AND target=?6)").bind(to,at,reply,post,kind,me));
 }
-const NOTICES="FROM notices n JOIN forum_replies r ON r.id=n.reply_id AND r.deleted=0 JOIN forum_posts p ON p.id=n.post_id AND p.deleted=0 WHERE n.account=? AND n.created_at>?";
+/* hiding someone or a post takes back what they already sent; showing them again brings it back */
+const shown=(kind,target)=>` AND NOT EXISTS (SELECT 1 FROM forum_hides h WHERE h.account=n.account AND h.kind='${kind}' AND h.target=n.${target})`;
+const NOTICES="FROM notices n JOIN forum_replies r ON r.id=n.reply_id AND r.deleted=0 JOIN forum_posts p ON p.id=n.post_id AND p.deleted=0 WHERE n.account=? AND n.created_at>?"+shown('person','actor')+shown('post','post_id');
 const allAges=view=>view.adult?'':" AND r.rating='' AND p.rating=''";
 /* GET /api/notices?page=&adult=1 ; ?count=1 answers only the number, which is what an app asks for now and then */
 export async function noticesGet(request,env,now,ctx,url){
@@ -141,8 +143,8 @@ export async function noticesGet(request,env,now,ctx,url){
  const {results}=await env.DB.prepare(`SELECT n.reply_id id,n.kind,n.actor author,n.created_at,n.read_at,r.name,r.body,r.spoiler,p.id post,p.title,p.body lead,p.spoiler covered ${NOTICES}${allAges(view)} ORDER BY n.created_at DESC,n.reply_id LIMIT ? OFFSET ?`).bind(me,since,SOCIAL.notices+1,page*SOCIAL.notices).all();
  const rows=results.slice(0,SOCIAL.notices),who=await people(env,ctx,rows.map(r=>r.author));
  return ctx.json({ok:true,page,more:results.length>SOCIAL.notices,unread,notices:rows.map(r=>({id:r.id,kind:r.kind,created:r.created_at,read:!!r.read_at,author:author(r,who,me),
-  /* a spoiler is named, never quoted */
-  reply:{spoiler:!!r.spoiler,excerpt:r.spoiler?'':clip(r.body,120)},post:{id:r.post,title:r.title,excerpt:r.title||r.covered?'':clip(r.lead,60)}}))});
+  /* a spoiler is named, never quoted; a reply to one talks about it too */
+  reply:{spoiler:!!(r.spoiler||r.covered),excerpt:r.spoiler||r.covered?'':clip(r.body,120)},post:{id:r.post,title:r.title,excerpt:r.title||r.covered?'':clip(r.lead,60)}}))});
 }
 /* POST /api/notices/read {ids?} : those, or all of them */
 export async function noticesRead(request,env,now,ctx){

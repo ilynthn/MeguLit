@@ -43,6 +43,9 @@ test('a post carries its work, progress, spoiler mark and quotes; lists filter b
  for(let i=0;i<2;i++)assert.deepEqual((await k.call(4,'PUT','/api/works/b876/follow')).data,{ok:true,following:true});
  assert.equal(k.sql('SELECT COUNT(*) n FROM work_follows')[0].n,1);assert.equal((await k.call(4,'GET','/api/forum?work=b876')).data.following,true);
  k.e.DB.raw.prepare('INSERT INTO follows(follower,followee,created_at) VALUES(?,?,?)').run(hashOf(4),hashOf(3),T);
+ assert.deepEqual(ids(await k.call(4,'GET','/api/forum?follow=1')),[b],'someone without a public profile cannot be followed through the list');
+ const shown=(open,hidden)=>k.e.DB.raw.prepare('INSERT OR REPLACE INTO profiles(id_hash,pid,public,hidden,updated_at) VALUES(?,?,?,?,?)').run(hashOf(3),'3'.repeat(16),open,hidden,T);
+ for(const [open,hidden]of [[0,0],[1,1]]){shown(open,hidden);assert.deepEqual(ids(await k.call(4,'GET','/api/forum?follow=1')),[b],'closed or hidden again');}shown(1,0);
  assert.deepEqual(ids(await k.call(4,'GET','/api/forum?follow=1')),[c,b]);
  await k.call(4,'DELETE','/api/works/b876/follow');assert.deepEqual(ids(await k.call(4,'GET','/api/forum?follow=1')),[c]);
  for(const [bad,error]of [[{work:{type:'x',id:'v1'}},'INVALID_WORK'],[{work:{type:'game',id:'27448'}},'INVALID_WORK'],[{progress:{unit:'percent',value:101}},'INVALID_PROGRESS'],[{spoiler:1},'INVALID_SPOILER'],[{rating:'r18'},'INVALID_RATING']])assert.equal((await k.call(4,'POST','/api/forum',{title:'标题',body:'正文',tag:'other',...bad})).data.error,error);
@@ -62,6 +65,39 @@ test('newest, hottest and search; the words searched for are stored nowhere',asy
  assert.equal((await k.call(0,'GET','/api/forum?q='+'あ'.repeat(41))).status,400);
  assert.ok(k.e.DB.seen.every(([sql,args])=>/^\s*SELECT/.test(sql)||!args.some(v=>/カロリー|100/.test(String(v)))),'a search word only ever goes into a SELECT');
  for(const {name}of k.sql("SELECT name FROM sqlite_master WHERE type='table'"))assert.ok(!JSON.stringify(k.sql(`SELECT * FROM "${name}"`)).includes('100xx'),name);
+});
+
+test('a spoiler is not found by its words, and a reply to one is not quoted in the bell',async t=>{
+ const k=await setup(t),find=async(q,as=2)=>ids(await k.call(as,'GET','/api/forum?q='+encodeURIComponent(q)));
+ const id=await k.post(1,{title:'管家的秘密',body:'凶手是管家',game:'かまいたちの夜',spoiler:true}),open=await k.post(1,{title:'管家是谁',body:'刚开始玩',game:'別の作品'});
+ assert.deepEqual(await find('凶手'),[]);assert.deepEqual(await find('管家'),[open],'nor by its title, which is folded as well');assert.deepEqual(await find('かまいたち'),[id],'its work is shown, so it is found by that');
+ await k.reply(2,id,{body:'没想到是管家'});await k.reply(2,open,{body:'我也在玩'});
+ const rows=(await k.call(1,'GET','/api/notices')).data.notices,of=post=>rows.find(n=>n.post.id===post).reply;
+ assert.deepEqual(of(id),{spoiler:true,excerpt:''});assert.deepEqual(of(open),{spoiler:false,excerpt:'我也在玩'});
+});
+
+test('what a request costs: a search reads 500 posts, no filter reads every post, the version question reads nothing',async t=>{
+ const k=await setup(t);k.e.DB.raw.prepare("INSERT INTO forum_marks(account,post_id,target,kind,created_at) VALUES(?,'x','x','save',1)").run(hashOf(1));
+ const add=k.e.DB.raw.prepare("INSERT INTO forum_posts(id,author,name,title,body,tag,created_at,active_at) VALUES(?,'h','n',?,'正文','other',?,?)");for(let i=0;i<520;i++)add.run(String(i).padStart(16,'0'),i<20?'很久没人回的':'新的',T-9999+i,T-9999+i);
+ assert.deepEqual(ids(await k.call(1,'GET','/api/forum?q='+encodeURIComponent('很久没人回'))),[],'only the last answered 500 are searched');
+ const list=async(url,as=1)=>{k.e.DB.seen.length=0;assert.equal((await k.call(as,'GET',url)).status,200,url);return k.e.DB.seen.findLast(([sql])=>/FROM \(?(?:SELECT .*)?forum_posts/.test(sql)&&/LIMIT \? OFFSET/.test(sql));};
+ const plan=([sql,args])=>k.sql('EXPLAIN QUERY PLAN '+sql,...args).map(r=>r.detail).filter(d=>/forum_posts|forum_marks/.test(d)).join(' | ');
+ for(const sort of ['','&sort=new','&sort=hot']){
+  for(const [url,index]of [['?work=v17','forum_posts_work'],['?game=ATRI','forum_posts_game'],['?engine=Siglus','forum_posts_engine'],['?work=v17&game=ATRI','forum_posts_work (work_id=?) | SEARCH forum_posts USING INDEX forum_posts_game'],['?mine=1','forum_posts_author'],['?follow=1','forum_posts_author'],['?saved=1','forum_marks_saved']]){const got=plan(await list('/api/forum'+url+sort));assert.ok(got.includes(index)&&!/SCAN|forum_posts_(?:active|created)/.test(got),url+sort+': '+got);}
+  for(const more of ['','&engine=Siglus','&tag=share','&work=v17&game=ATRI','&saved=1']){const row=await list('/api/forum?q=ATRI'+more+sort),got=plan(row);assert.match(got,/^SEARCH forum_posts USING INDEX forum_posts_active \(deleted=\?\)/,more+sort+': '+got);assert.match(row[0],/WHERE deleted=0 ORDER BY active_at DESC LIMIT 500\)/);assert.doesNotMatch(row[0],/SELECT \*/);}
+ }
+ const far=(await k.call(0,'GET','/api/forum?page=100000')).data;assert.equal(far.page,49);assert.equal(far.more,false);
+ k.e.DB.seen.length=0;assert.deepEqual((await k.call(1,'GET','/api/forum?probe=1&tag=probe')).data,{ok:true,forum:2,posts:[]});assert.deepEqual(k.e.DB.seen.filter(([sql])=>!/rate_limits/.test(sql)),[]);
+});
+
+test('limits: searching signed out runs out sooner, and with the bindings a request writes no row for its limits',async t=>{
+ const k=await setup(t),{RATE,NATIVE}=await load('worker.js'),ask=(headers)=>k.handle(new Request('https://relay.test/api/forum?q=a',{headers:{...NEW,'cf-connecting-ip':'10.9.9.9',...headers}}),k.e,NOW).then(r=>r.status);
+ for(let i=0;i<5;i++)assert.equal(await ask({}),200);assert.equal(await ask({}),429);for(let i=0;i<20;i++)assert.equal(await ask(k.who[1]),200);assert.equal(await ask(k.who[1]),429);
+ const toml=fs.readFileSync(path.join(relayDir,'wrangler.toml'),'utf8'),bound=new Map([...toml.matchAll(/name = "(RL_\w+)"\s+type = "ratelimit"\s+namespace_id = "(\d+)"\s+simple = \{ limit = (\d+), period = (\d+) \}/g)].map(m=>[m[1],m]));
+ assert.equal(new Set([...bound.values()].map(m=>m[2])).size,bound.size,'a counter of its own each');
+ for(const kind of ['user','ip-shared','forum-search','forum-search-guest']){const m=bound.get(NATIVE[kind]);assert.ok(m,kind);assert.deepEqual([Number(m[3]),Number(m[4])],RATE[kind],kind);}
+ for(const name of new Set(Object.values(NATIVE)))k.e[name]={limit:async()=>({success:true})};k.e.DB.seen.length=0;
+ assert.equal(await ask(k.who[2]),200);assert.deepEqual(k.e.DB.seen.filter(([sql])=>!/^\s*SELECT/.test(sql)),[]);
 });
 
 test('quotes: three lines and 120 characters, read apart from the text',async t=>{
@@ -157,9 +193,11 @@ test('notices: one per person for the closest reason, none to oneself or from so
  await k.reply(4,id,{spoiler:true,body:'凶手是管家'});assert.deepEqual((await k.call(1,'GET','/api/notices')).data.notices[0].reply,{spoiler:true,excerpt:''});
  /* reader 1 hides reader 3: the floor keeps its number, no more notices, and it can be undone after the post is gone */
  assert.equal((await k.call(1,'PUT','/api/forum/hides?person='+id)).data.error,'CANNOT_HIDE_SELF');assert.equal((await k.call(1,'PUT','/api/forum/hides?person='+r)).status,200);
- const seen=(await k.call(1,'GET','/api/forum/'+id)).data.replies[1];assert.deepEqual(seen,{id:r,hidden:true,created:T+10,floor:2});const n=(await of(1)).length;await k.reply(3,id,{body:'还在吗'});assert.equal((await of(1)).length,n);
+ const seen=(await k.call(1,'GET','/api/forum/'+id)).data.replies[1];assert.deepEqual(seen,{id:r,hidden:true,created:T+10,floor:2});
+ assert.deepEqual(await of(1),[['reply','Reader4'],['reply','Reader2']],'what they sent before is gone too');const n=(await of(1)).length;await k.reply(3,id,{body:'还在吗'});assert.equal((await of(1)).length,n);
  const hides=(await k.call(1,'GET','/api/forum/hides')).data.hides;assert.deepEqual(hides.map(h=>[h.kind,h.id,h.name]),[['person',r,'Reader3']]);assert.ok(!JSON.stringify(hides).includes(hashOf(3)));
  await k.call(3,'DELETE',`/api/forum/${id}/replies/${r}`);await k.call(1,'DELETE','/api/forum/hides?person='+r);assert.equal(k.sql('SELECT COUNT(*) n FROM forum_hides')[0].n,0);
+ const count=async()=>(await k.call(1,'GET','/api/notices?count=1')).data.unread,before=await count();assert.ok(before>0);await k.call(1,'PUT','/api/forum/hides?post='+id);assert.deepEqual([await of(1),await count()],[[],0],'a hidden post rings no more');await k.call(1,'DELETE','/api/forum/hides?post='+id);assert.equal(await count(),before);
  const other=await k.post(4);await k.call(1,'PUT','/api/forum/hides?post='+other);assert.ok(!ids(await k.call(1,'GET','/api/forum')).includes(other));assert.ok(ids(await k.call(2,'GET','/api/forum')).includes(other));
  k.at(61*DAY);k.e.DB.raw.prepare('UPDATE account_sessions SET expires_at=?').run(T+100*DAY);assert.deepEqual(await of(2),[]);
  const {cleanupNotices}=await load('forum-social.js');await cleanupNotices(k.e,new Date((T+30*DAY)*1000));assert.ok(k.sql('SELECT COUNT(*) n FROM notices')[0].n>0);await cleanupNotices(k.e,new Date((T+61*DAY)*1000));assert.equal(k.sql('SELECT COUNT(*) n FROM notices')[0].n,0);
@@ -189,6 +227,13 @@ test('a picture of a hidden post is not served and not thrown away',async t=>{
  const get=()=>k.handle(new Request('https://relay.test/api/forum/images/'+'a'.repeat(32)),k.e,NOW).then(r=>r.status);assert.equal(await get(),200);
  for(const as of [2,3,4])await k.call(as,'POST',`/api/forum/${id}/report`,{kind:'nudity'});assert.equal(await get(),404);
  await cleanupForumImages(k.e,new Date((T+2*DAY)*1000));assert.equal(store.size,1);await k.call(1,'DELETE','/api/forum/'+id);assert.equal(store.size,0);
+});
+
+test('a picture in a reply goes with the post it was written under',async t=>{
+ const k=await setup(t),pic='b'.repeat(32);k.e.BUCKET={get:async()=>({body:new Uint8Array([1])}),delete:async()=>{}};k.e.DB.raw.prepare("INSERT INTO forum_images(id,author,post_id,created_at) VALUES(?,?,'',?)").run(pic,hashOf(2),T);
+ const id=await k.post(1);await k.reply(2,id,{images:[pic]});const get=()=>k.handle(new Request('https://relay.test/api/forum/images/'+pic),k.e,NOW).then(r=>r.status);assert.equal(await get(),200);
+ for(const as of [2,3,4])await k.call(as,'POST',`/api/forum/${id}/report`,{kind:'spam'});assert.equal(await get(),404,'the post is hidden, so is what was answered');
+ k.e.DB.raw.prepare('UPDATE forum_posts SET deleted=0').run();assert.equal(await get(),200);k.e.DB.raw.prepare('UPDATE forum_replies SET deleted=1').run();assert.equal(await get(),404);
 });
 
 test('a website session may read and nothing else here',async t=>{

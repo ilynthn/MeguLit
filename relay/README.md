@@ -367,7 +367,7 @@ four hex characters of the account hash (never the e-mail).
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/forum?game=&engine=&tag=&mine=1&page=` | 20 per page, most recently active first; `tag` ∈ question / hook / guide / share / other. Also `work=<id>`, `sort=new\|hot`, `follow=1` (followed works and people), `saved=1`, `q=` (up to 40 characters, the 2000 most recently active posts), `adult=1` |
+| GET | `/api/forum?game=&engine=&tag=&mine=1&page=` | 20 per page, most recently active first; `tag` ∈ question / hook / guide / share / other. Also `work=<id>`, `sort=new\|hot`, `follow=1` (followed works and people), `saved=1`, `q=` (up to 40 characters, looked for in the 500 most recently active posts; a spoiler is found by its work, not by its words), `adult=1`; pages end at 50. `probe=1` only says which version answers and reads nothing |
 | GET | `/api/forum/:id?adult=1` | the post and up to 200 replies (deleted replies keep only `{id,deleted,created}`; `floor` counts them too) |
 | POST | `/api/forum` | `{title? 2–60, body 1–4000, tag, game?, engine?, work?: {type, id}, progress?: {unit, value}, spoiler?, rating?: all\|adult, quotes?: [line]}` |
 | POST | `/api/forum/:id/replies` | `{body 1–2000, replyTo?: <reply id>, mention?: <post or reply id>, spoiler?, rating?, quotes?}` |
@@ -395,6 +395,17 @@ marks, follows, notices, hides and reports.
   passes, explicit text and anything sexual about minors does not, and with the AI silent they wait.
 - **Quotes**: at most 3 lines, 120 characters together, read by the AI apart from the text (`422 QUOTE_ADULT|ABUSE|SPAM`, `400 QUOTE_BLOCKED`).
 - **Lists** that are the same for everybody are kept 60 s in the Cache API. Search words are not stored, not logged and not part of a key.
+- **Limits**: a search counts against `forum-search` (20/min per account) or, signed out, `forum-search-guest` (5/min per address). These, and
+  the overall `user` and `ip-shared` limits of every signed-in request, use the `RL_*` bindings of `wrangler.toml`; without a binding each
+  request writes a D1 row.
+
+Rollout: migration first, then the code. The code of `0050` reads columns that do not exist before it, so deployed the other way round every
+list answers 500 until the migration has run:
+
+```bash
+npx wrangler d1 migrations apply megulit-relay --remote
+npx wrangler deploy
+```
 
 Reports: at `REPORT_THRESHOLD` (3) different accounts the post or reply is hidden (`deleted` 3, text and pictures kept) and waits in
 `moderation_queue` with kind `forum`. Remove it with the maintainer delete below. Nothing wrong with the post: show it again (the same

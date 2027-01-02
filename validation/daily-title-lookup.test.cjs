@@ -14,7 +14,7 @@ const title = '新作が登場';
 const paragraph = '作品を紹介する。';
 const link = 'https://www.4gamer.net/games/1/';
 const web = path.join(__dirname, '../web');
-const assets = new Set(['/lookup-host.js', '/daily-view.js', '/community-front.js', '/charts-view.js', '/mini-facts.js', '/daily.css', '/grimoire.css', '/reader/modules/furigana.js']);
+const assets = new Set(['/lookup-host.js', '/daily-view.js', '/community-front.js', '/charts-view.js', '/mini-facts.js', '/talk-words.js', '/talk-fold.js', '/daily.css', '/grimoire.css', '/reader/modules/furigana.js']);
 
 test('daily list opens the article and the reader looks up title words with the title as the example', { skip: !hasEdge }, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-daily-title-'));

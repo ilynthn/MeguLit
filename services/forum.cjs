@@ -13,7 +13,9 @@ const int=v=>Math.max(0,Math.min(Number.MAX_SAFE_INTEGER,Math.round(Number(v)||0
 /* ---- the relay since 0050_forum_social.sql ----
    Every forum request says which app is asking (x-megulit-forum: 2), and adult=1 while the R18 display is on (services/nsfw.cjs). A relay that
    knows the header answers a list with forum: 2; one that does not keeps its old answers, and the page then shows the old 交流 with none
-   of the new parts. What it answered is kept in memory: yes for good, no for ten minutes. */
+   of the new parts. What it answered is kept in memory: yes for good, no for ten minutes.
+   talk() is asked by every detail page, so its question costs no list: a new relay answers probe=1 without reading anything, and one from
+   before turns the unknown tag away. */
 const spoken=new Map(),ASK_AGAIN=10*60*1000;
 const adultShown=root=>{try{return require('./nsfw.cjs').enabled(root);}catch{return false;}};
 function ask(root,method,route,body,options={},needLogin=true){
@@ -23,7 +25,8 @@ const heard=(root,options,fresh)=>{const base=lb.config(root,options.env,options
 async function talk(root,options={}){
  const c=lb.config(root,options.env,options),out=ready=>({ready,signedIn:signedIn(root,options),adult:adultShown(root)});if(!c.configured)return out(false);
  const known=spoken.get(c.base);if(known&&(known.fresh||Date.now()-known.at<ASK_AGAIN))return out(known.fresh);
- return out((await list(root,{},options)).fresh===true);}
+ const res=await ask(root,'GET','/api/forum?probe=1&tag=probe',undefined,options,false),fresh=res.state==='ok'&&Number(res.data.forum)>=2;
+ return out(fresh||res.state==='ok'||res.error==='INVALID_QUERY'?heard(root,options,fresh):false);}
 const UNITS=['percent','chapter','episode','volume','done'],WORK_TYPES=['game','novel','comic','video'],WORK_ID=/^(?:v[1-9]\d{0,6}|b[1-9]\d{0,7})$/,REPORTS=['discrimination','nudity','racism','harassment','spam','other','spoiler','adult'];
 const cleanWork=w=>WORK_TYPES.includes(w?.type)&&WORK_ID.test(String(w?.id||''))?{type:w.type,id:w.id}:null;
 const cleanProgress=p=>!UNITS.includes(p?.unit)?null:p.unit==='done'?{unit:'done'}:Number.isInteger(p.value)&&p.value>=1&&p.value<=(p.unit==='percent'?100:9999)?{unit:p.unit,value:p.value}:null;

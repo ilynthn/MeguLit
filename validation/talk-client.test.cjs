@@ -11,9 +11,9 @@ const ID='0123456789abcdef',account={accountId:'acc1',token:()=>'mgl_'+'A'.repea
 const relay=(base,answer)=>{const seen=[];return {seen,env:{MEGULIT_RELAY_BASE:base},account,fetch:async(url,init)=>{const u=new URL(url);seen.push({method:init.method,route:u.pathname+u.search,asks:new Headers(init.headers).get('x-megulit-forum'),body:init.body?JSON.parse(init.body):null});const [status,data]=answer(init.method,u);return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});}};};
 
 test('旧服务器：一次就知道，十分钟内不再问，铃铛不出现；新服务器认得出来',async t=>{
- const root=tmp(t),old=relay('https://old.test',(m,u)=>u.pathname==='/api/forum'?[200,{posts:[]}]:[404,{ok:false,error:'NOT_FOUND'}]);
+ const root=tmp(t),old=relay('https://old.test',(m,u)=>u.pathname!=='/api/forum'?[404,{ok:false,error:'NOT_FOUND'}]:!u.searchParams.get('tag')||forum.TAGS.includes(u.searchParams.get('tag'))?[200,{posts:[]}]:[400,{ok:false,error:'INVALID_QUERY'}]);
  assert.deepEqual(await forum.talk(root,old),{ready:false,signedIn:true,adult:false});
- await forum.talk(root,old);assert.equal(old.seen.length,1);assert.equal(old.seen[0].asks,'2');
+ await forum.talk(root,old);assert.equal(old.seen.length,1);assert.equal(old.seen[0].asks,'2');assert.match(old.seen[0].route,/^\/api\/forum\?probe=1&tag=probe/,'问版本不拉一整页帖子：旧服务器当场退回，新服务器什么都不读');
  assert.deepEqual(await forum.notices(root,{count:true},old),{state:'none'});
  const now=relay('https://new.test',()=>[200,{forum:2,posts:[]}]);assert.equal((await forum.talk(root,now)).ready,true);assert.equal((await forum.talk(root,now)).ready,true);assert.equal(now.seen.length,1);
  const down=relay('https://down.test',()=>[503,{ok:false,error:'SERVER_ERROR'}]);assert.equal((await forum.talk(root,down)).ready,false);
@@ -32,13 +32,33 @@ test('发帖只带窗口里有的；没选作品、进度、句子时请求里�
 });
 
 test('没读到的先收着，自己的帖子不收；读过了标着剧透也打开',async()=>{
- const {held,floors}=await web('talk-view.js'),at=(unit,value)=>({unit,value}),post=(progress,spoiler=false,mine=false)=>({author:{mine},progress,spoiler});
+ const {floors}=await web('talk-view.js'),{held}=await web('talk-fold.js'),at=(unit,value)=>({unit,value}),post=(progress,spoiler=false,mine=false)=>({author:{mine},progress,spoiler});
  assert.equal(held(post(at('chapter',10)),at('chapter',3)),'ahead');assert.equal(held(post(at('chapter',3),true),at('chapter',3)),'');
  assert.equal(held(post({unit:'done'}),at('percent',90)),'ahead');assert.equal(held(post({unit:'done'},true),{unit:'done'}),'');
  assert.equal(held(post(at('chapter',10)),null),'');assert.equal(held(post(null,true),null),'spoiler');assert.equal(held(post(at('chapter',10),true),at('percent',90)),'spoiler');
  assert.equal(held(post(at('chapter',10),true,true),at('chapter',1)),'');
  const r=(id,to)=>({id,replyTo:to?{id:to}:null}),out=floors([r('a'),r('b','a'),r('c'),r('d','b'),r('e','gone')]);
  assert.deepEqual(out.map(x=>[x.root.id,x.inside.map(y=>y.id)]),[['a',['b','d']],['c',[]],['e',[]]]);
+});
+
+test('「全部」只对选了它的那部作品，而且不展开作者标了剧透的',async()=>{
+ const {folded}=await web('talk-fold.js'),at=value=>({unit:'chapter',value}),post=(value,spoiler)=>({author:{mine:false},progress:at(value),spoiler}),mine=at(3);
+ assert.equal(folded(post(10,false),mine),true);assert.equal(folded(post(10,false),mine,true),false,'没读到的列出来');
+ assert.equal(folded(post(10,true),mine,true),true,'标了剧透的还收着');assert.equal(folded({...post(1),progress:null,spoiler:true},null,true),true);assert.equal(folded(post(2,true),mine,true),false,'读过了的照旧打开');
+ const view=read('talk-view.js');assert.match(view,/whole: new Set\(\)/);assert.match(view,/memory\.whole\.has\(workKey\(\)\)/);
+});
+
+test('「大家在聊」和交流页一样收着：标了剧透的、比你读到的远的，标题和正文都不露',async()=>{
+ const {sidePostsHTML}=await web('community-front.js'),esc=String,post=(id,more={})=>({id,title:'标题'+id,excerpt:'正文'+id,author:{name:'甲',mine:false},created:1,replies:0,progress:null,spoiler:false,...more}),at=value=>({unit:'chapter',value});
+ const posts=[post('a'),post('b',{spoiler:true}),post('c',{progress:at(9)}),post('d',{progress:at(2)}),post('e',{spoiler:true,author:{name:'我',mine:true}})],works={c:{progress:at(3)},d:{progress:at(3)}};
+ for(const locale of ['zh','ja','en']){const html=sidePostsHTML(posts,{locale,esc,works});for(const id of ['a','d','e'])assert.ok(html.includes('标题'+id)&&html.includes('正文'+id),locale+id);for(const id of ['b','c'])assert.ok(!html.includes('标题'+id)&&!html.includes('正文'+id)&&html.includes(`data-cf-post="${id}"`),locale+id);}
+ assert.match(sidePostsHTML(posts,{locale:'zh',esc,works}),/有剧透，先收着[\s\S]*聊到了第 9 章，你读到第 3 章/);
+});
+
+test('搜索：打字时不搜，按回车或点按钮才搜，同样的词不重复搜，清空就回到列表',async()=>{
+ const {bindSearch}=await web('talk-view.js'),box={value:''},form={querySelector:()=>box},asked=[];bindSearch(form,words=>asked.push(words));const enter=()=>form.onsubmit({preventDefault(){}});
+ for(const value of ['坊','坊っ','坊っちゃん']){box.value=value;box.oninput();}await new Promise(r=>setTimeout(r,900));assert.deepEqual(asked,[]);
+ enter();enter();assert.deepEqual(asked,['坊っちゃん']);box.value='';box.oninput();assert.deepEqual(asked,['坊っちゃん','']);
 });
 
 test('三种文字一样齐，时间一小时内按分钟写',async()=>{

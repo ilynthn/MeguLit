@@ -15,9 +15,11 @@ ALTER TABLE forum_posts ADD COLUMN quotes TEXT NOT NULL DEFAULT '';
 ALTER TABLE forum_posts ADD COLUMN edited_at INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE forum_posts ADD COLUMN likes INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE forum_posts ADD COLUMN learned INTEGER NOT NULL DEFAULT 0;
--- every index is one more row written per post: one for 最新 and 最热, one for a work's posts (only posts that name one)
+-- every index is one more row written per post: one for 最新 and 最热, one for a work's posts and one for an engine's (only posts that
+-- name one; without it ?engine= reads every post)
 CREATE INDEX IF NOT EXISTS forum_posts_created ON forum_posts(deleted, created_at DESC);
 CREATE INDEX IF NOT EXISTS forum_posts_work ON forum_posts(work_id, deleted, active_at DESC) WHERE work_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS forum_posts_engine ON forum_posts(engine COLLATE NOCASE, deleted, active_at DESC) WHERE engine<>'';
 
 -- reply_to: the reply (floor) this one answers. mention: the post or reply whose writer is meant, so no account is stored here.
 -- likes and learned are kept here as on posts: counting marks would read every mark of a thread each time it is opened.
@@ -40,6 +42,8 @@ CREATE TABLE IF NOT EXISTS forum_marks (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (account, post_id, target, kind)
 ) WITHOUT ROWID;
+-- 收藏的: only saves are in it, so a like or 学到了 writes no extra row
+CREATE INDEX IF NOT EXISTS forum_marks_saved ON forum_marks(account) WHERE kind='save';
 
 CREATE TABLE IF NOT EXISTS work_follows (
   account    TEXT NOT NULL,
@@ -48,7 +52,8 @@ CREATE TABLE IF NOT EXISTS work_follows (
   PRIMARY KEY (account, work_id)
 ) WITHOUT ROWID;
 
--- kind: reply (to your post) | floor (to your reply) | mention. One per reader and reply, kept 60 days.
+-- kind: reply (to your post) | floor (to your reply) | mention. One per reader and reply, kept 60 days. No index on created_at or actor:
+-- only the daily cleanup and a deleted account look by them, and each would be one more row written for every notice.
 CREATE TABLE IF NOT EXISTS notices (
   account    TEXT NOT NULL,
   created_at INTEGER NOT NULL,
@@ -72,6 +77,8 @@ CREATE TABLE IF NOT EXISTS forum_hides (
   created_at INTEGER NOT NULL,
   PRIMARY KEY (account, kind, target)
 ) WITHOUT ROWID;
+-- hides and reports are rare writes; deleting an account looks for both from the other side
+CREATE INDEX IF NOT EXISTS forum_hides_target ON forum_hides(target);
 
 -- one per reporter and post or reply. settled=1: the maintainer looked and let it stand, so it takes new reporters to hide it again.
 CREATE TABLE IF NOT EXISTS forum_reports (
@@ -83,3 +90,4 @@ CREATE TABLE IF NOT EXISTS forum_reports (
   settled    INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (target, reporter)
 ) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS forum_reports_reporter ON forum_reports(reporter);

@@ -6,6 +6,8 @@
    文章阅读、热词的画法在 daily-view.js；每日热词的整页在「热词 › 今日」（mountWords）。 */
 import {facts} from './mini-facts.js';
 import {chartWords} from './charts-view.js';
+import {talkWords} from './talk-words.js';
+import {held,heldLine} from './talk-fold.js';
 import {ago,figure,openReader,wordsHTML,rubyHTML,dailyWords} from './daily-view.js';
 
 export const TYPES=['all','game','novel','manga','anime','jdrama','usdrama','film'];
@@ -13,13 +15,13 @@ export const TYPES=['all','game','novel','manga','anime','jdrama','usdrama','fil
 const TYPE_KEY='megulit-daily-cat',OLD={gal:'game',acg:'anime',ln:'novel',live:'jdrama'};
 const W={
  zh:{all:'全部',game:'游戏',novel:'小说',today:'今天更新的番剧',recent:{game:'新出的游戏',novel:'新出的小说',manga:'新出的漫画',jdrama:'新的日剧',usdrama:'新的美剧',film:'新的电影'},
-  words:'今日热词',posts:'大家在聊',spoiler:'有剧透',reading:'大家在读',readBy:'{n} 位读者',topReader:'{name} 读得最多',write:'发帖',readers:'这周读得最多',seeAll:'全部',more:'再看一些',updated:'{t}更新',lastSeen:'没连上，这是 {t}的内容',refresh:'刷新',mine:'库里有《{t}》',mineTag:'在库中',
+  words:'今日热词',posts:'大家在聊',reading:'大家在读',readBy:'{n} 位读者',topReader:'{name} 读得最多',write:'发帖',readers:'这周读得最多',seeAll:'全部',more:'再看一些',updated:'{t}更新',lastSeen:'没连上，这是 {t}的内容',refresh:'刷新',mine:'库里有《{t}》',mineTag:'在库中',
   offline:'暂时连不上联网服务',offlineHint:'连上网后会自动刷新',retry:'重试',none:'这一类今天没有新闻',replies:'{n} 条回复',read:'新闻',loadingNews:'正在取新闻'},
  ja:{all:'すべて',game:'ゲーム',novel:'小説',today:'今日更新のアニメ',recent:{game:'新作ゲーム',novel:'新刊の小説',manga:'新刊のマンガ',jdrama:'新作の国内ドラマ',usdrama:'新作の海外ドラマ',film:'新作映画'},
-  words:'今日の注目ワード',posts:'みんなの話題',spoiler:'ネタバレ',reading:'みんなが読んでいる作品',readBy:'読者 {n} 人',topReader:'いちばん読んだ人：{name}',write:'投稿する',readers:'今週よく読んだ人',seeAll:'すべて',more:'もっと見る',updated:'{t}に更新',lastSeen:'接続できないため、{t}の内容です',refresh:'更新',mine:'ライブラリにある「{t}」',mineTag:'ライブラリ',
+  words:'今日の注目ワード',posts:'みんなの話題',reading:'みんなが読んでいる作品',readBy:'読者 {n} 人',topReader:'いちばん読んだ人：{name}',write:'投稿する',readers:'今週よく読んだ人',seeAll:'すべて',more:'もっと見る',updated:'{t}に更新',lastSeen:'接続できないため、{t}の内容です',refresh:'更新',mine:'ライブラリにある「{t}」',mineTag:'ライブラリ',
   offline:'オンラインサービスに接続できません',offlineHint:'接続が戻ると自動で更新します',retry:'再試行',none:'この分類のニュースは今日はまだありません',replies:'返信 {n} 件',read:'ニュース',loadingNews:'ニュースを取得中'},
  en:{all:'All',game:'Games',novel:'Novels',today:'Anime airing today',recent:{game:'New games',novel:'New novels',manga:'New manga',jdrama:'New Japanese dramas',usdrama:'New US series',film:'New films'},
-  words:'Words of the day',posts:'What people are talking about',spoiler:'Spoilers',reading:'What people are reading',readBy:'{n} readers',topReader:'{name} reads it most',write:'New post',readers:'Read most this week',seeAll:'See all',more:'Show more',updated:'Updated {t}',lastSeen:'Offline, showing what came {t}',refresh:'Refresh',mine:'In your library: {t}',mineTag:'In library',
+  words:'Words of the day',posts:'What people are talking about',reading:'What people are reading',readBy:'{n} readers',topReader:'{name} reads it most',write:'New post',readers:'Read most this week',seeAll:'See all',more:'Show more',updated:'Updated {t}',lastSeen:'Offline, showing what came {t}',refresh:'Refresh',mine:'In your library: {t}',mineTag:'In library',
   offline:'Cannot reach the online service right now',offlineHint:'This page refreshes when the connection is back',retry:'Retry',none:'No news of this kind today',replies:'{n} replies',read:'News',loadingNews:'Loading news'}
 };
 export const frontWords=locale=>W[locale]||W.zh;
@@ -84,8 +86,11 @@ export function releasesHTML(data,{locale,esc}){const w=frontWords(locale);if(!d
 const sideHead=(title,to,w)=>`<header><h3>${title}</h3><button type="button" class="cf-all" data-cf-tab="${to}">${w.seeAll}</button></header>`;
 export function sideWordsHTML(words,{locale,esc}){const w=frontWords(locale);if(!words?.length)return '';
  return `<section class="cf-words">${sideHead(w.words,'hot',w)}<ol>${words.slice(0,10).map(x=>`<li><button type="button" data-dl-lookup="${esc(x.term)}"><span class="cf-term" lang="ja">${rubyHTML(x.term,x.reading,esc)}</span><small>${esc(x.gloss||dailyWords(locale).kinds[x.kind]||'')}</small></button></li>`).join('')}</ol></section>`;}
-export function sidePostsHTML(posts,{locale,esc,avatarHTML=null,images={}}){const w=frontWords(locale);if(!posts?.length)return '';
- return `<section class="cf-posts"><header><h3>${w.posts}</h3><span class="cf-links"><button type="button" class="cf-all" data-cf-write>${w.write}</button><button type="button" class="cf-all" data-cf-tab="forum">${w.seeAll}</button></span></header><ol>${posts.slice(0,5).map(p=>`<li><button type="button" data-cf-post="${esc(p.id)}">${avatarHTML?avatarHTML(p.author,images,esc):''}<span class="cf-post"><strong>${esc(p.spoiler&&!p.title?w.spoiler:p.title||p.excerpt)}</strong>${p.excerpt&&p.title&&!p.spoiler&&p.excerpt!==p.title?`<span class="cf-excerpt">${esc(p.excerpt)}</span>`:''}<small>${facts([p.author?.name,ago(new Date((p.active||p.created)*1000).toISOString(),locale),p.replies?fill(w.replies,{n:p.replies}):''],esc)}</small></span></button></li>`).join('')}</ol></section>`;}
+/* 大家在聊：要先收着的帖子（talk-fold.js）只写收着的原因，标题和正文都不露 */
+export function sidePostsHTML(posts,{locale,esc,avatarHTML=null,images={},works={}}){const w=frontWords(locale);if(!posts?.length)return '';
+ const say=p=>{const mine=works[p.id]?.progress||null;if(held(p,mine))return `<strong>${esc(heldLine(p,mine,talkWords(locale)))}</strong>`;
+  return `<strong>${esc(p.title||p.excerpt)}</strong>${p.excerpt&&p.title&&p.excerpt!==p.title?`<span class="cf-excerpt">${esc(p.excerpt)}</span>`:''}`;};
+ return `<section class="cf-posts"><header><h3>${w.posts}</h3><span class="cf-links"><button type="button" class="cf-all" data-cf-write>${w.write}</button><button type="button" class="cf-all" data-cf-tab="forum">${w.seeAll}</button></span></header><ol>${posts.slice(0,5).map(p=>`<li><button type="button" data-cf-post="${esc(p.id)}">${avatarHTML?avatarHTML(p.author,images,esc):''}<span class="cf-post">${say(p)}<small>${facts([p.author?.name,ago(new Date((p.active||p.created)*1000).toISOString(),locale),p.replies?fill(w.replies,{n:p.replies}):''],esc)}</small></span></button></li>`).join('')}</ol></section>`;}
 /* 大家在读：阅读榜「按游戏」的数据，封面、几位读者、谁读得最多 */
 export function readingHTML(games,{locale,esc,limit=12}){const w=frontWords(locale);games=(games||[]).filter(g=>!g.adult);if(!games.length)return '';
  return `<section class="cf-works cf-reading"><header><h3>${w.reading}</h3><button type="button" class="cf-all" data-cf-tab="games">${w.seeAll}</button></header><ol>${games.slice(0,limit).map(g=>{const name=locale==='zh'&&g.zh||g.title,cover=/^data:image\//.test(g.cover||'')?`<img src="${esc(g.cover)}" alt="" loading="lazy">`:plate(name,name===g.title,esc);
@@ -187,7 +192,7 @@ export async function mountFront(page,{api,locale,esc,toast,isCurrent=()=>true,l
  }
  function words(){const el=put('words',sideWordsHTML(data?.words?.words,at));el?.querySelectorAll('[data-dl-lookup]').forEach(b=>b.onclick=()=>lookup?.(b.dataset.dlLookup));tabs(el);}
  const tabs=el=>el?.querySelectorAll('[data-cf-tab]').forEach(b=>b.onclick=()=>openTab(b.dataset.cfTab));
- async function posts(force){const draw=v=>{const el=put('posts',sidePostsHTML(v?.posts,{...at,avatarHTML:readers?.avatarHTML,images:v?.avatars||{}}));tabs(el);el?.querySelector('[data-cf-write]')?.addEventListener('click',()=>write());el?.querySelectorAll('[data-cf-post]').forEach(b=>b.onclick=()=>openPost(b.dataset.cfPost));};
+ async function posts(force){const draw=v=>{const el=put('posts',sidePostsHTML(v?.posts,{...at,avatarHTML:readers?.avatarHTML,images:v?.avatars||{},works:v?.works||{}}));tabs(el);el?.querySelector('[data-cf-write]')?.addEventListener('click',()=>write());el?.querySelectorAll('[data-cf-post]').forEach(b=>b.onclick=()=>openPost(b.dataset.cfPost));};
   draw(last('posts'));const v=await fetchPart('posts',()=>api('forum_list',{}),force).catch(()=>null);if(isCurrent()&&v?.posts)draw(v);}
  async function board(force){if(!readers)return;const draw=v=>{const el=put('readers',sideReadersHTML(v,{...at,...readers}));if(el){tabs(el);bindPeople(el,v?.avatars||{});}};
   draw(last('readers'));const v=await fetchPart('readers',readers.load,force).catch(()=>null);if(isCurrent()&&v?.board?.entries)draw(v);}

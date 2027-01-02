@@ -17,7 +17,7 @@ import {refused,needsReview} from './forum-words.js';
 import {inParts} from './community.js';
 import {ID,WORK_ID,sec,viewer,account,viewOf,people,author,clip,cachedList,listChanged,hiddenFor,marksOf,markState,followsWork,markEdit,hidesRoute,noticesFor,reportItem,socialForumDeletes} from './forum-social.js';
 
-export const FORUM={title:[2,60],body:[1,4000],reply:[1,2000],engine:24,game:120,page:20,replies:200,images:16,imageBytes:700*1024,imageSide:4096,quotes:3,quoteChars:120,search:40,searched:2000,hotDays:30};
+export const FORUM={title:[2,60],body:[1,4000],reply:[1,2000],engine:24,game:120,page:20,replies:200,images:16,imageBytes:700*1024,imageSide:4096,quotes:3,quoteChars:120,search:40,searched:500,pages:50,hotDays:30};
 export const WORK_TYPES=['game','novel','comic','video'],UNITS=['percent','chapter','episode','volume','done'];
 export const HELD='有剧透，更新后可看 / ネタバレあり。更新すると読めます / Spoilers: update to read';
 export const TAGS=['question','hook','guide','share','other'];
@@ -111,10 +111,10 @@ export async function forumImageUpload(request,env,ip,now,ctx){
  await env.DB.prepare('INSERT INTO forum_images(id,author,post_id,width,height,bytes,created_at) VALUES(?,?,?,?,?,?,?)').bind(id,me,'',size.width,size.height,bytes.length,sec(now)).run();
  return ctx.json({ok:true,id,width:size.width,height:size.height},201);
 }
-/* GET /api/forum/images/:id — only pictures a published post or reply carries */
+/* GET /api/forum/images/:id — only pictures of a post that can be seen, or of a reply that can be seen in such a post */
 export async function forumImageGet(request,env,ip,now,ctx,id){
  if(!IMG.test(id))return ctx.fail('NOT_FOUND',404);if(!await ctx.hit(env,'forum-get',ip,now.getTime()))return ctx.fail('RATE_LIMITED',429);
- const row=await env.DB.prepare("SELECT post_id FROM forum_images i WHERE id=? AND post_id<>'' AND NOT EXISTS (SELECT 1 FROM forum_posts WHERE id=i.post_id AND deleted=3) AND NOT EXISTS (SELECT 1 FROM forum_replies WHERE id=i.post_id AND deleted=3)").bind(id).first();if(!row)return ctx.fail('NOT_FOUND',404);
+ const row=await env.DB.prepare('SELECT 1 FROM forum_images i WHERE id=? AND (EXISTS (SELECT 1 FROM forum_posts p WHERE p.id=i.post_id AND p.deleted=0) OR EXISTS (SELECT 1 FROM forum_replies r JOIN forum_posts p ON p.id=r.post_id AND p.deleted=0 WHERE r.id=i.post_id AND r.deleted=0))').bind(id).first();if(!row)return ctx.fail('NOT_FOUND',404);
  const object=await env.BUCKET?.get(`forum/${id}.webp`);if(!object)return ctx.fail('NOT_FOUND',404);
  return new Response(object.body,{headers:{'content-type':'image/webp','cache-control':'public, max-age=31536000, immutable','x-content-type-options':'nosniff'}});
 }
@@ -180,13 +180,14 @@ const lead=body=>[...body.replace(/\s+/g,' ').trim()].slice(0,60).join('');
    Without sort the last answered come first, as ever. Lists that are the same for everybody are kept 60 s; what depends on the
    reader (their marks, whom they hid) is put on top of the kept list. */
 export async function forumList(request,env,ip,now,ctx,url){
+ /* which version answers, asked once per start of an app (services/forum.cjs talk): nothing is read for it */
+ if(url.searchParams.get('probe')==='1')return ctx.json({ok:true,forum:2,posts:[]});
  const me=await viewer(request,env,now,ctx);if(!await ctx.hit(env,'forum-get',ip,now.getTime()))return ctx.fail('RATE_LIMITED',429);
  const p=url.searchParams,view=viewOf(request,url),own=['mine','follow','saved'].filter(key=>p.get(key)==='1'),
-  /* the + keeps a reader's own lists off the (deleted, active_at) index: they match a few posts, and that index would read every post to find them */
-  where=[own.length?'+deleted=0':'deleted=0'],args=[],and=(sql,...values)=>{where.push(sql);args.push(...values);};
+  where=[],args=[],and=(sql,...values)=>{where.push(sql);args.push(...values);};
  if(!view.adult)and("rating=''");
  const game=(p.get('game')||'').trim();if(game){if([...game].length>FORUM.game)return ctx.fail('INVALID_QUERY');}
- const engine=(p.get('engine')||'').trim();if(engine){if(engine.length>FORUM.engine)return ctx.fail('INVALID_QUERY');and('engine=? COLLATE NOCASE',engine);}
+ const engine=(p.get('engine')||'').trim();if(engine){if(engine.length>FORUM.engine)return ctx.fail('INVALID_QUERY');and("engine<>'' AND engine=? COLLATE NOCASE",engine);}
  const tag=p.get('tag')||'';if(tag){if(!TAGS.includes(tag))return ctx.fail('INVALID_QUERY');and('tag=?',tag);}
  const work=p.get('work')||'';if(work){if(!WORK_ID.test(work))return ctx.fail('INVALID_QUERY');}
  /* with both, the posts that only name the work count too: older ones, and those of someone whose copy has no id */
@@ -194,20 +195,27 @@ export async function forumList(request,env,ip,now,ctx,url){
  const sort=p.get('sort')||'';if(!['','new','hot'].includes(sort))return ctx.fail('INVALID_QUERY');
  if(own.length&&!me)return ctx.fail('UNAUTHORIZED',401);
  if(own.includes('mine'))and('author=?',me);
- /* works and people the reader follows */
- if(own.includes('follow'))and('(work_id IN (SELECT work_id FROM work_follows WHERE account=?) OR author IN (SELECT followee FROM follows WHERE follower=?))',me,me);
+ /* works the reader follows, and people while their profile is public */
+ if(own.includes('follow'))and('(work_id IN (SELECT work_id FROM work_follows WHERE account=?) OR author IN (SELECT f.followee FROM follows f JOIN profiles p ON p.id_hash=f.followee AND p.public=1 AND p.hidden=0 WHERE f.follower=?))',me,me);
  if(own.includes('saved'))and("id IN (SELECT target FROM forum_marks WHERE account=? AND kind='save')",me);
  if(sort==='hot')and('created_at>?',sec(now)-FORUM.hotDays*86400);
  /* the words searched for go nowhere but into this one query: no cache key, no log, no rate-limit row */
  const q=(p.get('q')||'').normalize('NFC').trim().toLowerCase();if([...q].length>FORUM.search)return ctx.fail('INVALID_QUERY');
- if(q&&!await ctx.hit(env,'forum-search',me||ip,now.getTime()))return ctx.fail('RATE_LIMITED',429);
- const page=Math.max(0,Math.min(500,Number.parseInt(p.get('page')||'0',10)||0));
+ if(q&&!await ctx.hit(env,me?'forum-search':'forum-search-guest',me||ip,now.getTime()))return ctx.fail('RATE_LIMITED',429);
+ const page=Math.max(0,Math.min(FORUM.pages-1,Number.parseInt(p.get('page')||'0',10)||0));
  const order={'':'active_at DESC',new:'created_at DESC',hot:'replies+likes+2*learned DESC,created_at DESC'}[sort];
- const from=q?`(SELECT * FROM forum_posts WHERE ${where.join(' AND ')} ORDER BY active_at DESC LIMIT ${FORUM.searched}) WHERE instr(lower(title||char(10)||body||char(10)||game_title),?)>0`:`forum_posts WHERE ${where.join(' AND ')}`;if(q)args.push(q);
+ const columns='id,author,name,title,body,tag,game_title,engine,replies,created_at,active_at,images,work_type,work_id,progress,spoiler,rating,quotes,edited_at,likes,learned';
+ /* the + keeps lists that match a few posts off the (deleted, …) indexes: in those orders SQLite would read every post to find them
+    (validation/forum-social.test.cjs asks EXPLAIN QUERY PLAN) */
+ const few=own.length||work&&game||(work||game||engine)&&sort,all=where.length?' AND '+where.join(' AND '):'';
+ /* a search reads the last answered posts and no others, whatever else is asked for. A spoiler is found by its work only: finding it by
+    its words would say what it says */
+ if(q)and("instr(lower(CASE WHEN spoiler=0 THEN title||char(10)||body||char(10) ELSE '' END||game_title),?)>0",q);
+ const from=q?`(SELECT ${columns},game_key FROM forum_posts WHERE deleted=0 ORDER BY active_at DESC LIMIT ${FORUM.searched}) WHERE ${where.join(' AND ')}`:`forum_posts WHERE ${few?'+':''}deleted=0${all}`;
  const read=async()=>{
-  const {results}=await env.DB.prepare(`SELECT id,author,name,title,body,tag,game_title,engine,replies,created_at,active_at,images,work_type,work_id,progress,spoiler,rating,quotes,edited_at,likes,learned FROM ${from} ORDER BY ${order},id LIMIT ? OFFSET ?`).bind(...args,FORUM.page+1,page*FORUM.page).all();
+  const {results}=await env.DB.prepare(`SELECT ${columns} FROM ${from} ORDER BY ${order},id LIMIT ? OFFSET ?`).bind(...args,FORUM.page+1,page*FORUM.page).all();
   const rows=results.slice(0,FORUM.page).map(({body,...r})=>({...r,excerpt:clip(body,120),lead:lead(body)})),who=await people(env,ctx,rows.map(r=>r.author));
-  return {rows,more:results.length>FORUM.page,avatars:[...who.avatars],pids:[...who.pids]};
+  return {rows,more:results.length>FORUM.page&&page<FORUM.pages-1,avatars:[...who.avatars],pids:[...who.pids]};
  };
  const list=q||own.length?await read():await cachedList(JSON.stringify([view.adult,game&&gameKey(game),engine.toLowerCase(),tag,work,sort,page]),read);
  const who={avatars:new Map(list.avatars),pids:new Map(list.pids)},hidden=await hiddenFor(env,me),rows=list.rows.filter(r=>!hidden(r)),marks=view.fresh?await marksOf(env,me,rows.map(r=>r.id),true):new Map();

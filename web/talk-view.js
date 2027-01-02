@@ -3,8 +3,9 @@
    （forum_talk），认识才把页面交过来；旧服务器还是原来的列表，这里的东西一样都不出现。
    同一份代码装在两处：社区 › 交流，和游戏、小说、漫画、影视详情页的「讨论」。
    进度、词典、收单词都在本机（services/talk-works.cjs）；发到服务器的只有用户自己点的那一下。
-   折起来：标了剧透，或聊到的地方超过你读到的（同一种单位才比），自己的帖子不折。 */
+   哪些帖子先收着，见 talk-fold.js。 */
 import {talkWords, fill, place, ago, icon} from './talk-words.js';
+import {folded, heldLine} from './talk-fold.js';
 import {forumWords, errorText as forumError, TAGS} from './forum-view.js';
 import {galleryHTML, bindGallery} from './forum-pictures.js';
 import {paragraphHTML, fitRuby} from './daily-view.js';
@@ -23,22 +24,6 @@ export function talkError(error, locale, { adult = false } = {}) {
   return Object.hasOwn(w, code) && /^[A-Z_]+$/.test(code) ? w[code] : forumError(error, locale);
 }
 
-/* 这一帖现在要不要先收着：'' 不收，'spoiler' 标了剧透，'ahead' 聊到的地方比你读到的远 */
-export function held(post, mine) {
-  if (post.author?.mine) return '';
-  const at = post.progress;
-  if (at && mine) {
-    if (mine.unit === 'done') return '';
-    if (at.unit === 'done') return 'ahead';
-    if (at.unit === mine.unit) return at.value > mine.value ? 'ahead' : '';
-  }
-  return post.spoiler ? 'spoiler' : '';
-}
-export function heldLine(post, mine, w) {
-  const why = held(post, mine);
-  if (why === 'ahead') return fill(w.foldMine, { at: place(post.progress, w), mine: place(mine, w) });
-  return post.progress ? fill(w.fold, { at: place(post.progress, w) }) : w.foldSpoiler;
-}
 /* 回复按楼排：回复某一楼的跟在那一楼下面，再回复它的也排在同一楼里 */
 export function floors(replies) {
   const byId = new Map(replies.map(reply => [reply.id, reply])), roots = [], under = new Map();
@@ -52,8 +37,8 @@ export function floors(replies) {
 }
 const paragraphs = (text, esc) => String(text || '').split(/\n{2,}/).map(part => `<p>${esc(part).replace(/\n/g, '<br>')}</p>`).join('');
 
-/* 这次打开程序期间记着：排序和筛选、点开过的折叠帖 */
-const memory = { sort: 'new', tag: '', lens: '', whole: false, opened: new Set() };
+/* 这次打开程序期间记着：排序和筛选、选了「全部」的作品、点开过的帖子 */
+const memory = { sort: 'new', tag: '', lens: '', whole: new Set(), opened: new Set() };
 
 export function createTalk(host, o) {
   const { api, locale, esc, toast, isCurrent = () => true } = o, w = talkWords(locale), f = forumWords(locale);
@@ -79,7 +64,8 @@ export function createTalk(host, o) {
   const badges = item => `${item.tag && item.tag !== 'other' ? `<em>${f[item.tag]}</em>` : ''}${item.spoiler ? `<em>${w.spoiler}</em>` : ''}${item.adult ? `<em>${w.adult}</em>` : ''}`;
   const foldHTML = line => `<p class="tlk-fold">${icon('fold')}<span>${esc(line)}</span>${button('unfold', w.open)}</p>`;
   const mineFor = post => screen.name === 'work' ? mine : works[post.id]?.progress || null;
-  const closed = post => !memory.opened.has(post.id) && !(screen.name === 'work' && memory.whole) && !!held(post, mineFor(post));
+  const workKey = () => screen.id || screen.key || screen.title, whole = () => screen.name === 'work' && memory.whole.has(workKey());
+  const closed = post => !memory.opened.has(post.id) && folded(post, mineFor(post), whole());
 
   function postHTML(post) {
     const shut = closed(post), work = screen.name === 'work' ? null : works[post.id], title = work?.title || post.game;
@@ -139,7 +125,7 @@ export function createTalk(host, o) {
   function filters() {
     const box = host.querySelector('.tlk-filter'); if (!box) return;
     const sorts = segment('sort', [['new', w.latest], ['hot', w.hot]], memory.sort);
-    if (screen.name === 'work') { box.innerHTML = `${mine ? segment('whole', [['', w.upTo], ['1', w.whole]], memory.whole ? '1' : '') : ''}${sorts}${chips(['question', 'guide', 'share'])}`; return; }
+    if (screen.name === 'work') { box.innerHTML = `${mine ? segment('whole', [['', w.upTo], ['1', w.whole]], whole() ? '1' : '') : ''}${sorts}${chips(['question', 'guide', 'share'])}`; return; }
     box.innerHTML = `${sorts}${query ? '' : chips(TAGS)}${query ? '' : `<span class="tlk-lens">${[['follow', w.followed], ['saved', w.saved], ['mine', w.mine]].map(([id, label]) => `<button type="button" class="tlk-chip" data-tlk="lens" data-id="${id}" aria-pressed="${memory.lens === id}">${label}</button>`).join('')}${memory.lens === 'mine' ? button('hidden', w.hidden, 'class="tlk-chip"') : ''}</span>`}`;
   }
   /* 列表：换排序、分类只换这一块 */
@@ -256,15 +242,16 @@ export function createTalk(host, o) {
     write: el => compose({ panel: el.dataset.panel || '', work: workOf(), onDone: () => { if (screen.name === 'home') { memory.sort = 'new'; memory.tag = memory.lens = ''; filters(); } void load().then(rail); } }),
     sort: el => { memory.sort = el.dataset.id; filters(); void load().then(rail); },
     tag: el => { memory.tag = memory.tag === el.dataset.id ? '' : el.dataset.id; filters(); void load().then(rail); },
-    whole: el => { memory.whole = el.dataset.id === '1'; filters(); void load().then(rail); },
+    whole: el => { if (el.dataset.id === '1') memory.whole.add(workKey()); else memory.whole.delete(workKey()); filters(); void load().then(rail); },
     lens: el => { const set = () => { memory.lens = memory.lens === el.dataset.id ? '' : el.dataset.id; filters(); void load(); }; if (memory.lens === el.dataset.id) set(); else withLogin(set); },
     hidden: () => hiddenDialog(), more: el => { el.disabled = true; void load(turn, true).then(answer => { if (!answer) el.disabled = false; }); },
     retry: () => draw(), reload: () => load(), back: () => back(),
-    open: el => go({ name: 'thread', id: itemOf(el).id }),
+    /* 列表里已经展开的，进帖子也是展开的 */
+    open: el => { const { id } = itemOf(el); memory.opened.add(id); return go({ name: 'thread', id }); },
     unfold: el => { const { id, reply } = itemOf(el); memory.opened.add(reply || id); if (screen.name === 'thread') { void thread({ keep: true }); return; } const card = el.closest('.tlk-post'), slot = document.createElement('div'); slot.innerHTML = postHTML(posts.get(id)); const next = slot.firstElementChild; card.replaceWith(next); o.bindPeople?.(next, images); void dress(next); next.querySelector('.tlk-open')?.focus({ preventScroll: true }); },
     work: el => { const local = works[itemOf(el).id], post = posts.get(itemOf(el).id); go(el.dataset.title ? { name: 'work', key: el.dataset.key, id: el.dataset.id, title: el.dataset.title } : { name: 'work', key: local?.key || '', id: post?.work?.id || local?.id || '', type: post?.work?.type || local?.type, title: post?.game || local?.title || '' }); },
     library: () => { const key = screen.name === 'work' ? screen.key : works[screen.id]?.key; if (key) o.openWork?.(key); },
-    answer: el => { const { id, reply, item } = itemOf(el); if (screen.name !== 'thread') { go({ name: 'thread', id }); return; } withLogin(() => { aim(reply ? item : null); host.querySelector('[data-answer] textarea')?.focus(); }); },
+    answer: el => { const { id, reply, item } = itemOf(el); if (screen.name !== 'thread') { memory.opened.add(id); go({ name: 'thread', id }); return; } withLogin(() => { aim(reply ? item : null); host.querySelector('[data-answer] textarea')?.focus(); }); },
     'aim-off': () => aim(null),
     'compose-reply': el => { const box = host.querySelector('[data-answer] textarea'); compose({ panel: el.dataset.panel, reply: { id: screen.id, to: target, ...replyExtras() }, text: box.value, onDone: () => { void thread({ keep: true }); } }); },
     mark: el => attempt(async () => {
@@ -328,6 +315,14 @@ export function createTalk(host, o) {
   };
 }
 
+/* 按回车或点按钮才搜，打字时不问服务器；清空了就回到列表 */
+export function bindSearch(form, search) {
+  const box = form.querySelector('input'); let last = '';
+  const run = () => { const words = box.value.trim(); if (words === last) return; last = words; void search(words); };
+  form.onsubmit = event => { event.preventDefault(); run(); };
+  box.oninput = () => { if (!box.value.trim()) run(); };
+}
+
 /* 社区 › 交流 */
 let current = null;
 export async function mountTalk(pageElement, o, info, start) {
@@ -336,10 +331,8 @@ export async function mountTalk(pageElement, o, info, start) {
   if (sub) { sub.innerHTML = ''; sub.hidden = true; }
   const talk = current = createTalk(pageElement.querySelector('.lb-body'), { ...o, onScreen: screen => { if (tools) tools.hidden = screen.name === 'thread'; } });
   if (tools) {
-    tools.innerHTML = `<label class="tlk-search">${icon('search', 16)}<input type="search" maxlength="40" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" spellcheck="false"></label>`;
-    const box = tools.querySelector('input'); let timer = 0, last = '';
-    const run = () => { clearTimeout(timer); if (box.value.trim() === last) return; last = box.value.trim(); void talk.search(last); };
-    box.onkeydown = event => { if (event.key === 'Enter' && !event.isComposing) run(); }; box.oninput = () => { clearTimeout(timer); if (!box.value.trim()) run(); else timer = setTimeout(run, 700); };
+    tools.innerHTML = `<form class="tlk-search" role="search"><input type="search" maxlength="40" placeholder="${w.search}" aria-label="${w.search}" autocomplete="off" spellcheck="false"><button type="submit" aria-label="${w.searchGo}">${icon('search', 16)}</button></form>`;
+    bindSearch(tools.querySelector('form'), words => talk.search(words));
   }
   await talk.open(start, info);
 }
