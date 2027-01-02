@@ -82,7 +82,7 @@ function startCount(page, first, second, {clear = false, wait = 500} = {}) {
     assert.strictEqual(grow.shown, STAGES.at(-1), 'the whole sentence is on screen');
     assert.deepStrictEqual(grow.typedTwice, [], 'each character is typed once over the five stages');
     assert.deepStrictEqual(grow.lost, [], 'a shown character never hides again');
-    assert.deepStrictEqual(grow.starts, STAGES.map((s, i) => i ? [...STAGES[i - 1]].length : 0), 'each stage starts typing after the characters already shown');
+    assert.deepStrictEqual(grow.starts, STAGES.map((s, i) => i ? [...STAGES[i - 1]].length : 1 /* a new line has its first character at once */), 'each stage starts typing after the characters already shown');
     assert.ok(grow.order, 'the new piece appears after the shown ones');
     assert.deepStrictEqual(grow.requests, STAGES, 'every stage asks for its own whole-line translation');
     assert.strictEqual(grow.cn, CN.at(-1), 'the last translation is the whole sentence');
@@ -107,17 +107,17 @@ function startCount(page, first, second, {clear = false, wait = 500} = {}) {
     /* not growth: the box cleared in between */
     page = await open(browser);
     assert.strictEqual(await startCount(page, {hookSource:STAGES[0]}, {hookSource:STAGES[1]}, {clear:true}),
-      0, 'box cleared in between: a new line, typed from the start');
+      1, 'box cleared in between: a new line, typed from the start');
     await page.close();
     /* not growth: another speaker */
     page = await open(browser);
     assert.strictEqual(await startCount(page, captured('【皆守】' + STAGES[0]), captured('【由岐】' + STAGES[1])),
-      0, 'another speaker: a new line, typed from the start');
+      1, 'another speaker: a new line, typed from the start');
     await page.close();
     /* not growth: the line on screen was finished */
     page = await open(browser);
     assert.strictEqual(await startCount(page, {hookSource:'「そうか」'}, {hookSource:'「そうか」と彼は言った。'}, {wait:400}),
-      0, 'a finished line followed by one that starts with it: a new line');
+      1, 'a finished line followed by one that starts with it: a new line');
     await page.close();
     console.log('ok typewriter-growing');
   } finally { await browser.close(); }
