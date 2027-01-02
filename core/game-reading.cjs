@@ -34,6 +34,46 @@ function reusableGameReading(base, reading) {
   return part?.start === offset && part.end === offset + 1 && known.has(part.reading);
 }
 
+/* Is the reading made of how the word is written? Every kana stands for itself and every kanji takes one of its own readings (voiced at the
+   start, ending in っ: 出発 しゅっぱつ); a kanji the dictionary has no reading of takes any, when another kanji of the word fits. An author's gloss is not:
+   2027-01-02 WHITE ALBUM2（白色相簿2）, one line writes もの beside 春希, a name no dictionary lists. */
+const plainKana = s => String(s).normalize('NFD').replace(/[\u3099\u309a]/g, '').normalize('NFC');
+function spellsReading(base, reading) {
+  const dictionary = defaultReadingResolver(), chars = [...base], said = kanaOf(reading), dead = new Set();
+  const match = (i, at, known) => {
+    if (i === chars.length) return at === said.length && known;
+    const key = i + ' ' + at + ' ' + known; if (dead.has(key)) return false;
+    const char = chars[i], rest = said.slice(at); let ok = false;
+    if (!KANJI.test(char)) { const own = kanaOf(char); ok = rest.startsWith(own) && match(i + 1, at + own.length, known); }
+    else {
+      const readings = dictionary.attestedReadings(char === '々' && i ? chars[i - 1] : char);
+      if (readings?.size) {
+        for (const r of readings) {
+          const part = rest.slice(0, r.length); if (part.length !== r.length) continue;
+          const same = plainKana(part[0]) === plainKana(r[0]) && (part.slice(1) === r.slice(1) || r.length > 1 && /[つちくき]$/.test(r) && part.slice(1) === r.slice(1, -1) + 'っ');
+          if (same && match(i + 1, at + r.length, true)) { ok = true; break; }
+        }
+      } else for (let n = 1; n <= Math.min(5, rest.length) && !ok; n++) ok = match(i + 1, at + n, known);
+    }
+    if (!ok) dead.add(key);
+    return ok;
+  };
+  return match(0, 0, false);
+}
+/* May a reading the game printed on one line be used on another? Only when it is the word's real one: the name VNDB gives (or that name
+   with its long vowel written out), a reading the dictionary lists for the word, or one its kanji make. Otherwise it stays on the line that prints it. */
+const verdicts = new Map();
+function realReading(base, reading, names) {
+  const known = names?.get(base);
+  if (known) { const name = kanaOf(known), said = kanaOf(reading); return said === name || extendsNameReading(said, name); }
+  const key = base + '\0' + reading; let real = verdicts.get(key);
+  if (real === undefined) {
+    real = defaultReadingResolver().lookup(base).includes(kanaOf(reading)) || spellsReading(base, reading);
+    if (verdicts.size >= 6000) verdicts.clear(); verdicts.set(key, real);
+  }
+  return real;
+}
+
 /* base → reading for the words the whole script reads one way. rubyLines: one entry per script line, each null or [[base, reading], …]. */
 function scriptReadings(rubyLines) {
   const seen = new Map();
@@ -56,11 +96,7 @@ function readingsIn(text, { line = [], learned = {}, script = null } = {}, names
   const t = String(text || ''), out = [], taken = new Set();
   const add = (base, reading, source) => { if (typeof base !== 'string' || typeof reading !== 'string' || !base || !reading || taken.has(base) || !KANJI.test(base) || !t.includes(base)) return;
     // A figurative gloss on a name belongs to its own line, even if it is the only ruby in the script.
-    const known = names?.get(base);
-    if (source !== 'line' && known) {
-      const name = kanaOf(known), said = kanaOf(reading);
-      if (said !== name && !extendsNameReading(said, name)) return;
-    }
+    if (source !== 'line' && !realReading(base, reading, names)) return;
     taken.add(base); out.push([base, reading, source]);
   };
   const longest = list => [...list].sort((a, b) => [...b[0]].length - [...a[0]].length);
@@ -120,4 +156,4 @@ function unknownNames(tokens) {
   return tokens.map((t, i) => blank.has(i) ? { ...t, reading: '', guess: t.reading, pitch: [], lexeme: null, reading_ambiguous: true, readingSource: 'unknown-name' } : t);
 }
 
-module.exports = { reusableGameReading, scriptReadings, readingsIn, gameTokens, unknownNames };
+module.exports = { reusableGameReading, realReading, scriptReadings, readingsIn, gameTokens, unknownNames };

@@ -90,7 +90,9 @@ its owner in `/api/me`.
 `POST /api/auth/verify` and `/api/auth/password` with `client:"web"` open a **read-only** session: `scope:'read'`
 (column added by `0042_web_sessions.sql`), 30-day sliding life, device name `网页 · <browser>`. It may call
 `GET /api/me`, `GET /api/sync`, `GET /api/sync/:kind` and sign itself out; anything else answers
-`403 READ_ONLY_SESSION`. Its reads are limited by the `RL_SYNC_GET` rate-limit binding (60/min per account, no D1 row);
+`403 READ_ONLY_SESSION`. The same holds outside the account paths: the router refuses every request that is not a read
+(forum, leaderboard, avatar, banner, profile, follow, reports, seed credit), so a new endpoint is covered without its
+own check. Its reads are limited by the `RL_SYNC_GET` rate-limit binding (60/min per account, no D1 row);
 desktop sessions keep the D1 `acct` limit. The one write a website session may do is `POST /api/me/password` (2026-11-29), and only with `current` or `code`:
 the 10-minute shortcut is desktop only. CORS allows `megulit.com`, `www.megulit.com`, `cn.megulit.com` and exposes
 `x-megulit-token`, so the page keeps a rotated token. Without migration 0042 a website sign-in fails (never a full
