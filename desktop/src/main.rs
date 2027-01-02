@@ -392,7 +392,7 @@ async fn service(request: Value, state: State<'_, DesktopState>, _window: tauri:
     if update_keys { macos_reader::keys(&_window, &result); }
     // E215.9 (user: Anki's add-ons window never appeared): only the process that holds the foreground may hand it on,
     // and after the click that is MeguLit itself. So this window process brings Anki forward and presses Anki's own
-    // shortcut (Ctrl+Shift+A add-ons; on a deck overview O options, C custom study).
+    // shortcut (Ctrl+Shift+A add-ons; on a deck overview O options, C custom study; Y syncs, or asks for the AnkiWeb login).
     #[cfg(windows)]
     if anki_open {
         let shortcut = result.get("shortcut").and_then(|v| v.as_str()).unwrap_or("").to_string();
@@ -446,7 +446,7 @@ fn anki_focus(shortcut: &str) -> bool {
         std::thread::sleep(std::time::Duration::from_millis(250));
         if GetForegroundWindow() != window { return false; }
         let press = |keys: &[u8]| { for k in keys { keybd_event(*k, 0, 0, 0); } for k in keys.iter().rev() { keybd_event(*k, 0, 2, 0); } };
-        match shortcut { "addons" => press(&[0x11, 0x10, 0x41]), "options" => press(&[0x4F]), "custom" => press(&[0x43]), _ => {} }
+        match shortcut { "addons" => press(&[0x11, 0x10, 0x41]), "options" => press(&[0x4F]), "custom" => press(&[0x43]), "sync" => press(&[0x59]), _ => {} }
     }
     true
 }

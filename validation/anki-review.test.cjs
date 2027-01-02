@@ -78,9 +78,9 @@ test('grading the final card returns today count, next due, and deck total witho
  assert.deepEqual(await reviewer.grade({cardId:101,ease:3,operationId:'finish-101'}),done);
  assert.equal(calls.filter(c=>c.action==='guiAnswerCard').length,1);
  const html=reviewRest({locale:'zh',esc:String,kind:'rest',deck:done.deck,reviewed:done.reviewedToday??null,nextDue:done.nextDue,total:done.total??null});
- assert.match(html,/>15<\/b><span>张 · 今天复习过的卡/);
- assert.match(html,/下次到期 明天 · 5 张/);
- assert.match(html,/MeguLit · 牌组共 42 张/);
+ assert.match(html,/>15<\/b><span>张今天背过的卡/);
+ assert.match(html,/下次到期 明天<\/span><span>5 张/);
+ assert.match(html,/<span>MeguLit<\/span><span>牌组共 42 张<\/span>/);
 
  // Summary lookup failures after guiAnswerCard must never turn a succeeded rating into ANKI_RATING_UNCERTAIN.
  const db2=new DatabaseSync(':memory:');db2.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT)');t.after(()=>db2.close());

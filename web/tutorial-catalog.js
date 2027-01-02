@@ -453,15 +453,15 @@ export const TOPICS = [
     zh: ['什么是 Anki', '免费的记忆卡片软件：快忘的时候再给你看一遍。', [
       'Anki 按遗忘规律安排复习：记得牢的隔很久才出现，快忘的很快再出现，每天只刷到期的卡。',
       'MeguLit 把游戏里查过的词做成卡片：正面是词和那句台词，背面是读音、释义，还能带截图和配音。',
-      '不用 Anki 也行：MeguLit 自带「学习 → 复习」。想在手机上复习、和别的卡组一起管，就用 Anki。']],
+      '不用 Anki 也行：MeguLit 自带「学习 → 背词」。想在手机上复习、和别的卡组一起管，就用 Anki。']],
     en: ['What is Anki?', 'A free flashcard program that shows you a card again just before you would forget it.', [
       'Anki spaces reviews by how well you remember: cards you know come back much later, shaky ones soon, and each day you only see the cards that are due.',
       'MeguLit turns words you looked up in a game into cards: the word and its line on the front, reading and meaning on the back, with a screenshot and the voice if there is one.',
-      'You can do without it: MeguLit has its own Learn → Review. Use Anki to review on your phone or next to your other decks.']],
+      'You can do without it: MeguLit has its own Learn → Flashcards. Use Anki to review on your phone or next to your other decks.']],
     ja: ['Anki とは', '忘れかけたころにもう一度見せてくれる、無料の暗記カードソフトです。', [
       'Anki は覚え具合に合わせて復習の間隔を決めます。よく覚えたカードはしばらく出ず、怪しいカードはすぐまた出て、毎日は期限のカードだけを見ます。',
       'MeguLit はゲームで引いた単語をカードにします。表は単語と台詞、裏は読みと意味。スクショやボイスも付けられます。',
-      'Anki がなくても、MeguLit には「学習 → 復習」があります。スマホで復習したい、ほかのデッキと一緒に管理したいなら Anki を。']],
+      'Anki がなくても、MeguLit には「学習 → 暗記」があります。スマホで復習したい、ほかのデッキと一緒に管理したいなら Anki を。']],
   }),
   topic('anki-install', 'anki', { seconds: 40, keys: 'Anki 安装 下载 AnkiConnect 插件 2055492159 install add-on download インストール アドオン' }, [
     { demo: { scene: 'main', page: 'anki', focus: 'download' } },
@@ -529,27 +529,27 @@ export const TOPICS = [
       '一文ごとカードにするなら、文をドラッグしてから「Anki」。',
       '追加できないときは「Anki とつなぐ」を見て、Anki にエラーが出ていないか確認します。']],
   }),
-  topic('anki-review', 'anki', { seconds: 20, keys: '复习 刷卡 到期 每天 review due daily 復習 期限' }, [
+  topic('anki-review', 'anki', { seconds: 20, keys: '背词 复习 刷卡 到期 每天 review flashcards due daily 暗記 復習 期限' }, [
     { ...LEARN('review'), act: 'click', demo: { scene: 'main', page: 'learning', tab: 'review', focus: 'card' } },
     { ...LEARN('review'), demo: { scene: 'main', page: 'learning', tab: 'review', focus: 'settings' } },
     { demo: { scene: 'main', page: 'anki', focus: 'study' } },
     { demo: { scene: 'main', page: 'learning', tab: 'review', focus: 'count' } },
   ], {
-    zh: ['复习', '每天刷一会儿到期的卡，比一次加很多新卡有用。', [
-      '主界面「学习 → 复习」刷今天到期的卡；不开 Anki 也能复习。',
-      '右上角「Anki 设置」打开翻面自动播放，听着复习更快。',
+    zh: ['背词', '每天刷一会儿到期的卡，比一次加很多新词有用。', [
+      '主界面「学习 → 背词」刷今天到期的卡；不开 Anki 也能复习。',
+      '选好「翻面后播放」什么，听着背更快。',
       '在 Anki 里复习：点卡组的「学习」，按记得的程度点「重来 / 困难 / 良好 / 简单」。',
-      '每天 10 分钟就够，别一次加太多新卡。']],
-    en: ['Review', 'A few minutes on the due cards every day beats adding lots of new ones at once.', [
-      'Learn → Review in the main window goes through today’s due cards, with or without Anki.',
-      'Anki settings at the top right turns on audio when a card flips: reviewing by ear is quicker.',
+      '每天 10 分钟就够，别一次加太多新词。']],
+    en: ['Flashcards', 'A few minutes on the due cards every day beats adding lots of new words at once.', [
+      'Learn → Flashcards in the main window goes through today’s due cards, with or without Anki.',
+      '“Play after turning” picks what plays when a card flips: reviewing by ear is quicker.',
       'Reviewing in Anki: click Study on the deck and answer Again / Hard / Good / Easy by how well you knew it.',
-      'Ten minutes a day is plenty; do not add too many new cards at once.']],
-    ja: ['復習', '新しいカードを一度に増やすより、毎日少しずつ期限のカードを。', [
-      'メイン画面の「学習 → 復習」で今日のカードを復習します。Anki がなくても大丈夫です。',
-      '右上の「Anki 設定」で裏返したとき自動再生をオンにすると、耳で速く復習できます。',
+      'Ten minutes a day is plenty; do not add too many new words at once.']],
+    ja: ['暗記', '新しいカードを一度に増やすより、毎日少しずつ期限のカードを。', [
+      'メイン画面の「学習 → 暗記」で今日のカードを復習します。Anki がなくても大丈夫です。',
+      '「裏面で再生」するものを選ぶと、耳で速く復習できます。',
       'Anki で復習するなら、デッキの「勉強する」を押し、覚え具合で「もう一度 / 難しい / 正解 / 簡単」を選びます。',
-      '1 日 10 分で十分。新しいカードを一度に入れすぎないこと。']],
+      '1 日 10 分で十分。新しい単語を一度に入れすぎないこと。']],
   }),
 
   /* ---------- 学习 ---------- */

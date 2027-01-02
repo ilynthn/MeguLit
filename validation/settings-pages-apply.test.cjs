@@ -52,7 +52,7 @@ test('复习, 阅读历史, Anki and 游戏库 are grouped, much shorter, and ev
  const limits={study:40,reader:40,anki:220,library:340};
  for(const [id,limit] of Object.entries(limits))assert.ok(pages[id].scroll<=limit,`${id} scrolls ${pages[id].scroll} px, expected at most ${limit}: ${JSON.stringify(pages)}`);
  assert.deepEqual(Object.fromEntries(Object.entries(pages).map(([id,p])=>[id,[p.groups,p.stage]])),{
-  study:[[],true],reader:[['保存','对话记录的样子'],true],anki:[['连接 Anki','存进哪个单词本','卡片带什么'],true],library:[['去哪找游戏','库里显示什么','帮 MeguLit 改进适配'],true]});
+  study:[[],true],reader:[['保存','对话记录的样子'],true],anki:[['连接 Anki','存进哪个单词本','卡片带什么','背词时'],true],library:[['去哪找游戏','库里显示什么','帮 MeguLit 改进适配'],true]});
  /* every setting of these pages comes up in the search and, picked, is shown on its page */
  const list=fields.filter(f=>SCOPES.includes(f.scope)&&!HIDDEN.has(f.key)&&!/^leaderboard/.test(f.key)).map(f=>[f.key,f.label.zh]);
  const missing=await browser.evaluate(`(async()=>{const out=[];for(const [key,label] of ${JSON.stringify(list)}){__quiet();const s=document.querySelector('.settings-search');s.value=label;s.dispatchEvent(new Event('input'));

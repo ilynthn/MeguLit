@@ -5,6 +5,7 @@
    - the install folder (with "keep data": data\ minus caches, secrets\ and Anki\ stay where they are, next to a note);
    - what it changed in game folders, undone with the same code the app uses (patch swap back to the patch, Japanese
      restore / import backups put back, DirectPlay / .NET config files from .megulit-compat.json removed or restored);
+   - the memory-curve add-on it put into Anki's add-on folder;
    - its shortcuts (only .lnk files that point into this install), the Apps & features entry, registry values keyed by
      this install's own paths (compatibility mode, MUI cache, Program Compatibility Assistant), Tauri's per-user folders
      named after the app id, and megulit-* temp folders.
@@ -27,7 +28,7 @@ const DATA_CACHES=['cache','cg-cache','voice-cache','vocal-sep','diagnostics','h
 const KEEP_TOP=['data','secrets','anki'];
 /* temp names the app itself creates (anki-process, bluebook, CX key cache, Unity voice); megulit-* folders made by
    the test suite or release script are not the app's and stay */
-const TEMP_NAMES=/^megulit-(?:anki-|ankiconnect-|anki-hidden.txt$|cx|unity-voice)/i;
+const TEMP_NAMES=/^megulit-(?:anki-|curve-|ankiconnect-|anki-hidden.txt$|cx|unity-voice)/i;
 const LEFTOVER=/\.megulit-(?:tmp|new|stage-[0-9a-f-]{8,})$/i;
 
 const norm=p=>path.resolve(String(p||'')).replace(/[\\/]+$/,'').toLowerCase();
@@ -103,8 +104,14 @@ function shortcutPlan(root,env,readShortcuts){
  const info=readShortcuts(files)||{};
  return files.filter(f=>{const s=info[f]||{};return [s.target,s.workdir].some(p=>p&&inside(p,root))||String(s.args||'').toLowerCase().includes(norm(root));});
 }
+/* the add-on MeguLit put into Anki for the memory curve (anki-curve.cjs), and no other add-on */
+function ankiAddons(root,env){
+ const {installed,KEY}=require('./anki-curve.cjs'),file=path.join(root,'data','megulit.sqlite');let places=[],db;
+ if(exists(file))try{const {DatabaseSync}=require('node:sqlite');db=new DatabaseSync(file,{readOnly:true});places=JSON.parse(db.prepare('SELECT value FROM meta WHERE key=?').get(KEY)?.value||'{}').places||[];}catch{}finally{try{db&&db.close();}catch{}}
+ return installed(env.appData,places);
+}
 function externalPlan(root,env){
- const out=[];
+ const out=ankiAddons(root,env).map(p=>({path:p,what:'anki-addon'}));
  for(const base of [env.localAppData,env.appData].filter(Boolean)){const f=path.join(base,APP_ID);if(exists(f))out.push({path:f,what:'app-data'});const w=path.join(base,'MeguLit.exe.WebView2');if(exists(w))out.push({path:w,what:'webview'});}
  if(env.temp)for(const n of list(env.temp))if(TEMP_NAMES.test(n)&&!inside(path.join(env.temp,n),root))out.push({path:path.join(env.temp,n),what:'temp'});
  return out;

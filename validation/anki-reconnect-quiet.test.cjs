@@ -101,7 +101,7 @@ test('复习 tab: 重新连接 loads the review in place, or shows the reason',{
  const press=async(code)=>{await browser.evaluate(`__ctrl.reconnect=${JSON.stringify(code)};document.querySelector('#review-content [data-reconnect]').click()`);};
  const seen=async()=>browser.evaluate(`({reason:document.querySelector('#review-content [data-anki-reason]')?.textContent||'',button:document.querySelector('#review-content [data-reconnect]')?.textContent||'',
   fix:!!document.querySelector('#review-content [data-connect]'),decks:!!document.querySelector('#review-content .anki-hud,#review-content [data-start]'),tabs:document.querySelectorAll('#main>.tabs [data-tab]').length,sources:!!document.querySelector('[data-review-source="local"]')})`);
- assert.equal((await seen()).button,'重新连接 Anki');
+ assert.equal((await seen()).button,'连接 Anki');
  for(const [code,pattern] of [['ANKI_EXECUTABLE_MISSING',/没有找到 Anki/],['ANKI_CONNECT_MISSING',/AnkiConnect 插件/],['ANKI_PORT_TAKEN',/端口被其他程序占用/],['ANKI_RECONNECT_TIMEOUT',/10 秒/]]){
   await press(code);
   await until(`(document.querySelector('#review-content [data-anki-reason]')?.textContent||'').length>0&&!document.querySelector('#review-content [data-reconnect][aria-busy]')&&__ctrl.reconnect===${JSON.stringify(code)}&&/${pattern.source}/.test(document.querySelector('#review-content [data-anki-reason]').textContent)`,code);
