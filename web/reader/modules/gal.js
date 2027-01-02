@@ -377,7 +377,7 @@
     if(page.length)return page;
     const one=document.querySelector('.sentence-text');return one?[one]:[];
   }
-  const RUBY_FLAT=.7; // how flat a reading gets before it becomes smaller
+  const RUBY_FLAT=.7,RUBY_STOOD_FLAT=.45; // how flat a reading gets before it becomes smaller; one that stands already keeps its size longer
   function paint(tokens,sentence=document.querySelector('.sentence-text'),all=true) {
     if(!sentence){if(all)clearRuby();return;}
     sentence.classList.toggle('megulit-furigana',!!preferences.furigana);
@@ -507,6 +507,10 @@
        known ends where it ends; over a spoken line with none told, the name keeps half a character off the line (the games of the cloud
        runs of 2026-12-25, four engines: 0.5 to 0.7) */
     const nameEdge=(glyph,high,em)=>bridge.placedNameAbove?.(glyph.top,glyph.height)??(/^\s*[「『（(“"]/.test(sourceText(sentence))?high-em*.5:-Infinity);
+    /* 2027-01-02 (S01, S17, S34 of the cloud's games, nobody calibrated them): a reading keeps the size it came with while its sentence stands. What is over
+       the row is often known only later (read off the picture, 0.3 s after the line), and the reading went from 12.7 to 8.6 px under the player's eyes:
+       it gets flatter instead. Half a character left for a name nobody told of is a guess: it made readings 3 % smaller, and no guess does */
+    const typedRows=placed&&window.MeguLitProfile?.get?.('page.rowsAsTyped',false)===true;
     let kanji=null,kana=null;
     for(const node of bases){
       if(fitted&&standing&&!node.__megulitOrigin)continue;
@@ -524,7 +528,7 @@
       const rowIndex=rows.length?rowOf(glyph):0,previous=rows[rowIndex-1];
       // Keep the Y offset independent of line height and constrain it to the space between the outlined glyphs.
       const space=previous?(boxTop-previous.bottom)/scaleY:Infinity;
-      let font=Math.max(6,baseFont*preferences.rubyScale),flat=1;
+      let font=Math.max(6,baseFont*preferences.rubyScale),flat=1;const full=font,stoodSize=typedRows&&first.__megulitRubySize,stood=stoodSize&&stoodSize.reading===reading&&stoodSize.full===full&&Math.abs(stoodSize.top-glyph.top)<.5&&Math.abs(stoodSize.height-glyph.height)<.5?stoodSize.size:0;
       const maxLift=Math.max(minGap,space-minGap-font);
       /* 影视字幕（video-host.js）：注音贴着字，行距由字幕自己定；用户调过的高低照样加在上面 */
       const rest=bridge.subtitleRubyRest?bridge.subtitleRubyRest(baseFont):Math.min(Math.max(minGap+travel,baseFont*.22),maxLift);
@@ -569,8 +573,9 @@
         const free=above>=edge?Math.max(em*.06,Math.min(room*.2,room-6)):1;
         if(!gives&&row!=null&&row>=edge&&room>0&&inkTop<row)gives=true;
         if (gives && Number.isFinite(low) && inkTop < low + free*.75) {
-          const share=Math.max(0,Math.min(1,(room-free)/tall)),size=share<RUBY_FLAT?Math.max(Math.min(font,8),font*share/RUBY_FLAT):font;
-          flat=Math.max(.5,Math.min(1,share*font/size));font=size;
+          const share=Math.max(0,Math.min(1,(room-free)/tall)),guessed=typedRows&&row==null&&!previous&&bridge.placedNameAbove?.(glyph.top,glyph.height)==null,least=stood||guessed?RUBY_STOOD_FLAT:RUBY_FLAT,most=stood||font;
+          const size=share*font<most*least?Math.min(most,Math.max(Math.min(font,8),font*share/least)):most;
+          flat=Math.max(least===RUBY_FLAT?.5:RUBY_STOOD_FLAT,Math.min(1,share*font/size));font=size;
           const left=Math.max(Math.min(em*.06,free),(room-tall*share)*(above>=edge?.25:.5));
           lift=(boxTop-high+left)/scaleY-(.5-kana.down)*font*flat;
           /* nothing is shown over the game's picture: under its upper edge a reading comes down to it, 6 px high at least, even where the room is less */
@@ -581,6 +586,7 @@
       const rowX=(Number(String(preferences.rubyRowOffsetsX||'').split(',')[rowIndex])||0)*(parseFloat(root.getPropertyValue('--megulit-ruby-unit'))||1);
       node.style.setProperty('--megulit-ruby-row-x',rowX+'px');
       node.style.setProperty('--megulit-ruby-lift',lift+'px');
+      if(stood&&font>stood)font=stood;if(typedRows)first.__megulitRubySize={reading,full,size:font,top:glyph.top,height:glyph.height};
       canvas.font=font+'px '+family;
       items.push({node,gives,reading,left:rect.left+(offset+rowX)*scale,right:rect.right+(offset+rowX-trailing)*scale,
         top:glyph.top,height:glyph.height,scaleY,boxTop,lift,font,flat,width:(canvas.measureText(reading).width+([...reading].length-1)*spacing*font)*scale,
