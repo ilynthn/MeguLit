@@ -119,7 +119,8 @@ try{
   close:()=>b.closeLocalSelection?.(),
   isOpen:()=>!!document.querySelector('.megulit-selection-card'),
   menuOpen:()=>!!floatingMenu(),
-  closeMenu:()=>{if(floatingMenu())b.toggleGalMenu?.();},
+  /* 直接说关，不走「开关」：那边 180 毫秒内的第二下不算，刚打开就按 Esc 会没反应 */
+  closeMenu:()=>{floatingMenu()?.dispatchEvent(new Event('cancel',{cancelable:true}));},
   /* 阅读菜单里的「点读设置」（书页上没有胶囊时的入口）：打开设置面板的那一页；已经停在那一页就收起，和胶囊上的按钮一样 */
   openMenu:key=>{const d=document.querySelector('.megulit-cn-dialog[open]');if(d){if(d.dataset.menuTab===key){b.toggleGalMenu?.();return;}d.querySelector('.megulit-menu-tabs [data-menu-key="'+key+'"]')?.click();return;}
    try{localStorage.setItem(window.__megulitReaderHost.menu.key,key);}catch{}b.toggleGalMenu?.();},

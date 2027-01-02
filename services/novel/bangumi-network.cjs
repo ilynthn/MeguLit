@@ -24,7 +24,7 @@ function backupPath(url, init, relaySearch) {
   return '';
 }
 
-async function routedFetch(root, fetcher, input, init = {}, { relaySearch = false } = {}) {
+async function routedFetch(root, fetcher, input, init = {}, { relaySearch = false, direct = false, timeout = 0 } = {}) {
   const url = new URL(input);
   // Resolve lazily because the source imports the novel metadata service.
   const bookSite = require('./source/book-site.cjs');
@@ -43,15 +43,15 @@ async function routedFetch(root, fetcher, input, init = {}, { relaySearch = fals
   }
   for (const proxy of proxies) {
     const result = await attempt(async () => {
-      if (!proxy) return fetcher(url.href, { ...init, headers, signal: signal(3500) });
-      const response = await bookSite.requestStream(url.href, proxy, { body: init.body, headers, timeout: 4500, signal: init.signal });
+      if (!proxy) return fetcher(url.href, { ...init, headers, signal: signal(timeout || 3500) });
+      const response = await bookSite.requestStream(url.href, proxy, { body: init.body, headers, timeout: timeout || 4500, signal: init.signal });
       const noBody = [204, 205, 304].includes(response.statusCode);
       if (noBody) response.resume();
       return new Response(noBody ? null : Readable.toWeb(response), { status: response.statusCode, headers: response.headers });
     }, true);
     if (result) return result;
   }
-  const route = backupPath(url, init, relaySearch);
+  const route = direct ? '' : backupPath(url, init, relaySearch);
   for (const address of route ? endpoints(root, route) : []) {
     const result = await attempt(() => fetcher(address, { headers: { 'User-Agent': userAgent }, signal: signal(4500), redirect: 'error' }));
     if (result) return result;

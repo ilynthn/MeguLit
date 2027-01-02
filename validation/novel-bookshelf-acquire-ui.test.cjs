@@ -219,14 +219,14 @@ test('each failure reason shows its own explanation and next steps', async () =>
   assert.deepEqual(copies.zh.find(copy => copy.reason === 'disk_full').actions.map(action => action.id), ['space', 'retry']);
 
   await searchFor('关于我转生变成史莱姆这档事');
-  const panels = await page.$$eval('[data-nv-us-fails] [data-nv-fail]', nodes => nodes.map(node => ({ reason: node.dataset.nvFail, text: node.textContent.replace(/\s+/g, ' '),
+  const panels = await page.$$eval('[data-nv-us-fails] [data-nv-fail]', nodes => nodes.map(node => ({ reason: node.dataset.nvFail, text: node.textContent.replace(/\s+/g, ' '), help: (n => n.title || n.dataset.tooltip || '')(node.querySelector('.nv-fail-why')),
     actions: [...node.querySelectorAll('[data-nv-fail-action]')].map(button => button.dataset.nvFailAction) })));
   const byReason = Object.fromEntries(panels.map(panel => [panel.reason, panel]));
-  assert.match(byReason.needs_proxy.text, /青空文庫：需要网络环境/);
-  assert.deepEqual(byReason.needs_proxy.actions, ['network'], 'a search failure offers no "other source" button');
+  assert.match(byReason.needs_proxy.text, /青空文庫\s*需要网络环境/);
+  assert.deepEqual(byReason.needs_proxy.actions, ['retry', 'network'], 'a search failure offers no "other source" button');
   assert.match(byReason.disk_full.text, /磁盘空间不够/);
-  assert.deepEqual(byReason.disk_full.actions, ['space', 'retry']);
-  assert.match(byReason.unknown.text, /1131267542/);
+  assert.deepEqual(byReason.disk_full.actions, ['retry', 'space']);
+  assert.match(byReason.unknown.help, /1131267542/, 'what to do next is in the hover text');
 
   await page.click('[data-nv-fail="needs_proxy"] [data-nv-fail-action="network"]');
   assert.deepEqual(await page.evaluate(() => window.calls.filter(([action]) => action === 'settings')), [['settings', 'novel-sources']], 'check network opens the source settings');

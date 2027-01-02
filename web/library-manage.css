@@ -50,8 +50,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   grid-column: 1; grid-row: 1; position: relative; z-index: 2; min-height: 0; display: flex; flex-direction: column;
   background: color-mix(in srgb, var(--lm-side-bg) 54%, transparent); box-shadow: inset -1px 0 0 var(--mgc-line-soft, rgba(240,229,218,.07)); }
 .lm-side-hidden .lm-side { display: none; }
-/* 左栏 v3：主页一行（右边是收起左栏），下面类型下拉 + 两颗开关，再下面搜索，然后是可折叠的分组。
-   主页一格和下面的类型下拉同一套：同宽、同高 32、同样的左缩进、16px 图标、14px 字、玻璃底和悬停；右边两格宽的位置里，收起按钮对齐下面最右那颗开关（学 Steam 左栏主页框）。 */
+/* 左栏：主页一行（右边两颗开关和收起左栏），下面分区切换，再下面搜索，然后是可折叠的分组。
+   2027-01-02：下拉换成一直看得见的分区切换，占满一行；时钟、只看已安装挪到主页右边。 */
 .lm-side-top { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 12px 0; }
 .lm-home { appearance: none; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px 0 12px; box-sizing: border-box; text-align: start;
   border: 1px solid var(--mgc-glass-line, rgba(240,229,218,.14)); border-radius: 8px; color: var(--mgc-ink-2); background: var(--mgc-glass, rgba(255,255,255,.06));
@@ -62,25 +62,14 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-home[aria-current] { color: var(--mgc-ink); }
 .lm-home[aria-current] .icon { color: var(--lm-gold); }
 .lm-home:focus-visible { outline: 1px solid var(--lm-gold); outline-offset: -1px; }
-.lm-side-end { flex: none; display: flex; justify-content: flex-end; width: 68px; }
+.lm-side-end { flex: none; display: flex; justify-content: flex-end; gap: 4px; }
 @media (prefers-reduced-motion: reduce) { .lm-home { transition: none; } }
-/* 类型和时钟并排；下一行给现有 #game-search 留位。 */
+/* 分区切换一行；下一行给现有 #game-search 留位。 */
 .lm-side-scope { flex: none; display: flex; align-items: center; gap: 4px; padding: 8px 12px 8px; }
 .lm-side-search { flex: none; height: 48px; }
-.lm-scope {
-  appearance: none; flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  min-width: 0; height: 32px; padding: 0 8px 0 12px; border-radius: 8px; border: 1px solid var(--mgc-glass-line, rgba(240,229,218,.14));
-  background: var(--mgc-glass, rgba(255,255,255,.06)); color: var(--mgc-ink);
-  font: 400 14px/20px var(--mgc-ui, inherit); text-align: left; cursor: pointer;
-}
-.lm-scope span { flex: 1; }
-.lm-scope small { flex: none; font: 400 12px/16px var(--mgc-ui, inherit); color: var(--mgc-ink-3); font-variant-numeric: tabular-nums; }
-.lm-scope span, .lm-toolbar h2 span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lm-scope .icon { flex: none; width: 16px; height: 16px; color: var(--mgc-ink-2); }
-.lm-scope[aria-expanded="true"] .icon { transform: rotate(180deg); }
-.lm-scope:is(:hover, [aria-expanded="true"]) { background: var(--mgc-glass-hot); }
-.lm-scope:focus-visible, .lm-icon.lm-flat:focus-visible { outline: 1px solid var(--lm-gold); outline-offset: -1px; }
-.lm-side-scope .lm-icon.lm-flat[aria-pressed="true"] { color: var(--lm-gold); background: color-mix(in srgb, var(--lm-gold) 14%, transparent); }
+.lm-toolbar h2 span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lm-icon.lm-flat:focus-visible { outline: 1px solid var(--lm-gold); outline-offset: -1px; }
+.lm-side-end .lm-icon.lm-flat[aria-pressed="true"] { color: var(--lm-gold); background: color-mix(in srgb, var(--lm-gold) 14%, transparent); }
 /* 选中的筛选条件：在列表上方，看得见、点一下去掉 */
 .lm-chips.lm-side-chips { flex: none; margin: 0; padding: 0 12px 8px; gap: 4px; max-height: 120px; overflow-y: auto; }
 .lm-side-chips .lm-chip { max-width: 100%; overflow: hidden; }
@@ -236,6 +225,82 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-meter { display: block; height: 2px; margin-top: 8px; border-radius: 1px; background: color-mix(in srgb, var(--mgc-ink, #f0e5da) 14%, transparent); overflow: hidden; }
 .lm-meter i { display: block; height: 100%; background: var(--lm-gold); }
 
+/* ── 分区切换：全部 / 游戏 / 小说 / 漫画 / 影视，左栏顶上一直在，选中的是浅底，没有下划线 ── */
+.lm-sections { flex: 1; min-width: 0; display: flex; gap: 4px; container-type: inline-size; }
+.lm-sections button { appearance: none; flex: 1 1 auto; min-width: 0; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--mgc-ink-2);
+  font: 500 14px/20px var(--nav-sans); text-align: center; white-space: nowrap; cursor: pointer; transition: background-color 160ms ease, color 160ms ease; }
+.lm-sections button:hover { color: var(--mgc-ink); background: color-mix(in srgb, var(--mgc-ink) 6%, transparent); }
+.lm-sections button[aria-checked="true"] { color: var(--mgc-ink); background: color-mix(in srgb, var(--mgc-ink) 14%, transparent); }
+.lm-sections button:focus-visible { outline: 1px solid var(--lm-gold); outline-offset: -1px; }
+@container (max-width: 260px) { .lm-sections button { font-size: 12px; } }
+/* 换分区时主区淡进来 */
+.lm-main.is-entering { animation: lm-section 200ms ease both; }
+@keyframes lm-section { from { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .lm-main.is-entering { animation: none; } .lm-sections button { transition: none; } }
+
+/* ── 大卡的几种内容：小说的一张纸、漫画的跨页、影视停下的那一帧。高度和原来的大卡一样 ── */
+.lm-hero.is-reading .lm-recent.is-featured { width: max(640px, calc(var(--lm-shelf-h) * 3.3)); }
+.lm-hero.is-reading .lbv-paper { position: absolute; inset: 0 0 0 auto; z-index: 1; width: 40%; }
+/* 只有一句章名的窄一点，字和纸才相称 */
+.lm-hero.is-reading .lbv-paper.is-chapter { width: calc(var(--lm-shelf-h) * .72); }
+.lm-hero.is-reading:has(> .lm-recent > .lbv-paper.is-chapter) .lm-recent-body { max-width: none; margin-right: calc(var(--lm-shelf-h) * .72); }
+.lm-hero.is-reading .lbv-spread { position: absolute; inset: 0 0 0 auto; z-index: 1; height: 100%; }
+.lm-hero.is-reading .lm-recent-body { max-width: calc(60% - var(--lm-shelf-h) * 5 / 7); box-sizing: border-box; padding: 24px 24px 72px 28px; }
+.lm-hero.is-comic .lm-recent-body { max-width: calc(100% - var(--lm-shelf-h) * 2.15); }
+.lm-hero:is(.is-reading, .has-still) .lm-recent-body strong { font: 700 22px/28px var(--nav-sans); letter-spacing: 0; }
+.lm-hero-at { display: block; margin-top: 12px; color: var(--mgc-ink-2, #b8a69a); font: 400 14px/20px var(--nav-sans); font-variant-numeric: tabular-nums; }
+.lm-hero.is-reading .lm-meter, .lm-hero.is-video .lm-meter { flex: none; }
+.lm-meter.is-rtl { direction: rtl; }
+.lm-hero.is-video.has-still .lm-recent.is-featured { width: max(640px, calc(var(--lm-shelf-h) * 3.5)); background: #120d0f; }
+.lm-hero-frame { position: absolute; inset: 0 0 0 auto; z-index: 1; width: calc(var(--lm-shelf-h) * 16 / 9); overflow: hidden; }
+.lm-hero-frame img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.lm-hero-line { position: absolute; inset: auto 0 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 40px 16px 12px; background: linear-gradient(to top, rgb(0 0 0 / .72), transparent); color: #fff; text-align: center; }
+.lm-hero-line b { font: 600 17px/24px var(--nav-sans); text-wrap: balance; }
+.lm-hero-line small { font: 400 14px/20px var(--nav-sans); color: rgb(255 255 255 / .84); }
+.lm-hero.has-still .lm-recent-body { max-width: calc(100% - var(--lm-shelf-h) * (16 / 9 + 5 / 7)); box-sizing: border-box; padding: 24px 16px 72px 28px; }
+.lm-hero.has-still .lm-recent-body strong { color: #fff; -webkit-line-clamp: 3; }
+.lm-hero.has-still .lm-hero-at { color: rgb(255 255 255 / .72); }
+.lm-hero.has-still .lm-hero-acts { flex-wrap: wrap; max-width: calc(100% - var(--lm-shelf-h) * (16 / 9 + 5 / 7) - 36px); }
+.lm-hero.has-still .lm-hero-btn { padding: 0 12px; }
+.lm-hero-why { margin-top: 8px; color: var(--mgc-ink-2, #b8a69a); font: 400 14px/20px var(--nav-sans); }
+
+/* 推荐：和货架上别的封面同高，片名和理由一直写在下沿 */
+.lm-recommend { position: absolute; z-index: 2; inset: auto 0 0; display: flex; flex-direction: column; gap: 4px; padding: 48px 12px 12px; border-radius: 0 0 6px 6px; background: linear-gradient(to top, rgb(0 0 0 / .88) 40%, transparent); color: #f6ede4; }
+.lm-recommend b { font: 600 14px/20px var(--nav-sans); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lm-recommend small { color: rgb(255 255 255 / .8); font: 400 12px/16px var(--nav-sans); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lm-more .lm-meta { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; height: auto; white-space: normal; }
+.lm-another.lm-another { height: 32px; min-height: 32px; padding: 0 16px; font: 500 14px/20px var(--nav-sans); }
+
+/* 影视的一排：种类、语言在左，贴链接和打开在右；翻来源的目录时别的都收起来 */
+.lm-video-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin: 0 0 24px; }
+.lm-video-bar .mg-seg > button { font: 500 14px/20px var(--nav-sans) !important; }
+.lm-video-bar .mg-seg > button[aria-pressed="true"] { color: var(--mgc-ink); background: color-mix(in srgb, var(--mgc-ink) 14%, transparent); }
+.lm-video-bar > .vh-slot, .lm-video-bar .vh.is-compact, .lm-video-bar .vh.is-compact > .vh-home:not([hidden]) { display: contents; }
+.lm-video-bar .vh-start { flex: 1 1 440px; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 0; }
+.lm-video-bar .vh .vh-paste { flex: 1 1 176px; min-width: 0; max-width: 320px; }
+.lm-video-bar .vh .vh-paste input[type=text] { height: 36px; padding: 0 84px 0 16px; }
+.lm-video-bar .vh .vh-paste .mg-btn-primary.mg-btn-primary { height: 28px !important; min-height: 28px !important; min-width: 64px; padding: 0 12px; }
+.lm-video-bar .vh-servers { margin-left: 0; }
+.lm-video-bar :is(.vh-error, .vh-lists, .vh-browse) { flex: 1 1 100%; margin: 0; }
+.lm-video-bar .vh-lists:empty { display: none; }
+.lm-video-bar .vh-hint, .lm-video-bar .vh-foot { margin: 0; }
+.lm-main.is-browsing > :not(.lm-video-bar), .lm-main.is-browsing .lm-video-bar > .mg-seg { display: none; }
+
+/* 榜单：一排海报，名次写在片名前面 */
+.lm-charts { margin: 48px 0 0; }
+.lm-charts > header { gap: 24px; margin: 0 0 16px; }
+.lm-charts h2 { margin: 0; }
+.lm-chart-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--lm-cover, 152px), 1fr)); gap: 24px var(--lm-gutter); }
+.lm-rank { margin-right: 8px; color: var(--lm-gold); font-style: normal; font-variant-numeric: tabular-nums; }
+.vh-dialog.is-about { width: min(640px, calc(100vw - 48px)); }
+.lm-about { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 24px; }
+.lm-about .lm-cover { align-self: start; aspect-ratio: 5 / 7; }
+.lm-about .lm-cover img { width: 100%; height: 100%; object-fit: cover; border-radius: 6px; }
+.lm-about > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.lm-about .lm-hero-at { margin: 0; }
+.lm-about p.lm-about-text { max-height: 240px; overflow: auto; white-space: pre-line; color: var(--mgc-ink); font: 400 14px/24px var(--nav-sans); }
+.lm-about > div > p:not(.lm-about-text) { font: 400 14px/20px var(--nav-sans); }
+
 /* ── 全部：标题 + 一行看得懂的控件（排序、分组、网格 / 列表、封面大小） ── */
 .lm-toolbar { margin: 0 0 16px; flex-wrap: wrap; row-gap: 8px; }
 .lm-tools { margin-left: auto; max-width: 100%; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 12px; }
@@ -278,6 +343,7 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-online .lo-toggle strong { font-size: 14px; letter-spacing: inherit; }
 .lm-online .lo-status { font: 500 12px/16px var(--mgc-ui, inherit); color: var(--mgc-ink-3); letter-spacing: 0; }
 .lm-online .lo-panel .lo-all { height: 28px !important; margin-inline-start: auto !important; }
+.lm-online .lo-panel .lo-all + .lo-all { margin-inline-start: 0 !important; }
 .lm-online .lo-body { gap: 16px; padding: 0; }
 .lm-online .lo-panel .ag-groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 296px), 1fr)); grid-auto-rows: auto; gap: 24px 32px; }
 .lm-online .ag-group { align-self: start; align-content: start; grid-template-rows: auto; gap: 4px; padding: 0; border: 0; border-radius: 0; background: none; overflow: visible; }
@@ -289,11 +355,12 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
 .lm-online .lo-body[data-books] { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px 32px; }
 .lm-online .lo-panel:not([data-open]) .lo-body { display: none; }
 .lm-online .lo-body[data-books]:not([data-games]) .ag-results { grid-column: 1 / -1; order: 1; }
-.lm-online .lo-body:not([data-games]) .nv-usearch, .lm-online .lo-stores, .lm-online .lo-credit, .lm-online .lo-fails { grid-column: 1 / -1; }
+.lm-online .lo-body:not([data-games]) .nv-usearch, .lm-online .lo-stores, .lm-online .lo-credit, .lm-online .lo-fails, .lm-online .lo-body .lo-media { grid-column: 1 / -1; }
+.lm-online .lo-body .lo-media, .lm-online .lo-body[data-books] .lo-media.ag-results { order: -1; }
 .lm-online .lo-credit { order: 2; }
 .lm-online .nv-usearch { max-width: none; padding: 0; margin: 0; gap: 8px; align-content: start; }
 .lm-online .nv-usearch[hidden] { display: none; }
-.lm-online .nv-usearch::before, .lm-online .lo-body[data-games] .ag-results::before { content: attr(data-label); display: block; font: 600 17px/24px var(--nav-sans); color: var(--mgc-ink); }
+.lm-online .nv-usearch::before, .lm-online .lo-body .lo-media.ag-results::before, .lm-online .lo-body[data-games] .ag-results::before { content: attr(data-label); display: block; font: 600 17px/24px var(--nav-sans); color: var(--mgc-ink); }
 .lm-online .ag-results { min-width: 0; align-content: start; }
 .lm-online .lo-body .lo-stores .ag-results::before { content: none; }
 .lm-online .nv-us-groups { display: grid; gap: 0; min-width: 0; }
@@ -452,10 +519,8 @@ html[data-theme=light]:not(#u):not(#v):not(#w):not(#x):not(#y):not(#z) body .mai
   .main.field-manage { --lm-side-w: clamp(200px, 32%, 240px); }
   .main.field-manage.lm-side-off { --lm-side-w: 0px; }
   .lm-resize { display: none; }
-  /* 2026-12-31 the 200px column: the type's own name before its icon and count (「全部」 was cut to 「全.」) */
-  .lm-side-scope { padding-inline: 8px; }
-  .lm-scope { gap: 4px; padding-left: 8px; }
-  .lm-scope > svg:first-child, .lm-scope small { display: none; }
+  .lm-side-scope, .lm-side-top { padding-inline: 8px; }
+  .lm-sections { gap: 0; }
   .lm-row { grid-template-columns: 28px minmax(0, 1fr) repeat(2, minmax(64px, auto)); }
   .lm-row .lm-col-adapt, .lm-row .lm-num:nth-last-child(-n+2) { display: none; }
 }

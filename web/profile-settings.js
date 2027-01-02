@@ -9,7 +9,6 @@
    1.4.33 (店主: 编辑资料和资料卡内容是两套入口): the signature and favourite games are edited on the card itself
    (profile-page.js); here are only 共享与隐私 and 账号. createProfileStore is the one owner of the public profile
    (bio, favourites, the public switch): the card and the switch both save through it, so neither overwrites the other. */
-import {mountEmailLogin} from './account-ui.js';
 import {mountAvatarSettings} from './leaderboard-avatar.js';
 import {leaderboardWords} from './leaderboard-view.js';
 export const profileLabel={zh:'个人主页',ja:'プロフィール',en:'Profile'};
@@ -70,8 +69,7 @@ export async function mountProfileSettings({content,api,locale,esc,toast,openSec
  async function paintAccount(){
   try{account=await api('account_status',{autoSync:false});}catch{account={configured:false,loggedIn:false};}
   if(!account.configured){accountBox.innerHTML=`<h2 class="panel-title">${t.account}</h2><p class="settings-help">${t.notReady}</p>`;return;}
-  if(!account.loggedIn){accountBox.innerHTML=`<h2 class="panel-title">${t.account}</h2><p class="settings-help">${t.loginHint}</p><div data-email-login></div>`;
-   mountEmailLogin(accountBox.querySelector('[data-email-login]'),{api,locale,esc,toast,onDone:async()=>{await paintAccount();await paintBoard();await paintPublic();}});return;}
+  if(!account.loggedIn){accountBox.innerHTML=`<h2 class="panel-title">${t.account}</h2><p class="settings-help">${t.loginHint}</p>`;return;}
   accountBox.innerHTML=`<h2 class="panel-title">${t.account}</h2><div class="settings-row profile-account-row"><span class="setting-description"><span class="settings-label">${t.signedIn}</span><small class="settings-help">${esc(account.email||'')}</small></span><span class="review-controls"><button type="button" class="secondary" data-profile-sync>${t.syncDevices}</button><button type="button" class="secondary" data-profile-logout>${t.signOut}</button></span></div>`;
   accountBox.querySelector('[data-profile-sync]').onclick=()=>openSection('account');
   accountBox.querySelector('[data-profile-logout]').onclick=async event=>{event.currentTarget.disabled=true;try{await api('account_logout',{});toast(t.signedOut);}catch{toast(t.offline);}if(onSignedOut){onSignedOut();return;}/* E404 the panel switches back to sign-in */await paintAccount();await paintBoard();await paintPublic();};

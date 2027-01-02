@@ -44,9 +44,13 @@
  const sideFor=(u,V,w,h,gap,margin,held)=>{const room={above:u.top-gap-margin-V.top,below:V.bottom-u.bottom-gap-margin,right:V.right-u.right-gap-margin,left:u.left-gap-margin-V.left},tall=V.bottom-V.top-2*margin,
   fits=s=>s==='above'||s==='below'?room[s]>=h:room[s]>=w&&tall>=Math.min(h,tall);if(held&&fits(held))return held;return ['above','below','right','left'].find(fits)||(room.above>=room.below?'above':'below');};
  b.lookupCardSide=sideFor;
+ /* a host may draw the card larger with CSS scale (the film player on a big screen): rectangles are measured as drawn, lengths are
+    written before the scale, and the card grows away from the edge it hangs on */
+ const drawn=()=>parseFloat(getComputedStyle(card).scale)||1,cardMax=px=>card.style.setProperty('max-height',Math.round(px/drawn())+'px','important');
  const cardWidth=()=>Math.round(Math.min(innerWidth-24,Math.max(360,Math.min(440,.21*Math.max(screen.width||0,innerWidth)))));
  const cardCap=()=>{const area=b.gameArea?.();return Math.max(160,Math.round((area?area.height:innerHeight)/2));};
- const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:(anchor?.startContainer?.nodeType===1?anchor.startContainer:anchor?.startContainer?.parentElement);const block=node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window');
+ const sentenceRect=()=>{const node=anchor&&typeof anchor.closest==='function'?anchor:(anchor?.startContainer?.nodeType===1?anchor.startContainer:anchor?.startContainer?.parentElement);return blockRect(node?.closest?.('.sentence-text,.megulit-page-lines>div,.megulit-cn-output,.sentence-window'));};
+ const blockRect=block=>{
   if(!block)return null;
   /* 2026-11-16 (user: 我点读窗口呢？, The Song of Saya): in overlay placement the sentence block is a full-window box (0,0,1920,1079) with the
      glyphs placed inside it, so the "whole sentence" swallowed the window and the card went above the top edge. The sentence is the
@@ -80,8 +84,8 @@
   const g={left:Math.max(v.left,a.left),top:Math.max(v.top,a.top),right:Math.min(v.right,a.left+a.width),bottom:Math.min(v.bottom,a.top+a.height)};
   return g.right-g.left>=240&&g.bottom-g.top>=160?g:v;}
  /* last word on placement: whatever the rules above chose, the whole card stays inside the visible area */
- function keepInside(V,margin){if(!card)return;const r=card.getBoundingClientRect();const room=V.bottom-V.top-2*margin;if(r.height>room)card.style.setProperty('max-height',Math.max(120,Math.round(room))+'px','important');
-  const s=card.getBoundingClientRect();if(s.top<V.top+margin||s.bottom>V.bottom-margin){card.style.bottom='';card.style.top=Math.round(Math.max(V.top+margin,Math.min(V.bottom-margin-s.height,s.top)))+'px';}
+ function keepInside(V,margin){if(!card)return;const r=card.getBoundingClientRect();const room=V.bottom-V.top-2*margin;if(r.height>room)cardMax(Math.max(120,room));
+  const s=card.getBoundingClientRect();if(s.top<V.top+margin||s.bottom>V.bottom-margin){card.style.bottom='';card.style.transformOrigin='0 0';card.style.top=Math.round(Math.max(V.top+margin,Math.min(V.bottom-margin-s.height,s.top)))+'px';}
   if(s.left<V.left+margin||s.right>V.right-margin)card.style.left=Math.round(Math.max(V.left+margin,Math.min(V.right-margin-s.width,s.left)))+'px';}
  function more(){if(!card)return;const left=card.scrollHeight-card.clientHeight-card.scrollTop;card.toggleAttribute('data-more',left>4);}
  function place(){if(!card||stopDrag)return;
@@ -94,19 +98,20 @@
    V.left=Math.max(V.left,panel.left);V.right=Math.min(V.right,panel.right);
    V.top=Math.max(V.top,panel.top);V.bottom=Math.min(V.bottom,panel.bottom);
   }
-  const width=Math.min(cardWidth(),Math.max(1,V.right-V.left-24));card.style.width=width+'px';card.classList.toggle('megulit-card-compact',width<400);for(const x of card.querySelectorAll('.mg-ai-btn,.megulit-save-sentence-button'))if(!x.title)x.title=x.textContent.replace(/^\s*☆\s*/,'').trim();
+  const width=Math.min(cardWidth(),Math.max(1,(V.right-V.left-24)/drawn()));card.style.width=width+'px';card.classList.toggle('megulit-card-compact',width<400);for(const x of card.querySelectorAll('.mg-ai-btn,.megulit-save-sentence-button'))if(!x.title)x.title=x.textContent.replace(/^\s*☆\s*/,'').trim();
   if(!card.__megulitMore){card.__megulitMore=true;card.addEventListener('scroll',more,{passive:true});new ResizeObserver(more).observe(card);let queued=0;new MutationObserver(()=>{if(!queued)queued=requestAnimationFrame(()=>{queued=0;more();});}).observe(card,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['open','hidden']});}
   if(card.__megulitMoved){keepInside(V,12);window.__megulitHitRegionsRefresh?.();return;}
   const rects=hitRects(),u=rects.length?{left:Math.min(...rects.map(r=>r.left)),right:Math.max(...rects.map(r=>r.right)),top:Math.min(...rects.map(r=>r.top)),bottom:Math.max(...rects.map(r=>r.bottom))}:{
    left:innerWidth/2,right:innerWidth/2,top:innerHeight/2,bottom:innerHeight/2};
   // A page of text can leave no room for a card over or under it: then only the word itself is kept clear.
-  {const line=sentenceRect();if(line&&line.top<=u.bottom&&line.bottom>=u.top&&Math.max(line.top-V.top,V.bottom-line.bottom)>=120+22){u.top=Math.min(u.top,line.top);u.bottom=Math.max(u.bottom,line.bottom);}}
+  // Subtitles hand over every line on screen (lookupBlock): the card keeps clear of all of them when there is room, else of the clicked one.
+  for(const line of [sentenceRect(),b.lookupBlock?.().map(blockRect).filter(Boolean).reduce((all,r)=>all?{top:Math.min(all.top,r.top),bottom:Math.max(all.bottom,r.bottom)}:r,null)])if(line&&line.top<=u.bottom&&line.bottom>=u.top&&Math.max(line.top-V.top,V.bottom-line.bottom)>=120+22){u.top=Math.min(u.top,line.top);u.bottom=Math.max(u.bottom,line.bottom);}
   const keep=anchor?.__megulitKeep||null;if(keep){u.left=Math.min(u.left,keep.left);u.right=Math.max(u.right,keep.right);u.top=Math.min(u.top,keep.top);u.bottom=Math.max(u.bottom,keep.bottom);}
   card.style.removeProperty('max-height');const cap=keep?Math.max(160,Math.round(V.bottom-V.top-24)):cardCap();
   const point=anchorPoint,size=card.getBoundingClientRect(),gap=10,margin=12;
   if(keep){const side=card.__megulitSide=sideFor(u,V,size.width,Math.min(size.height,cap),gap,margin,card.__megulitSide);card.__megulitAbove=side==='above';
-   if(side==='left'||side==='right'){const tall=Math.min(size.height,cap);card.style.bottom='';card.style.left=Math.round(side==='right'?u.right+gap:u.left-gap-size.width)+'px';
-    card.style.top=Math.round(Math.max(V.top+margin,Math.min(V.bottom-margin-tall,u.top)))+'px';card.style.setProperty('max-height',cap+'px','important');keepInside(V,margin);more();window.__megulitHitRegionsRefresh?.();return;}}
+   if(side==='left'||side==='right'){const tall=Math.min(size.height,cap);card.style.bottom='';card.style.transformOrigin='0 0';card.style.left=Math.round(side==='right'?u.right+gap:u.left-gap-size.width)+'px';
+    card.style.top=Math.round(Math.max(V.top+margin,Math.min(V.bottom-margin-tall,u.top)))+'px';cardMax(cap);keepInside(V,margin);more();window.__megulitHitRegionsRefresh?.();return;}}
   // Centred on the click when it lies on (or right next to) the hit text, else on the hit text; kept on screen.
   const cx=point&&point.x>=u.left-40&&point.x<=u.right+40?point.x:(u.left+u.right)/2;
   card.style.left=Math.round(Math.max(V.left+margin,Math.min(V.right-size.width-margin,cx-size.width/2)))+'px';
@@ -116,9 +121,9 @@
   if(card.__megulitAbove&&!b.isGalBound?.()&&above<h&&below>=h)card.__megulitAbove=false;
   const up=card.__megulitAbove??(above>=h||(below<h&&above>=below));
   card.__megulitAbove=up;
-  if(up){card.style.top='';card.style.bottom=Math.round(innerHeight-u.top+gap)+'px';card.style.setProperty('max-height',Math.max(120,Math.round(Math.min(cap,above)))+'px','important');
+  if(up){card.style.top='';card.style.transformOrigin='0 100%';card.style.bottom=Math.round(innerHeight-u.top+gap)+'px';cardMax(Math.max(120,Math.min(cap,above)));
    }
-  else{card.style.bottom='';card.style.top=Math.round(u.bottom+gap)+'px';card.style.setProperty('max-height',Math.max(120,Math.round(Math.min(cap,below)))+'px','important');}
+  else{card.style.bottom='';card.style.transformOrigin='0 0';card.style.top=Math.round(u.bottom+gap)+'px';cardMax(Math.max(120,Math.min(cap,below)));}
   keepInside(V,margin);more();window.__megulitHitRegionsRefresh?.();}
  const GRIP_CONTROLS='button,a,input,select,textarea,summary,[role=button]';
  b.lookupGrip=()=>{const head=card?.querySelector('[data-lookup-grip]');return head&&{head,controls:head.querySelectorAll(GRIP_CONTROLS)};};
@@ -130,7 +135,7 @@
    // Hand off from an anchored or still-opening card without ever leaving top/bottom unset.
    panel.style.left=start.left+'px';
    panel.style.top=start.top+'px';
-   panel.style.bottom='auto';
+   panel.style.bottom='auto';panel.style.transformOrigin='0 0';
    panel.__megulitEntrance?.cancel();
    panel.dataset.lookupDrag=String(++dragSerial);
    surface.setAttribute('aria-hidden','true');document.body.append(surface);
@@ -138,8 +143,8 @@
     const dx=px-x,dy=py-y;
     if(!moved&&Math.hypot(dx,dy)<=3)return;
     moved=true;
-    left=Math.max(4,Math.min(innerWidth-panel.offsetWidth-4,start.left+dx));
-    top=Math.max(4,Math.min(innerHeight-panel.offsetHeight-4,start.top+dy));
+    left=Math.max(4,Math.min(innerWidth-start.width-4,start.left+dx));
+    top=Math.max(4,Math.min(innerHeight-start.height-4,start.top+dy));
    };
    const finish=()=>{
     cancelAnimationFrame(frame);

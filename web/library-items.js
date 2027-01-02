@@ -43,6 +43,8 @@ export function bookItem(book) {
   }));
   return {
     id: BOOK_PREFIX + book.id, bookId: book.id, isBook: true, kind,
+    /* 网文的作品号：读到哪一段记在阅读页那边（novel-web-place.js） */
+    webId: book.source === 'syosetu' ? book.remoteId || '' : '',
     filterEditions,
     libraryStatus: book.libraryStatus ?? null, canOpenDirectory: !!localId, directoryKey: localId ? BOOK_PREFIX + localId : '',
     title: book.title || '', author: book.author || '', aliases: book.aliases || [], editions: book.editions || [],
