@@ -80,7 +80,7 @@ namespace UnityChoiceText
       }
       for (int k = 0; k < 3; k++) all[k] = q[1][k] + q[2][k] + q[3][k] - 2 * q[0][k];
       if (!(q[0][2] > 0) || !(all[2] > 0)) continue;
-      const double off = std::max(std::fabs(all[0] / all[2] - seen[4].x), std::fabs(all[1] / all[2] - seen[4].y));
+      const double off = (std::max)(std::fabs(all[0] / all[2] - seen[4].x), std::fabs(all[1] / all[2] - seen[4].y));
       if (!(off < best)) continue;
       best = off; found = true;
       p.view = Matrix{}; p.projection = Matrix{};
