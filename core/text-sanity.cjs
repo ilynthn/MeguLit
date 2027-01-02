@@ -143,15 +143,29 @@ function fontNames(text){
  const found=new Set(),rest=String(text||'').normalize('NFC').replace(/([a-z])(?=(?:New|Gothic)\b)/g,'$1 ').replace(FACES,m=>{found.add(m.toLowerCase());return '\0';}).split('\0').map(s=>s.replace(/[\s,;、]/g,'')).filter(Boolean);
  const left=[...new Set(rest)].filter((s,i,all)=>!all.some((o,k)=>k!==i&&o.includes(s)));
  return found.size>=2&&left.join('').length<=14||found.size===1&&!left.join('').replace('@','')&&ONE_FACE.test([...found][0]);}
+/* 2027-01-02 (ほたるゆき: after two minutes of skipping the box stayed empty and the service held one core for good): two or more names one after another
+   and nothing else. As one expression ((name)+(gap)*){2,}$ a list with one other character behind it is tried in every division, ten times as long for
+   every two names more. Here every place a name can end at is looked at once. unit(s,at) gives the ends of a name that begins at `at`. */
+function oneAfterAnother(s,gap,unit){
+ const NONE=1,ONE=2,MORE=4,at=new Uint8Array(s.length+1);at[0]=NONE;
+ for(let i=0;i<s.length;i++){const had=at[i];if(!had)continue;
+  if(had!==NONE&&gap.test(s[i]))at[i+1]|=had&(ONE|MORE);
+  const next=(had&NONE?ONE:0)|(had&(ONE|MORE)?MORE:0);for(const end of unit(s,i))at[end]|=next;}
+ return !!(at[s.length]&MORE);}
 /* 2026-12-25 (a KiriKiri title screen: 「スタートボタンロードボタン終了ボタン」 was read and translated over it): what a script calls its buttons,
    one after another and nothing between them. */
-function buttonNames(text){return /^(?:[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]{1,10}?ボタン[\s、,・/]*){2,}$/.test(String(text||'').normalize('NFC').trim());}
+function buttonNames(text){return oneAfterAnother(String(text||'').normalize('NFC').trim(),/[\s、,・/]/,(s,i)=>{
+ const ends=[];for(let n=1;n<=10&&/[ァ-ヶー一-龠々A-Za-zＡ-Ｚａ-ｚ0-9]/.test(s[i+n-1]||'');n++)if(s.startsWith('ボタン',i+n))ends.push(i+n+3);return ends;});}
 /* 2026-12-25 (an AliceSoft game being opened again: the full path of its save, then the names of its archives one after another, were read and sent
    to be translated): what a game opens goes through the same calls as its text. A path from its drive on, or two file names and nothing else. */
 function fileNames(text){
  const s=String(text||'').normalize('NFC').trim();
  if(/^(?:[A-Za-z]:[\\/¥]|\\\\[^\\\s])[^\r\n「」『』]*$/.test(s))return true;
- return /^(?:[^\s\\/:*?"<>|.。、，！？!「」『』（）…]{1,60}\.(?=[0-9]{0,3}[A-Za-z])[A-Za-z0-9]{2,4}[\s,;]*){2,}$/.test(s);}
+ return oneAfterAnother(s,/[\s,;]/,(s,i)=>{
+  let dot=i;while(dot-i<60&&dot<s.length&&/[^\s\\/:*?"<>|.。、，！？!「」『』（）…]/.test(s[dot]))dot++;
+  if(dot===i||s[dot]!=='.')return [];
+  const ext=/^(?=[0-9]{0,3}[A-Za-z])[A-Za-z0-9]{2,4}/.exec(s.slice(dot+1,dot+5));
+  return ext?[2,3,4].filter(n=>n<=ext[0].length).map(n=>dot+1+n):[];});}
 /* 2026-12-26 (CLANNAD: 「seen6900」「_system_cancel」 were taken for the labels of a menu, and the line was gone for good): what a script calls its scenes,
    pictures and sounds. One ASCII word with an underscore, or letters and a number of three digits or more; a menu's own words (Load, SAVE01, BGM) are neither. */
 function resourceName(text){return /^(?=.*[A-Za-z])(?:[A-Za-z0-9.]*_[A-Za-z0-9_.]*|[A-Za-z]+[0-9]{3,}[A-Za-z0-9]*)$/.test(String(text||'').trim());}
