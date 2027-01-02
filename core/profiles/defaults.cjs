@@ -414,6 +414,10 @@ module.exports={
   /* 2026-12-23 KiriKiri 2: texts that arrive while the engine side has a line open are that line, however slowly the game draws it.
      false = the kernel: only the texts of engineTrial.clickMs belong together, a slower line counts as several nobody hid */
   engineOpenLine:false,
+  /* 2027-01-02 KiriKiri TextRender (千恋＊万花): the trial of engineTrial failed on a line the engine side had no time to confirm (the sample sentence of
+     the settings page, a line still fading in after a load); when the engine side then reports that it laid out a blank line, the next line is a
+     trial again (three times at most). false = the kernel: one miss, and every line of the run is written back blank and has no place */
+  engineRetrial:false,
   /* KiriKiri: while the engine side draws the line invisible itself, the font layer is not armed for the same line. The blanks it serves
      stay in the engine's glyph cache, and the backlog the player opens later has holes where they were. The font layer comes back
      when the engine side stops hiding or was not confirmed. A GPU page that is not up is no news about the engine's lines either. false = the kernel: both layers hide the line */

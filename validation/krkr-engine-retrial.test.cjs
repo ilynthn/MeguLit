@@ -10,7 +10,7 @@ const {profileFor}=require('../core/profiles/index.cjs');
 const {seededFor}=require('./helpers/kirikiri-seeded.cjs');
 const {HookNative}=require('../core/hook-native.cjs');
 
-const BLANK='engine ToMe_KRKR status trwhy blank=1 sent=0',HIDDEN='engine ToMe_CHARS engine=krkr line=1 hidden=1 n=0';
+const BLANK='engine ToMe_KRKR status trwhy blank=1 sent=0',HIDDEN='drawn ToMe_CHARS engine=krkr line=1 hidden=1 n=0';
 
 test('a first line the engine side could not confirm does not cost the whole run its places',t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'krkr-retrial-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
