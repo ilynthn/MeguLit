@@ -12,7 +12,7 @@ const waitFor=async(d,js,ms=60000)=>{const end=Date.now()+ms;while(Date.now()<en
    /* other readers' names and levels are not ours to show: blur the ranking grid */
    await d.evaluate(`(()=>{for(const g of document.querySelectorAll('main *')){const k=[...g.children];if(k.length>=6&&k.filter(c=>/Lv\\.\\d+/.test(c.textContent)).length>=6)g.style.filter='blur(9px)';}})()`);await sleep(500);
    console.log(await d.shot('community'));}
-  if(on('daily')){await d.go('daily','',20000);await d.evaluate(`document.querySelector('.daily-refresh,[data-dl-refresh],[data-refresh]')?.click()`);await sleep(20000);console.log(await d.shot('daily'));}
+  if(on('daily')){await d.go('leaderboard','',20000);await d.evaluate(`document.querySelector('button[data-lb-tab="front"]')?.click()`);await sleep(1500);await d.evaluate(`document.querySelector('[data-cf-refresh]')?.click()`);await sleep(20000);console.log(await d.shot('daily'));}
   if(on('novel')){await d.go('novel','shelf',4000);console.log(await d.shot('novel'));}
   if(on('kana')){await d.go('learning','kana',3500);
    const click=sel=>d.evaluate(`(()=>{const h=document.querySelector('.kana-host');if(!h)return 'no host';const e=h.shadowRoot.querySelector(${JSON.stringify(sel)});if(!e)return 'missing '+${JSON.stringify(sel)};e.click();return 'ok';})()`);

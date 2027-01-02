@@ -102,7 +102,8 @@
     {"name": {"zh": "成为小说家吧", "en": "Syosetu", "ja": "小説家になろう"}, "note": {"zh": "日文原文；中文版只读用户自己配置的连接", "en": "Japanese originals; Chinese editions only from connections you set up", "ja": "日本語の原文。中国語版は自分で設定した接続からのみ"}, "match": ["Built-in web novel sources and optional adapters"]},
     {"name": "Bangumi", "note": {"zh": "影视各集的原文和中文标题", "en": "Original and Chinese episode titles", "ja": "映像作品の各話の原題と中国語タイトル"}, "match": ["Bangumi API"], "url": "https://bgm.tv/"},
     {"name": "TVmaze", "note": {"zh": "影视各集的英文标题 · CC BY-SA", "en": "English episode titles · CC BY-SA", "ja": "映像作品の各話の英語タイトル · CC BY-SA"}, "match": ["TVmaze API"], "url": "https://www.tvmaze.com/"},
-    {"name": "Wikidata", "note": {"zh": "影视各集的中英日标题 · CC0", "en": "Episode titles in Chinese, English and Japanese · CC0", "ja": "映像作品の各話の中英日タイトル · CC0"}, "match": ["Wikidata Query Service"], "url": "https://www.wikidata.org/"}
+    {"name": "Wikidata", "note": {"zh": "影视各集的中英日标题 · CC0", "en": "Episode titles in Chinese, English and Japanese · CC0", "ja": "映像作品の各話の中英日タイトル · CC0"}, "match": ["Wikidata Query Service"], "url": "https://www.wikidata.org/"},
+    {"name": "VNDB · Bangumi · AniList · MangaUpdates", "note": {"zh": "社区作品榜的公开排名数据", "en": "Public ranking data for the community charts", "ja": "コミュニティの作品ランキングの公開データ"}, "match": ["Public rankings on the community page"]}
    ]
   },
   {

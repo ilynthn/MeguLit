@@ -911,9 +911,11 @@ async function dispatch(request,runtime=null) {
       case 'home_volumes':return await require('./home-works.cjs').volumes(root,String(request.id||''));
       case 'home_synopsis':return await require('./home-feed.cjs').synopsis(root,String(request.vndb||''),{title:String(request.title||''),latin:String(request.latin||''),locale:String(request.locale||'zh'),synopses:runtime?.metadata?.().synopses});
       case 'charts_open':{const url=String(request.url||'');if(!require('./charts.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
-      case 'daily_view':return await require('./daily.cjs').view(root,db,{runtime,force:request.force===true});
+      case 'front_releases':return await require('./community-front.cjs').releases(root,db,{kind:String(request.kind||''),force:request.force===true});
+      case 'daily_image':return await require('./daily.cjs').image(root,String(request.ref||''));
+      case 'daily_view':return await require('./daily.cjs').view(root,db,{runtime,force:request.force===true,cached:request.cached===true,lazy:request.lazy===true});
       case 'daily_article':return await require('./daily.cjs').article(root,String(request.link||''),{runtime});
-      case 'daily_translate':return await require('./daily.cjs').translate(root,runtime,request.texts,String(request.target||'zh'),{withEngine:true,followSoftware:request.reader==='novel',source:request.reader==='novel'?request.source:undefined,mode:request.reader==='novel'?request.mode:undefined});
+      case 'daily_translate':return await require('./daily.cjs').translate(root,runtime,request.texts,String(request.target||'zh'),{withEngine:true,followSoftware:request.reader==='novel',source:request.reader==='novel'||request.source==='en'?request.source:undefined,mode:request.reader==='novel'?request.mode:undefined});
       case 'daily_anki':return await require('./daily.cjs').anki(root,runtime,request);
       case 'daily_open':{const url=String(request.url||'');if(!require('./daily.cjs').canOpen(url))throw Error('URL_NOT_ALLOWED');await require('../core/explorer.cjs').browse(url,spawn);return {opened:true};}
       /* E377 opt-in leaderboard (services/leaderboard.cjs) */
