@@ -62,3 +62,21 @@ test('Alt+H and on again on a page of several sentences: the sentence that came 
  say(1,200,ONE,' page=1 old=1');say(2,250,TWO,' page=1 old=1');say(3,300,NEW,' page=1');await play();await page.waitForTimeout(900);
  assert.deepEqual(await rows(),{200:ONE,250:TWO,300:NEW});
 });
+test('the page comes back with its readings after Alt+H and does not hang over a sentence the layer tells in two parts',async t=>{
+ const reader=await openReader(t,()=>({replies:[]}));if(!reader)return;
+ const {page}=reader,ONE='それは、稲妻のような切っ先だった。',HEAD='華やかさとは無縁であり、',TAIL='鎧は夜気そのものだ。',NEW='華美な響きなど有る筈がない。';
+ const answers=p=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(Error('the reader page hangs')),8000))]);
+ await page.evaluate(()=>{const b=window.__megulitChinese;
+  b.localTokenize=async text=>[...text].map(c=>({surface:c,reading:/\p{Script=Han}/u.test(c)?'よみ':c,pos:'名詞',source:'SudachiDict Full'}));
+  b.applyGalPreferences({furigana:true},{persist:false});});
+ const sent=[],placement=new OverlayPlacement({send:m=>sent.push(m)});placement.on=placement.hiding=true;placement.client=[1088,640];placement.profile=Profiles.profileFor({engine:'未知引擎',exe:'game.exe',layoutReady:true});
+ const say=(...a)=>placement.hook(parseChars(row(...a))),play=async(...more)=>{for(const m of [...sent.splice(0),...more])await answers(page.evaluate(m=>window.playLine(m),m));await answers(page.waitForTimeout(500).then(()=>page.evaluate(()=>1)));};
+ const readings=()=>answers(page.evaluate(()=>{const o={};for(const n of document.querySelectorAll('.sentence-window .sentence-text .megulit-ruby-base')){if(!n.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;const y=Math.round(n.getBoundingClientRect().top/50)*50;o[y]=(o[y]||0)+1;}return o;}));
+ await play({gameProfile:placement.profile},{bound:true,hookActive:true,interfaceMode:'translation'});await page.evaluate(()=>window.__megulitChinese.textPlaceMode({on:true,game:'1'}));
+ say(1,200,ONE,' page=1');await play(source(ONE,1));
+ say(1,200,ONE,' page=1 old=1');say(2,250,HEAD,' page=1');say(3,300,TAIL,' page=1');await play(source(HEAD+TAIL,2));
+ placement.sourceShown(NEW,true);await play(source(NEW,3));
+ say(1,200,ONE,' page=1 old=1');say(2,250,HEAD,' page=1 old=1');say(3,300,TAIL,' page=1 old=1');say(4,350,NEW,' page=1');await play();await play();
+ const han=s=>[...s].filter(c=>/\p{Script=Han}/u.test(c)).length;
+ assert.deepEqual(await readings(),{200:han(ONE),250:han(HEAD),300:han(TAIL),350:han(NEW)});
+});

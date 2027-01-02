@@ -1798,10 +1798,13 @@
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
       const bases = src.querySelectorAll('.megulit-ruby-base').length;
       let node = src.__megulitShown;
-      if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases) {
+      /* 2027-01-02 (Fate/stay night（命运之夜）, Alt+H and on again): readings that stood on the row already are put on what is shown before the copy has any.
+         Counted as another number of readings it was made again, got them again, and so on without end: the page hung until it was loaded anew.
+         Only readings that went missing are a reason */
+      if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length < Math.max(bases, node.__megulitStood || 0)) {
         node?.remove(); node = copyLine(src); node.__megulitText = src.__megulitText; node.__megulitAt = src.__megulitAt; src.__megulitShown = node;
         node.classList.add('megulit-old-line'); node.removeAttribute('data-sequence'); for (const t of node.querySelectorAll('.megulit-typewriter-pending')) t.classList.remove('megulit-typewriter-pending'); for (const t of node.querySelectorAll('.megulit-page-lines,.megulit-inline-wait')) t.remove();
-        win.append(node); if (asTyped) b.standingReadings?.(node, stood(l.id, node.__megulitAt));
+        win.append(node); if (asTyped) b.standingReadings?.(node, stood(l.id, node.__megulitAt)); node.__megulitStood = node.querySelectorAll('.megulit-ruby-base').length;
       }
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
