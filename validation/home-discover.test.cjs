@@ -5,7 +5,7 @@
    牌桌上方只有一个搜索胶囊（问候、等级和继续玩那一行，还有板块导航的横栏，2026-12-17 都删了）；「因为你玩过」认最近玩的那部（不在了的不算）；首页自己不画铺满整页的底（滚动条槽在 .hd 外，画了右边会露缝）；首屏是「今日之牌」：作品竖版牌发到桌上，第一张翻面同时展成横版信息牌（占满首页的内容栏，其余的牌是它下面的一手牌；左边 16:9 大图和四张小图，右边作品名、简介、评分、主按钮），首屏背景是它清楚的横版截图（不模糊），点另一张牌换过去；
    已适配只是一个小字；每个区块一行标题，没有「能直接玩」；横版卡片 16:9、放在不透明的板上，竖版图都是牌（首屏、已适配、类型、小说漫画）；
    下半部分（2026-12-17 v7）：没有最近七天的阅读那一行，也没有已适配的游戏那一排（店主看了都删了），也不去问它们的数据；新作与热门两列，按钮在行里；今天的一句 2026-12-18 整块删了；类型大横幅点下面的牌换过去；
-   在库里的是「开始游玩」，不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
+   在库里的是「开始游玩」（玩过的是「接着玩」），不在的是「下载」；连点两下下载只开一个弹窗，下载源按发行版分开；开始下载后按任务 id 显示进度
    （文件名和显示的名字不一样也认得出）；没有宽字距小标签，也没有和标签同名的「首页」标题；搜索时先列库里的。
    截图：MEGULIT_SHOTS=<dir> node --test validation/home-discover.test.cjs */
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),test=require('node:test');
@@ -34,8 +34,8 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const owned=work('v3','在库里的那部',{gameId:inLibrary,rating:8.5,votes:3000,genres:['romance'],cover:cover('v3')});
  const fresh=work('v4','出たばかりの作品',{released:'2026-12-01',rating:0,votes:3});
  const feed={spotlight:[umineko,higurashi],hot:[umineko,owned,higurashi],fresh:[fresh],top:[higurashi,umineko],offline:false,
-  manga:[1,2,3,4,5].map(n=>({id:'bgm'+n,title:'漫画 '+n,zh:'漫画作品 '+n,cover:`https://lain.bgm.tv/pic/m${n}.jpg`,score:8}))};
- const similar=[1,2,3,4,5,6,7,8,9].map(n=>work('v1'+n,'似ている作品 '+n,{rating:8,votes:600,cover:cover('v1'+n)}));
+  manga:[1,2,3,4,5].map(n=>({id:'bgm'+n,title:'まんが '+n,zh:'漫画作品 '+n,cover:`https://lain.bgm.tv/pic/m${n}.jpg`,score:8}))};
+ const similar=[1,2,3,4,5,6,7,8,9].map(n=>work('v1'+n,'似ている作品 '+n,{zh:'相似的作品 '+n,rating:8,votes:600,cover:cover('v1'+n)}));
  const wide=dataUrl(160,90,[70,60,110],[230,200,170]),tall=dataUrl(120,160,[110,60,70],[230,200,170]);
  /* 每张截图一张不同的图，背景和大图是不是同一张看得出来 */
  const shotImages=new Map(),shotImage=url=>{if(!shotImages.has(url)){const n=shotImages.size;shotImages.set(url,dataUrl(160,90,[40+n*9%200,60+n*23%160,110],[230,200,170]));}return shotImages.get(url);};
@@ -51,14 +51,14 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   if(a==='home_image')return Promise.resolve(/lain\.bgm\.tv|\/cv\//.test(r.url)?tall:shotImage(r.url));
   if(a==='home_synopsis')return Promise.resolve({text:r.vndb==='v1'?'【あらすじ】\n六つの島で起きる連続殺人。':'',lang:'ja'});
   if(a==='sentences')return Promise.resolve([{id:1,game_id:ids[0],text:'また明日。',translation:'明天见。',title:lastTitle,source:'auto'},{id:2,game_id:'gone',text:'消えた。',translation:'不在了。'}]);
-  if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5,6,7,8].map(n=>({rank:n,id:'bgm:10'+n,vndb:'',title:'小説 '+n,zh:'轻小说 '+n,cover:tall,score:9-n/10,votes:300,year:2010+n,url:'https://bgm.tv/subject/10'+n}))});
+  if(a==='charts_view')return Promise.resolve({state:'ok',items:[1,2,3,4,5,6,7,8].map(n=>({rank:n,id:'bgm:10'+n,vndb:'',title:'ものがたり '+n,zh:'轻小说 '+n,cover:tall,score:9-n/10,votes:300,year:2010+n,url:'https://bgm.tv/subject/10'+n}))});
   if(a==='novel_search_sources')return Promise.resolve({sources:[]});
   if(a==='detail_banner')return Promise.resolve(null);
   if(a==='charts_open'){chartsOpened.push(r.url);return Promise.resolve({opened:true});}
   if(a==='novel_wish_find')return Promise.resolve(r.provider==='bangumi'&&r.ids?.includes('103')?{103:'wish-old'}:{});
-  /* 小説 1、小説 2 的作者和简介要等测试放行才到（比发牌前等的时间晚） */
+  /* ものがたり 1、ものがたり 2 的作者和简介要等测试放行才到（比发牌前等的时间晚） */
   if(a==='home_subject'){const n=Number(r.id)%100,manga=Number(r.id)<100;return (['101','102'].includes(r.id)?gate(r.id):Promise.resolve()).then(()=>({id:r.id,title:'',zh:'',author:(manga?'漫画家 ':'作者 ')+n,artist:'',publisher:'電撃文庫',isbn:'',year:2000+n,
-   summary:n===3?'高中女孩間的微妙友誼就此展開，兩人總是膩在一起，作者所著。':n===5?'小野不由美所著的奇幻小说。':'一人の少女の物語 '+n+'。',tags:['轻小说','校园',...(n%2?['恋爱']:[]),'電撃文庫'],cover:'https://lain.bgm.tv/pic/cover/l/'+r.id+'.jpg',score:0,votes:0,comic:manga}));}
+   lang:'ja',summary:n===3?'高中女孩間的微妙友誼就此展開，兩人總是膩在一起，作者所著。':n===5?'小野不由美所著的奇幻小说。':'一人の少女の物語 '+n+'。',tags:['轻小说','校园',...(n%2?['恋爱']:[]),'電撃文庫'],cover:'https://lain.bgm.tv/pic/cover/l/'+r.id+'.jpg',score:0,votes:0,comic:manga}));}
   if(a==='novel_wish_add'){wishes.push(r);return Promise.resolve({bookId:'wish-'+r.id});}
   if(a==='remote_game_library'){requests.push(r.operation);
    if(r.operation==='sites')return Promise.resolve({accepted:true});
@@ -75,6 +75,8 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const {send,evaluate}=edge;
  await send('Emulation.setFocusEmulationEnabled',{enabled:true}).catch(()=>{});
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+ /* 这个测试看的是单独的游戏、小说、漫画分区；混着推荐的「全部」在 home-mixed.test.cjs */
+ await send('Page.addScriptToEvaluateOnNewDocument',{source:`try{if(!localStorage.getItem('megulit.homeSection'))localStorage.setItem('megulit.homeSection','game');}catch{}`});
  await openAppPage(edge,'home',`http://127.0.0.1:${web.address().port}/#%7B%7D`);
  const until=async(js,label)=>{const deadline=Date.now()+60000;while(!await evaluate(js).catch(()=>false)){assert.ok(Date.now()<deadline,label);await sleep(200);}};
  await until(`/六つの島/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&!document.querySelector('.hc-card.is-info').getAnimations({subtree:true}).some(x=>x.playState==='running')&&!!document.querySelector('.hc-card.is-info .hc-shot.in')&&!!document.querySelector('.hc-bg img.on')&&!!document.querySelector('.hd-because:not([hidden])')`,'首屏发牌并把第一张翻成信息卡，因为你玩过也画出来');
@@ -88,29 +90,30 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   return {top:[...q('.hd-band [data-hd-search]').closest('.hd-search').parentNode.children].map(n=>n.className),placeholder:q('[data-hd-search]')?.placeholder,greeting:/(早上好|下午好|晚上好|继续玩|Lv\.)/.test(q('.hd-band').innerText),
    ground:(s=>[s.backgroundColor,s.backgroundImage])(getComputedStyle(q('.hd'))),
    cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label')),
-   title:txt('.hc-card.is-info .hc-title'),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),score:q('.hc-card.is-info .hd-score')?.getAttribute('data-tooltip')||q('.hc-card.is-info .hd-score')?.title||'',
+   title:txt('.hc-card.is-info .hc-title'),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),facts:[...document.querySelectorAll('.hc-card.is-info .hc-facts>div:not([hidden])')].map(d=>[d.dataset.fact,...(d.querySelector('dd').children.length&&d.dataset.fact==='genre'?[...d.querySelectorAll('dd .meta-line>span')].map(x=>x.textContent):[d.querySelector('dd').textContent])]),okIn:!!q('.hc-card.is-info .hc-by .hd-ok'),okByButton:!!q('.hd-ok+.hd-primary,.hd-primary+.hd-ok,.hd-item-end .hd-ok,.hc-acts .hd-ok'),
    buttons:all('.hc-card.is-info button.dh-primary'),ok:all('.hc-card.is-info .hd-ok'),
    wide:(c=>c&&c.offsetWidth>c.offsetHeight*1.8)(q('.hc-card.is-info')),
    drawer:(c=>{const r=c.getBoundingClientRect(),x=c.querySelector('.hc-text'),t=x.getBoundingClientRect();return {inside:t.left>=r.left-1&&t.right<=r.right+1&&t.top>=r.top-1&&t.bottom<=r.bottom+1,opacity:getComputedStyle(x).opacity,full:c.offsetWidth===parseFloat(getComputedStyle(q('.hc-table')).getPropertyValue('--hc-ww'))};})(q('.hc-card.is-info')),share:Math.round(q('.hc-card.is-info').offsetWidth/q('.hc-table').clientWidth*100)/100,thumbs:document.querySelectorAll('.hc-card.is-info .hc-thumb').length,
    main:[...document.querySelectorAll('.hc-card.is-info .hc-shots')].map(n=>Math.round(n.offsetWidth/n.offsetHeight*100)/100),backdrop:(i=>i&&[i.getBoundingClientRect().width>=innerWidth-24,getComputedStyle(i).filter,getComputedStyle(i.parentNode).filter])(q('.hc-bg img.on')),caps:ratio('.hd-cap .hd-cap-img'),capGround:[...document.querySelectorAll('.hd-cap>.tv-face')].map(c=>alpha(getComputedStyle(c).backgroundColor)),
-   portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pc,.hc-card')?'card':'elsewhere'),
+   portrait:[...document.querySelectorAll('.hd img')].filter(i=>i.getClientRects().length&&i.getBoundingClientRect().height>i.getBoundingClientRect().width*1.1).map(i=>i.closest('.hd-pc,.hc-card')?'card':i.closest('.hd-item')?'row':'elsewhere'),
    heads:all('.hd h2'),featHead:(h=>{const l=q('.hd-lists .hd-h'),a=getComputedStyle(h),b=getComputedStyle(l);return h.getBoundingClientRect().bottom<=q('.hc-card.is-info').getBoundingClientRect().top&&['fontSize','fontWeight','lineHeight','color','fontFamily'].every(k=>a[k]===b[k]);})(q('.hd-feat .hd-h')),tabs:all('.hd-lists [data-tab]'),items:all('.hd-item b'),capButtons:all('.hd-because .hd-cap .dh-primary'),text:document.querySelector('.hd').innerText,
    spaced,fonts:(()=>{const ff=s=>getComputedStyle(q(s)).fontFamily,serif=f=>/Mincho|Noto Serif|SimSun|宋体/i.test(f),ja=f=>f.indexOf('Yu Gothic UI')>=0&&(f.indexOf('Microsoft YaHei')<0||f.indexOf('Yu Gothic UI')<f.indexOf('Microsoft YaHei'));
     return {title:[serif(ff('.hc-card.is-info .hc-title')),ja(ff('.hc-card.is-info .hc-title'))],head:serif(ff('.hd h2')),spot:serif(ff('.hd-spot-title')),item:serif(ff('.hd-item b'))};})(),gone:['.hd-study','.hd-adapted','[data-study]','[data-seed-all]'].filter(s=>q(s)),
    spotTitle:txt('.hd-spot-title'),spotRow:all('.hd-genres .hd-row .hd-pc b'),
    rowButton:q('.hd-item[data-card="v3"] .dh-primary')?.textContent};})()`);
  assert.equal(page.placeholder,'搜游戏','默认是游戏分区，搜索范围跟着分区');
- assert.deepEqual(page.top,['hd-switch hd-parts','hd-search'],'牌桌上方是分区切换和搜索胶囊，没有板块导航的横栏');
+ assert.deepEqual(page.top,['hd-switch hd-parts','hd-switch hd-langs','hd-search'],'牌桌上方是分区切换、语言和搜索胶囊，没有板块导航的横栏');
  assert.equal(page.greeting,false,'没有问候、等级和继续玩');
  assert.deepEqual(page.ground,['rgba(0, 0, 0, 0)','none'],'.hd 不画底色，右边滚动条槽不露缝，背景压暗只听设置');
  assert.deepEqual(page.cards,['うみねこのなく頃に','ひぐらしのなく頃に','在库里的那部'],'推荐和热门合成一手牌，同一部不发两张');
  assert.equal(page.title,'うみねこのなく頃に','第一张翻成信息卡');
  assert.equal(page.sub,'海猫鸣泣之时');
- assert.match(page.by,/^07th Expansion · .*2015/,'出品方和日期');
+ assert.equal(page.by,'游戏 2015 已适配','标题下面一行：类型、年份、已适配');
  assert.equal(page.syn,'六つの島で起きる連続殺人。','简介去掉「あらすじ」小标题');
- assert.equal(page.score,'VNDB 8.87，1.4 万人评分','分数悬停是一句话');
+ assert.deepEqual(page.facts,[['score','8.9VNDB 1.4 万人评分'],['genre','悬疑','剧情'],['maker','07th Expansion']],'右栏一行行写评分、类型、制作；没有长度就没有那一行');
  assert.deepEqual(page.buttons,['下载'],'不在库里的是实色的下载');
  assert.deepEqual(page.ok,['已适配'],'已适配只是一个小字');
+ assert.deepEqual([page.okIn,page.okByButton],[true,false],'已适配和年份写在同一行，不挨着按钮（2027-01-02 店主）');
  assert.ok(page.wide,'翻开的牌是横版的');
  assert.deepEqual(page.drawer,{inside:true,opacity:'1',full:true},'抽屉拉开后，信息栏完整可见，牌宽到终值');
  assert.ok(page.share>=.99,'横牌占满首页的内容栏：'+page.share);
@@ -123,7 +126,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(page.backdrop,[true,'none','none'],'首屏背景是铺满的清楚截图，不模糊');
  assert.ok(page.caps.length>=4&&page.caps.every(r=>r===1.78),'横版卡片都是 16:9：'+page.caps);
  assert.ok(page.capGround.every(a=>a>=.9),'卡片放在接近不透明的板上：'+page.capGround);
- assert.ok(page.portrait.length>=6&&page.portrait.every(p=>p==='card'),'竖版图都是牌：'+page.portrait);
+ assert.ok(page.portrait.length>=6&&page.portrait.every(p=>p==='card'||p==='row'),'竖版图都是牌，或列表里的小封面：'+page.portrait);
  assert.deepEqual(page.heads,['精选推荐','按类型浏览','因为你玩过 '+lastTitle,'新作与热门'],'游戏分区里没有轻小说和漫画两栏，也没有今天的一句（2026-12-18 店主：整块删掉）');
  assert.deepEqual(['charts_view','home_subject'].filter(a=>asked.has(a)),[],'没进小说、漫画分区就不去取它们的数据');
  assert.deepEqual(page.fonts,{title:[false,true],head:false,spot:false,item:false},'标题、区块标题、横幅都是无衬线（日文作品名用日文字形优先）');
@@ -132,7 +135,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.ok(!asked.has('sentences')&&!/今天的一句/.test(page.text),'今天的一句整块删掉，也不去取收藏的句子');
  assert.equal(page.spotTitle,'似ている作品 5','类型横幅是「因为你玩过」之外的第一部');
  assert.deepEqual(page.spotRow,['似ている作品 5','似ている作品 6','似ている作品 7','似ている作品 8','似ている作品 9'],'横幅下面一排竖版牌，横幅那部也在里面');
- assert.equal(page.rowButton,'开始游玩','新作与热门的行里，库里的那部是开始游玩');
+ assert.equal(page.rowButton,'接着玩','新作与热门的行里，库里的那部一小时前玩过，是接着玩');
  assert.deepEqual(page.tabs,['热门新作','新近发行','好评如潮']);
  assert.ok(!/能直接玩/.test(page.text),'没有「能直接玩」');
  assert.ok(!page.heads.some(h=>['首页','游戏','小说','漫画'].includes(h)),'没有和导航、分区标签同名的标题');
@@ -145,26 +148,25 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
   return {parts:font('.hd-parts .hd-sw:not([aria-selected="true"])'),tabs:font('.hd-lists .hd-switch .hd-sw:not([aria-selected="true"])'),
    weights:['.hc-card.is-info .hc-title','.hd-lists .hd-h','.hd-item b','.hd-cap-body b','.hd-genres .hd-pc b','.hd-spot-title'].map(s=>cs(s).fontWeight),
    subs:[...new Set(['.hc-card.is-info .hc-sub','.hd-item small','.hd-cap-body>:nth-child(2)','.hd-genres .hd-pc small'].map(s=>cs(s).fontSize+' '+cs(s).color))].length,
-   lines:Number(q('.hc-card.is-info .hc-syn').style.getPropertyValue('--hc-lines')),
+   lines:Math.round(box('.hc-card.is-info .hc-syn').height/parseFloat(cs('.hc-card.is-info .hc-syn').lineHeight)),
    gap:Math.round(box('.hd-genres .hd-head').top-Math.max(...[...document.querySelectorAll('.hc-card')].map(n=>n.getBoundingClientRect().bottom)))};})()`);
  assert.equal(rhythm.parts,rhythm.tabs,'上面的分区切换和区块里的榜单切换是同一个样子');
- assert.deepEqual(rhythm.weights,['400','700','700','700','700','400'],'标题只用常规和粗两种，中文、日文标题一样粗（没有落到半粗的 600）');
+ assert.deepEqual(rhythm.weights,['700','700','700','700','700','400'],'标题只用常规和粗两种，中文、日文标题一样粗（没有落到半粗的 600）');
  assert.equal(rhythm.subs,1,'副标题（中文名）全页同一个字号和颜色');
- assert.ok(rhythm.lines<=7,'简介最多 7 行，多的渐隐收尾，不铺成一大段：'+rhythm.lines);
- assert.ok(rhythm.lines>=5,'简介按信息栏剩下的高度放满行（牌翻开以前量到的一行不算）：'+rhythm.lines);
+ assert.ok(rhythm.lines>=1&&rhythm.lines<=4,'简介最多 4 行（2027-01-02 店主）：'+rhythm.lines);
  assert.ok(rhythm.gap<=80,'主角牌和下面那手牌到第一个区块不空一大条：'+rhythm.gap);
  /* 主角牌的按钮在任何宽度下都在信息栏底部：左边缘和标题左对齐，底边贴着信息栏的内边距、和小图条底边齐；按钮随窗口宽度缩放，2560 比 1920 高；
     简介不随栏宽变长，最多 7 行（2026-12-18 店主：按钮靠左更顺手、2560 下按钮太小、简介铺满 17 行太爆炸） */
  const PIN=sel=>`(()=>{const q=s=>document.querySelector('${sel} '+s),text=q('.hc-text'),cs=getComputedStyle(text),tb=text.getBoundingClientRect(),acts=q('.hc-acts>:first-child').getBoundingClientRect(),title=q('.hc-title').getBoundingClientRect(),th=q('.hc-thumb:last-child'),syn=q('.hc-syn');
    return {left:Math.round(acts.left-title.left),bottom:Math.round(tb.bottom-parseFloat(cs.paddingBottom)-acts.bottom),thumbs:th?Math.round(th.getBoundingClientRect().bottom-acts.bottom):null,height:Math.round(acts.height),
-    lines:Number(syn.style.getPropertyValue('--hc-lines')),shown:Math.round(syn.clientHeight/parseFloat(getComputedStyle(syn).lineHeight))};})()`;
+    shown:Math.round(syn.clientHeight/parseFloat(getComputedStyle(syn).lineHeight))};})()`;
  const pins={};
  for(const [width,height] of [[1920,1080],[2560,1440]]){
   await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});await sleep(700);
   const pin=pins[width]=await evaluate(PIN('.hc-card.is-info'));
   t.diagnostic(width+' 主角牌按钮和简介：'+JSON.stringify(pin));
   assert.ok(Math.abs(pin.left)<=1&&Math.abs(pin.bottom)<=1&&Math.abs(pin.thumbs)<=1,width+' 下按钮和标题左对齐、在底部和小图条底边齐：'+JSON.stringify(pin));
-  assert.ok(pin.lines<=7&&pin.shown<=7,width+' 下简介最多 7 行：'+JSON.stringify(pin));
+  assert.ok(pin.shown<=4,width+' 下简介最多 4 行：'+JSON.stringify(pin));
  }
  assert.equal(pins[1920].height,40,'1920 下按钮保持原来的 40 高');
  assert.ok(pins[2560].height>pins[1920].height,'2560 下按钮比 1920 大：'+JSON.stringify(pins));
@@ -235,7 +237,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  const fit=await evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info'),t=document.querySelector('.hc-table'),r=c.getBoundingClientRect(),b=t.getBoundingClientRect();return {share:Math.round(c.offsetWidth/t.clientWidth*100)/100,off:Math.round(Math.abs(r.left+r.width/2-(b.left+b.width/2)))};})()`);
  assert.ok(fit.share>=.99&&fit.off<=4,'翻牌途中改了窗口大小，翻完横牌按新的宽度占满内容栏：'+JSON.stringify(fit));
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(300);
- assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-title').textContent,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-more').textContent]`),['在库里的那部','开始游玩','详情'],'库里的那部是开始游玩和详情');
+ assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-title').textContent,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-more').textContent]`),['在库里的那部','接着玩','详情'],'库里玩过的那部是接着玩和详情');
  /* 主角牌两边的箭头翻上一部、下一部，下面的小圆点跟着走，点哪个点翻哪部（2026-12-18 店主：照 Steam 商店的精选推荐） */
  const dots=()=>evaluate(`[document.querySelector('.hc-card.is-info')?.dataset.hc,[...document.querySelectorAll('.hc-dot')].map(d=>d.getAttribute('aria-current')==='true'?d.dataset.hcDot:'').filter(Boolean)]`);
  assert.deepEqual(await dots(),['v3',['v3']],'小圆点标着翻开的那部');
@@ -246,7 +248,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='v3'&&document.querySelectorAll('.hc-card.is-info').length===1&&${settled}`,'点小圆点翻到那部');await sleep(300);
  /* 再点回第一张：背景、大图和小图的选中都回到它自己的（之前选的是第三张小图；Codex #2524 P2）。
     抽屉：牌落定时只有左边截图那么宽（横牌的 60% 加 16px），然后才拉开；拉到一半时信息栏被牌框裁住，框外（框和牌边之间）看不到字 */
- await evaluate(`(()=>{window.__drawer=[];const A=window.__animate=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.id==='hc-drawer')window.__drawer.push({w:Math.round(parseFloat(k[0].width)),ww:parseFloat(getComputedStyle(this.closest('.hc-table')).getPropertyValue('--hc-ww'))});const a=A.call(this,k,o);
+ await evaluate(`(()=>{window.__drawer=[];const A=window.__animate=Element.prototype.animate;Element.prototype.animate=function(k,o){if(o&&o.id==='hc-drawer')window.__drawer.push({w:Math.round(parseFloat(k[0].width)),mw:parseFloat(getComputedStyle(this.closest('.hc-card')||this).getPropertyValue('--hc-mw'))});const a=A.call(this,k,o);
   if(o&&o.id==='hc-drawer-text'){window.__half=document.getAnimations().filter(x=>['hc-drawer','hc-drawer-move','hc-drawer-text'].includes(x.id));window.__half.forEach(x=>{x.pause();x.currentTime=60;});}return a;};})()`);
  await evaluate(`document.querySelector('.hc-card[data-hc="v1"]').click()`);
  await until(`window.__half?.length===3`,'抽屉开始拉开（位置、尺寸是两个动画，加上信息栏的字）');await sleep(100);
@@ -256,7 +258,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual(half,{wider:true,hits:0,narrow:true},'抽屉拉到一半：作品名比牌宽，但框外看不到字');
  await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='v1'&&document.querySelectorAll('.hc-card.is-info').length===1&&${settled}`,'点回第一张');
  const back=async()=>evaluate(`(()=>{const c=document.querySelector('.hc-card.is-info');return {same:document.querySelector('.hc-bg img.on')?.src===c.querySelector('.hc-shot').src,thumb:c.querySelector('.hc-thumb[aria-current="true"]')?.dataset.hcShot};})()`);
- const drawn=await evaluate(`(Element.prototype.animate=window.__animate,window.__drawer.map(d=>d.w===Math.round(d.ww*.6)+16))`);
+ const drawn=await evaluate(`(Element.prototype.animate=window.__animate,window.__drawer.map(d=>Math.abs(d.w-d.mw-16)<=1))`);
  assert.deepEqual(drawn,[true],'落定时只露出截图区，之后抽屉拉开');
  {const deadline=Date.now()+5000;let got=await back();while(!got.same&&Date.now()<deadline){await sleep(200);got=await back();}
   assert.deepEqual(got,{same:true,thumb:'2'},'回到第一张，背景是它选中的那张截图');}
@@ -310,7 +312,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  await evaluate(`import(new URL('home-discover.js',document.querySelector('script[src*="app.js"]').src).href).then(m=>{m.homeTiming.dealWait=50;return 1;})`);
  await evaluate(`document.querySelector('.hd-parts [data-part="novel"]').click()`);
  /* 晚到的作者和简介接回已经发出的牌上（Codex #2531 P2） */
- await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='小説 1'&&!!document.querySelector('.hc-card.is-info .hc-more')`,'小说先发牌');
+ await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='ものがたり 1'&&!!document.querySelector('.hc-card.is-info .hc-more')`,'小说先发牌');
  const gathered=await evaluate(`[...window.__gather].sort()`);
  /* 发牌像实体卡牌（2026-12-18 店主：动画生硬）：从牌堆滑出去、越来越慢地停下，不冲过头也不绕大弧线；离开牌堆后才翻，落位前已经翻好 */
  const flight=await evaluate(`(()=>{const P=window.__paths,deal=P.deal[0],A=deal[0],B=deal.at(-1),L=Math.hypot(B[0]-A[0],B[1]-A[1]),n=deal.length-1,at=q=>deal[Math.round(q*n)];
@@ -329,42 +331,42 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
 
  assert.equal(await evaluate(`document.querySelector('.hc-card.is-info .hc-syn').textContent`),'','发牌时简介还没到');
  gate('101').open();
- await until(`/物語 1/.test(document.querySelector('.hc-card.is-info .hc-syn').textContent)&&document.querySelector('.hc-card.is-info .hc-by').textContent==='作者 1 · 2011'`,'晚到的作者和简介接回牌上');
+ await until(`/物語 1/.test(document.querySelector('.hc-card.is-info .hc-syn').textContent)&&document.querySelector('.hc-card.is-info [data-fact="maker"] dd')?.textContent==='作者 1'`,'晚到的作者和简介接回牌上');
  /* 收牌、发牌、抽屉的动画上面都验过了；下面来回换分区只看换完的结果，打开「减少动态效果」省掉每次三秒多的动画 */
  await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-reduced-motion',value:'reduce'}]});
- /* 小説 2 的作者简介还没到时点加入库、马上换到漫画：书还是归小说（Codex #2531 P2） */
+ /* ものがたり 2 的作者简介还没到时点加入库、马上换到漫画：书还是归小说（Codex #2531 P2） */
  await evaluate(`document.querySelector('.hc-card[data-hc="bgm102"]').click()`);
- await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='bgm102'&&!!document.querySelector('.hc-card.is-info .hc-more[data-wish]')`,'翻开小説 2');
+ await until(`document.querySelector('.hc-card.is-info')?.dataset.hc==='bgm102'&&!!document.querySelector('.hc-card.is-info .hc-more[data-wish]')`,'翻开ものがたり 2');
  await evaluate(`(()=>{document.querySelector('.hc-card.is-info .hc-more').click();document.querySelector('.hd-parts [data-part="manga"]').click();})()`);
  await until(`document.querySelector('.hd-parts [data-part="manga"]').getAttribute('aria-selected')==='true'`,'已经换到漫画');gate('102').open();
  {const deadline=Date.now()+30000;while(!wishes.length){assert.ok(Date.now()<deadline,'加入库发出去');await sleep(200);}}
- assert.deepEqual(wishes.map(w=>[w.id,w.title,w.bookKind]),[['102','小説 2','novel']],'等作者简介时换到漫画，书还是归小说');
- await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'&&${settled}`,'换到漫画分区');
+ assert.deepEqual(wishes.map(w=>[w.id,w.title,w.bookKind]),[['102','ものがたり 2','novel']],'等作者简介时换到漫画，书还是归小说');
+ await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='まんが 1'&&${settled}`,'换到漫画分区');
  /* 小说、漫画的主角牌后面也有和游戏同一层的首屏背景图：这部的大封面，半透明渐隐，不模糊，等比裁切不拉伸（2026-12-18 店主：三个分区一样，背景不垫高斯模糊） */
- const art=async()=>{await until(`!!document.querySelector('.hc-bg.is-book img.on')`,'小说漫画的主角牌后面有首屏背景图');await sleep(500);
-  return evaluate(`(i=>{const s=getComputedStyle(i),b=getComputedStyle(i.parentNode);return {filter:[s.filter,b.filter,s.backdropFilter],fit:s.objectFit,opacity:s.opacity,wide:i.getBoundingClientRect().width>=innerWidth-24,mask:b.maskImage!=='none'||b.webkitMaskImage!=='none'};})(document.querySelector('.hc-bg.is-book img.on'))`);};
+ const art=async()=>{await until(`!!document.querySelector('.hc-bg img.on')`,'小说漫画的主角牌后面有首屏背景图');await sleep(500);
+  return evaluate(`(i=>{const s=getComputedStyle(i),b=getComputedStyle(i.parentNode);return {filter:[s.filter,b.filter,s.backdropFilter],fit:s.objectFit,opacity:s.opacity,wide:i.getBoundingClientRect().width>=innerWidth-24,mask:b.maskImage!=='none'||b.webkitMaskImage!=='none'};})(document.querySelector('.hc-bg img.on'))`);};
  const ART_OK={filter:['none','none','none'],fit:'cover',opacity:'1',wide:true,mask:true};
  const mangaArt=await art();t.diagnostic('漫画首屏背景：'+JSON.stringify(mangaArt));
  assert.deepEqual(mangaArt,ART_OK,'漫画的首屏背景图铺满、四边渐隐、没有模糊滤镜、裁切不拉伸');
  await evaluate(`document.querySelector('.hd-parts [data-part="novel"]').click()`);
  const opened=title=>`document.querySelector('.hc-card.is-info .hc-title')?.textContent===${JSON.stringify(title)}&&/物語/.test(document.querySelector('.hc-card.is-info .hc-syn')?.textContent||'')&&${settled}&&!!document.querySelector('.hd-part:not([hidden]) .hd-genres:not([hidden])')`;
- await until(opened('小説 1'),'回到小说分区，发牌并翻开第一张');await sleep(300);
+ await until(opened('ものがたり 1'),'回到小说分区，发牌并翻开第一张');await sleep(300);
  await shot('novel');
  const novel=await evaluate(`(()=>{const q=s=>document.querySelector(s),txt=s=>q(s)?.textContent.trim()||'',all=s=>[...document.querySelectorAll(s)].filter(n=>n.getClientRects().length).map(n=>n.textContent.trim());
   const c=q('.hc-card.is-info'),m=c.querySelector('.hc-shots');
-  return {gathered:[...window.__gather].sort(),parts:[...document.querySelectorAll('.hd-parts .hd-sw')].map(b=>b.getAttribute('aria-selected')),placeholder:q('[data-hd-search]').placeholder,saved:localStorage.getItem('megulit.homePart'),
-   cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label')),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),
-   tags:all('.hc-card.is-info .hc-kind'),buttons:[txt('.hc-card.is-info .dh-primary'),txt('.hc-card.is-info .hc-more')],cover:Math.round(m.offsetWidth/m.offsetHeight*100)/100,thumbs:c.querySelectorAll('.hc-thumb').length,
+  return {gathered:[...window.__gather].sort(),parts:[...document.querySelectorAll('.hd-parts .hd-sw')].map(b=>b.getAttribute('aria-selected')),placeholder:q('[data-hd-search]').placeholder,saved:localStorage.getItem('megulit.homeSection'),
+   cards:[...document.querySelectorAll('.hc-card')].map(c=>c.getAttribute('aria-label')),sub:txt('.hc-card.is-info .hc-sub'),by:txt('.hc-card.is-info .hc-by'),syn:txt('.hc-card.is-info .hc-syn'),facts:[...document.querySelectorAll('.hc-card.is-info .hc-facts>div:not([hidden])')].map(d=>[d.dataset.fact,...(d.querySelector('dd').children.length&&d.dataset.fact==='genre'?[...d.querySelectorAll('dd .meta-line>span')].map(x=>x.textContent):[d.querySelector('dd').textContent])]),
+   buttons:[txt('.hc-card.is-info .dh-primary'),txt('.hc-card.is-info .hc-more')],cover:Math.round(m.offsetWidth/m.offsetHeight*100)/100,thumbs:c.querySelectorAll('.hc-thumb').length,
    full:c.offsetWidth===parseFloat(getComputedStyle(q('.hc-table')).getPropertyValue('--hc-ww')),heads:all('.hd h2'),tabs:all('.hd-part:not([hidden]) [data-btab]'),
    items:all('.hd-part:not([hidden]) .hd-item b').slice(0,3),genres:all('.hd-part:not([hidden]) [data-bgenre]'),spot:txt('.hd-part:not([hidden]) .hd-spot-title'),spotSyn:txt('.hd-part:not([hidden]) .hd-spot-syn'),
    row:all('.hd-part:not([hidden]) .hd-genres .hd-row .hd-pc b'),game:document.querySelector('[data-part="game"].hd-part').hidden};})()`);
  assert.deepEqual(gathered,['v1','v2','v3'],'游戏的三张牌都收回牌堆');
- assert.deepEqual(novel.parts,['false','true','false']);
+ assert.deepEqual(novel.parts,['false','false','false','false','true']);
  assert.equal(novel.placeholder,'搜小说');
  assert.equal(novel.saved,'novel','记住停在哪个分区');
- assert.deepEqual(novel.cards,['小説 1','小説 2','小説 4','小説 5','小説 6','小説 7','小説 8','小説 3'],'小说分区发小说的牌（一手牌按栏宽摆，最多十七张，这里八部都发）；没有阅读记录时按评分和热度排，已经在库里的小説 3 排到最后');
- assert.deepEqual([novel.sub,novel.by,novel.syn],['轻小说 1','作者 1 · 2011','一人の少女の物語 1。'],'抽屉里中文名、作者和年份、简介');
- assert.deepEqual(novel.tags,['校园','恋爱'],'标签去掉「轻小说」和出版社');
+ assert.deepEqual(novel.cards,['ものがたり 1','ものがたり 2','ものがたり 4','ものがたり 5','ものがたり 6','ものがたり 7','ものがたり 8','ものがたり 3'],'小说分区发小说的牌（一手牌按栏宽摆，最多十七张，这里八部都发）；没有阅读记录时按评分和热度排，已经在库里的ものがたり 3 排到最后');
+ assert.deepEqual([novel.sub,novel.by,novel.syn],['轻小说 1','小说 2011','一人の少女の物語 1。'],'抽屉里中文名、类型和年份、简介');
+ assert.deepEqual(novel.facts,[['score','8.9Bangumi 300 人评分'],['genre','恋爱','校园'],['maker','作者 1']],'评分、类型、作者各一行，类型里没有「轻小说」和出版社');
  assert.deepEqual(novel.buttons,['在线读','加入库']);
  assert.ok(novel.cover>=.7&&novel.cover<=.8&&novel.thumbs===0,'左边是一张竖版封面，没有截图小图：'+novel.cover);
  assert.equal(novel.full,true,'抽屉拉开后和游戏的横牌一样宽');
@@ -375,7 +377,7 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  /* 小说的主角牌用同一个按钮位置 */
  const npin=await evaluate(PIN('.hc-card.is-info'));
  t.diagnostic('小说主角牌按钮：'+JSON.stringify(npin));
- assert.ok(Math.abs(npin.left)<=1&&Math.abs(npin.bottom)<=1&&npin.lines<=7,'小说的按钮也和标题左对齐、在底部，简介最多 7 行：'+JSON.stringify(npin));
+ assert.ok(Math.abs(npin.left)<=1&&Math.abs(npin.bottom)<=1&&npin.shown<=4,'小说的按钮也和标题左对齐、在底部，简介最多 4 行：'+JSON.stringify(npin));
  /* 窄窗口（内容栏约 550）：小说横牌不被压到 200 来高，书名、作者、标签和按钮都完整在牌里（Codex 评审 P2） */
  await send('Emulation.setDeviceMetricsOverride',{width:640,height:900,deviceScaleFactor:1,mobile:false});await sleep(700);
  const slim=await evaluate(`(()=>{const q=s=>document.querySelector('.hc-card.is-info '+s),box=q('.hc-text').getBoundingClientRect(),clip=q('.hc-clip').getBoundingClientRect(),t=q('.hc-title');
@@ -384,39 +386,39 @@ test('首页：今日之牌翻成信息卡、商店式分区、已适配是小�
  assert.deepEqual({title:slim.title,inside:slim.inside,btn:slim.btn>=36},{title:true,inside:true,btn:true},'窄窗口里小说牌的内容完整放得下：'+JSON.stringify(slim));
  await send('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(700);
  assert.deepEqual(novel.tabs,['热门','新作','高分']);
- assert.deepEqual(novel.items,['小説 1','小説 2','小説 3']);
+ assert.deepEqual(novel.items,['ものがたり 1','ものがたり 2','ものがたり 3']);
  assert.deepEqual(novel.genres,['恋爱','校园'],'类型来自标签（至少四部）');
- assert.deepEqual([novel.spot,novel.spotSyn],['小説 1','一人の少女の物語 1。']);
- assert.deepEqual(novel.row,['小説 1','小説 3','小説 5','小説 7'],'横幅下面是同类型的几部，横幅那部也在里面');
+ assert.deepEqual([novel.spot,novel.spotSyn],['ものがたり 1','一人の少女の物語 1。']);
+ assert.deepEqual(novel.row,['ものがたり 1','ものがたり 3','ものがたり 5','ものがたり 7'],'横幅下面是同类型的几部，横幅那部也在里面');
  /* 点下面的牌换横幅；台版繁体简介在简体界面下转成简体；点得回横幅一开始那部 */
  await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-bspot="bgm103"]').click()`);
- assert.deepEqual(await evaluate(`(()=>{const q=s=>document.querySelector('.hd-part:not([hidden]) '+s);return [q('.hd-spot-title').textContent,q('.hd-spot-syn').textContent,q('[data-bspot="bgm103"]').getAttribute('aria-current')];})()`),['小説 3','高中女孩间的微妙友谊就此展开，两人总是腻在一起，作者所著。','true']);
+ assert.deepEqual(await evaluate(`(()=>{const q=s=>document.querySelector('.hd-part:not([hidden]) '+s);return [q('.hd-spot-title').textContent,q('.hd-spot-syn').textContent,q('[data-bspot="bgm103"]').getAttribute('aria-current')];})()`),['ものがたり 3','高中女孩间的微妙友谊就此展开，两人总是腻在一起，作者所著。','true']);
  assert.deepEqual(await evaluate(`(b=>[b.textContent,b.dataset.book])(document.querySelector('.hd-part:not([hidden]) .hd-spot .hd-wish'))`),['在库里','wish-old'],'之前加进库的，按钮一出来就是「在库里」');
  await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-bspot="bgm105"]').click()`);
  assert.equal(await evaluate(`document.querySelector('.hd-part:not([hidden]) .hd-spot-syn').textContent`),'小野不由美所著的奇幻小说。','本来就是简体的不转（「著」不会变成「着」）');
  await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-bspot="bgm101"]').click()`);
- assert.equal(await evaluate(`document.querySelector('.hd-part:not([hidden]) .hd-spot-title').textContent`),'小説 1');
+ assert.equal(await evaluate(`document.querySelector('.hd-part:not([hidden]) .hd-spot-title').textContent`),'ものがたり 1');
  await evaluate(`document.querySelector('.hd-part:not([hidden]) [data-btab="fresh"]').click()`);
- assert.deepEqual(await evaluate(`[...document.querySelectorAll('.hd-part:not([hidden]) .hd-item b')].slice(0,2).map(b=>b.textContent)`),['小説 8','小説 7'],'新作按年份排');
+ assert.deepEqual(await evaluate(`[...document.querySelectorAll('.hd-part:not([hidden]) .hd-item b')].slice(0,2).map(b=>b.textContent)`),['ものがたり 8','ものがたり 7'],'新作按年份排');
  /* 加入库：作为待读书，按钮换成「在库里」 */
  await evaluate(`document.querySelector('.hc-card.is-info .hc-more').click()`);
  await until(`document.querySelector('.hc-card.is-info .hc-more')?.textContent==='在库里'`,'加入库后按钮换成在库里');
- assert.deepEqual(wishes.slice(1).map(w=>[w.provider,w.id,w.title,w.author,w.cover,w.bookKind]),[['bangumi','101','小説 1','作者 1','https://lain.bgm.tv/pic/cover/l/101.jpg','novel']]);
+ assert.deepEqual(wishes.slice(1).map(w=>[w.provider,w.id,w.title,w.author,w.cover,w.bookKind]),[['bangumi','101','ものがたり 1','作者 1','https://lain.bgm.tv/pic/cover/l/101.jpg','novel']]);
  /* 换到漫画再回来，牌和横幅重画后还是「在库里」（Codex #2531 P2） */
  await evaluate(`document.querySelector('.hd-parts [data-part="manga"]').click()`);
- await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'&&${settled}`,'换到漫画分区');
+ await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='まんが 1'&&${settled}`,'换到漫画分区');
  await evaluate(`document.querySelector('.hd-parts [data-part="novel"]').click()`);
- await until(opened('小説 1'),'回到小说分区');
+ await until(opened('ものがたり 1'),'回到小说分区');
  assert.deepEqual(await evaluate(`[document.querySelector('.hc-card.is-info .hc-more'),document.querySelector('.hd-part:not([hidden]) .hd-spot .hd-wish')].map(b=>[b.textContent,b.dataset.book])`),[['在库里','wish-101'],['在库里','wish-101']],'重画的按钮按库里的状态');
  /* 换了几次分区回到游戏：点一次「VNDB 页面」只打开一次（停掉的那几手牌不再接 stage 上的点击；Codex #2531 P2） */
  await evaluate(`document.querySelector('.hd-parts [data-part="game"]').click()`);
  await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='うみねこのなく頃に'&&${settled}`,'回到游戏分区');
- await evaluate(`document.querySelector('.hc-card.is-info [data-hc-vndb]').click()`);await sleep(500);
+ await evaluate(`document.querySelector('.hc-card.is-info [data-page]').click()`);await sleep(500);
  assert.deepEqual(chartsOpened,['https://vndb.org/v1'],'只打开一次');
  /* 漫画分区，然后重新打开首页：停在漫画 */
  await evaluate(`document.querySelector('.hd-parts [data-part="manga"]').click()`);
- await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'&&${settled}`,'换到漫画分区');
- assert.deepEqual(await evaluate(`[document.querySelector('[data-hd-search]').placeholder,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-by').textContent]`),['搜漫画','在线看','漫画家 1 · 2001']);
+ await until(`document.querySelector('.hc-card.is-info .hc-title')?.textContent==='まんが 1'&&${settled}`,'换到漫画分区');
+ assert.deepEqual(await evaluate(`[document.querySelector('[data-hd-search]').placeholder,document.querySelector('.hc-card.is-info .dh-primary').textContent,document.querySelector('.hc-card.is-info .hc-by').textContent,document.querySelector('.hc-card.is-info [data-fact="maker"] dd').textContent]`),['搜漫画','在线看','漫画 2001','漫画家 1']);
  await evaluate(`location.reload()`);
- await until(`document.querySelector('.hd-parts [data-part="manga"]')?.getAttribute('aria-selected')==='true'&&!document.querySelector('.hd-part[data-part="manga"]').hidden&&document.querySelector('.hc-card.is-info .hc-title')?.textContent==='漫画 1'`,'重新打开首页还在漫画分区');
+ await until(`document.querySelector('.hd-parts [data-part="manga"]')?.getAttribute('aria-selected')==='true'&&!document.querySelector('.hd-part[data-part="manga"]').hidden&&document.querySelector('.hc-card.is-info .hc-title')?.textContent==='まんが 1'`,'重新打开首页还在漫画分区');
 });

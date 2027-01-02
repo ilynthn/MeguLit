@@ -24,7 +24,8 @@ function backupPath(url, init, relaySearch) {
   return '';
 }
 
-async function routedFetch(root, fetcher, input, init = {}, { relaySearch = false, direct = false, timeout = 0 } = {}) {
+/* patience：后台取的大列表慢一点也没关系，把每次等的时间放长几倍；timeout：每次等多久写死 */
+async function routedFetch(root, fetcher, input, init = {}, { relaySearch = false, direct = false, timeout = 0, patience = 1 } = {}) {
   const url = new URL(input);
   // Resolve lazily because the source imports the novel metadata service.
   const bookSite = require('./source/book-site.cjs');
@@ -43,8 +44,8 @@ async function routedFetch(root, fetcher, input, init = {}, { relaySearch = fals
   }
   for (const proxy of proxies) {
     const result = await attempt(async () => {
-      if (!proxy) return fetcher(url.href, { ...init, headers, signal: signal(timeout || 3500) });
-      const response = await bookSite.requestStream(url.href, proxy, { body: init.body, headers, timeout: timeout || 4500, signal: init.signal });
+      if (!proxy) return fetcher(url.href, { ...init, headers, signal: signal(timeout || 3500 * patience) });
+      const response = await bookSite.requestStream(url.href, proxy, { body: init.body, headers, timeout: timeout || 4500 * patience, signal: init.signal });
       const noBody = [204, 205, 304].includes(response.statusCode);
       if (noBody) response.resume();
       return new Response(noBody ? null : Readable.toWeb(response), { status: response.statusCode, headers: response.headers });
