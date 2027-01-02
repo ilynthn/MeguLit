@@ -1,0 +1,97 @@
+{
+  "NAWL_12_lemmatized_for_teaching.csv": {
+    "url": "https://www.newgeneralservicelist.com/s/NAWL_12_lemmatized_for_teaching.csv",
+    "size": 23608,
+    "sha256": "1790b0fa22c5815ebf5a9a15c9363c03a6e906c77bf217f99033734f1459137b"
+  },
+  "NAWL_12_stats.csv": {
+    "url": "https://www.newgeneralservicelist.com/s/NAWL_12_stats.csv",
+    "size": 25103,
+    "sha256": "4c99a9512730496fb19b7fbdd69831a1333ac3dd5f10cafb71487dd03c8f41f0"
+  },
+  "NAWL_12_with_en_definitions.csv": {
+    "url": "https://www.newgeneralservicelist.com/s/NAWL_12_with_en_definitions.csv",
+    "size": 71275,
+    "sha256": "2eca6b402b2cd17a8a0ce79f0ab6880bef8af2f4dbab38d045321cecaa3284a4"
+  },
+  "NGSL_12_lemmatized_for_teaching.csv": {
+    "url": "https://www.newgeneralservicelist.com/s/NGSL_12_lemmatized_for_teaching.csv",
+    "size": 73146,
+    "sha256": "b54e297244988237457e04f823aa8dca68e3d646938dc76d383e099f04cb7666"
+  },
+  "NGSL_12_stats.csv": {
+    "url": "https://www.newgeneralservicelist.com/s/NGSL_12_stats.csv",
+    "size": 62566,
+    "sha256": "2098bab8955a120a9766c6282a51d7d578c6cb0a7d946600d2ffb73ba25a0b44"
+  },
+  "NGSL_12_with_English_definitions.xlsx": {
+    "url": "https://www.newgeneralservicelist.com/s/NGSL_12_with_English_definitions.xlsx",
+    "size": 121077,
+    "sha256": "27f8bb4e0948719ffef01a42de0f9e01089b78a12bd576b480d5f14df5e3341c"
+  },
+  "TSL_12_definitions.xlsx": {
+    "url": "https://www.newgeneralservicelist.com/s/TSL_12_definitions.xlsx",
+    "size": 59559,
+    "sha256": "c218acb24db0734498a4e175205c96ebb4981bd30542029868d37b3c0a772e74"
+  },
+  "TSL_12_lemmatized_for_teaching.csv": {
+    "url": "https://www.newgeneralservicelist.com/s/TSL_12_lemmatized_for_teaching.csv",
+    "size": 31067,
+    "sha256": "aca322f1e8b55c9c85e8b9f04ea384a2fcb069019e6e77fff3eb141ee2b67929"
+  },
+  "TSL_12_stats.csv": {
+    "url": "https://www.newgeneralservicelist.com/s/TSL_12_stats.csv",
+    "size": 32010,
+    "sha256": "2259df25a1077b04067ef0c0e9e4c98b46c91e4d539741dfaceba88651ff486d"
+  },
+  "cedict.gz": {
+    "url": "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz",
+    "size": 3996507,
+    "sha256": "db8478e1c4b43babc80bd8b30d6d5717f6c2aa57c7a359eb5eb16d23ad33d919"
+  },
+  "cmn-eng.bz2": {
+    "url": "https://downloads.tatoeba.org/exports/per_language/cmn/cmn-eng_links.tsv.bz2",
+    "size": 483146,
+    "sha256": "6e8c93466dd5419ce0f32eba4b761652983f3fe48a4ca8f5539c7c836e0367da"
+  },
+  "cmn.tsv.bz2": {
+    "url": "https://downloads.tatoeba.org/exports/per_language/cmn/cmn_sentences_detailed.tsv.bz2",
+    "size": 1732541,
+    "sha256": "75c63bf363f524c806fb4a62f25f7764fba047140cb52f8d4a54ed3443111ca3"
+  },
+  "ejdict.zip": {
+    "url": "https://codeload.github.com/kujirahand/EJDict/zip/e650249343839e681c3de671651feb563976f65d",
+    "size": 3353445,
+    "sha256": "221e9a2fb13de01e19fd58145eb4c3b83a36d5b963f831671247d57ddc9425c1"
+  },
+  "eng.tsv.bz2": {
+    "url": "https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences_detailed.tsv.bz2",
+    "size": 35065217,
+    "sha256": "5f86db739866d0b2950a3fe91bf8d1070843f5c1f9eaf8378eeb84c8877782f4"
+  },
+  "jmdict-eng.json.zip": {
+    "url": "https://github.com/scriptin/jmdict-simplified/releases/download/3.6.2%2B20261228215504/jmdict-eng-3.6.2%2B20261228215504.json.zip",
+    "size": 11605241,
+    "sha256": "774e75019d483ae92bd1eb8b1065c33b862566bb12c7bc336fec05560dd3f4e4"
+  },
+  "jpn-eng.bz2": {
+    "url": "https://downloads.tatoeba.org/exports/per_language/jpn/jpn-eng_links.tsv.bz2",
+    "size": 1457102,
+    "sha256": "f0b4d0092631dd3f4f046fe39963794ec1b3149785cfba8cffaf04fd17b46bb1"
+  },
+  "jpn.tsv.bz2": {
+    "url": "https://downloads.tatoeba.org/exports/per_language/jpn/jpn_sentences_detailed.tsv.bz2",
+    "size": 4464386,
+    "sha256": "0311de1f82865fc26616bc440c66e2a186f012491eb5eafc6e70ee004b5f5986"
+  },
+  "study-en.zip": {
+    "url": "https://github.com/ilynthn/MeguLit/releases/download/study-dictionaries-v1.0.0/MeguLit-study-en-v1.0.0.zip",
+    "size": 16187216,
+    "sha256": "b3b2e7276119155b8bf78b26d08179d60b7aedd49725b621d8d3a3da41114f4a"
+  },
+  "user_languages.csv": {
+    "url": "https://downloads.tatoeba.org/exports/user_languages.tar.bz2",
+    "size": 2453487,
+    "sha256": "170a2003ed678eb23998847161b5f37efd3c68e22d2b0e6e2c4fff321b638a68"
+  }
+}

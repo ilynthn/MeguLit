@@ -7,7 +7,11 @@ const { read, legacy, compare, wholeCollection, problem } = require('./anki-pack
 const { safe } = require('./anki-account.cjs');
 
 const IMPORT_MS = 30 * 60000, KEEP = 3;
-const catalog = () => require('./recommended-decks.json').languages;
+/* 自己做的卡组先登记大小和 SHA-256，传上去之前地址写「待上传」：没有真实地址的不进列表，也就谁都看不到、加不了 */
+const ready = ({ file }) => !file || file.urls?.length > 0 && file.urls.every(url => /^https:\/\/[\w.-]+\.[a-z]+\/\S+\.apkg$/.test(url));
+const publish = languages => languages.map(one => ({ ...one, decks: one.decks.filter(ready) }));
+let listed = null;
+const catalog = () => listed ||= publish(require('./recommended-decks.json').languages);
 const find = id => { for (const { decks } of catalog()) { const deck = decks.find(one => one.id === id); if (deck) return deck; } return null; };
 let job = null, state = { phase: 'idle' };
 
@@ -144,4 +148,4 @@ class AnkiDecks {
     return { opened: true, focused: false, shortcut: 'overview' };
   }
 }
-module.exports = { AnkiDecks, catalog, find };
+module.exports = { AnkiDecks, catalog, publish, find };

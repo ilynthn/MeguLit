@@ -96,4 +96,4 @@ async function toLegacy(zip, out, openDatabase) {
     writer.end();
   } finally { writer?.close(); for (const end of ['', '-wal', '-shm', '-journal']) fs.rmSync(folded + end, { force: true }); }
 }
-module.exports = { toLegacy };
+module.exports = { toLegacy, zipWriter };
