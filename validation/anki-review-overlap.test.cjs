@@ -23,7 +23,7 @@ async function check(page, label, wanted) {
   const seen = await look(''), frame = cardFrame(page);
   const room = await frame.evaluate(() => { const s = document.querySelector('#hud-stage'); return getComputedStyle(s).overflowY === 'auto' ? s.scrollHeight - s.clientHeight : 0; });
   /* a card too tall for the window: every part can be scrolled to, and nothing lies on anything on the way */
-  for (let y = 0; y < room;) { y = Math.min(room, y + 90); await frame.evaluate(to => { document.querySelector('#hud-stage').scrollTop = to; }, y); await page.waitForTimeout(80); for (const name of await look('，滚到 ' + y)) seen.add(name); }
+  for (let y = 0; y < room;) { y = Math.min(room, y + 90); await frame.evaluate(to => { document.querySelector('#hud-stage').scrollTop = to; }, y); await settle(page); for (const name of await look('，滚到 ' + y)) seen.add(name); }
   for (const name of wanted) assert.ok(seen.has(name), label + '：看不到' + name);
   if (room) await frame.evaluate(() => { document.querySelector('#hud-stage').scrollTop = 0; });
 }
@@ -44,6 +44,13 @@ test('review card: nothing lies on anything else', {skip:!chromium && 'playwrigh
     const page = await open([1280, 820]);
     for (const lines of [1, 8]) { await openCard(page, site.url, card(lines), {layout:M.preset(name)}); await check(page, name + ' ' + lines, wantedOf(card(lines))); }
   })));
+  /* a machine too busy to draw: the card's first frames come a second late, and until then its blocks are not placed */
+  await t.test('a card whose frames come late is measured after it is laid out', async () => {
+    const page = await open([2560, 1440]);
+    await page.addInitScript(() => { if (!location.href.includes('anki-card.html#')) return;
+      const draw = window.requestAnimationFrame.bind(window), from = performance.now() + 1000; window.requestAnimationFrame = f => setTimeout(() => draw(f), Math.max(0, from - performance.now())); });
+    await openCard(page, site.url, card(4), {testBuild:'测试版'}); await check(page, '四行释义，出帧晚一秒', wantedOf(card(4)));
+  });
   await t.test('blocks the user placed stay where they are', async () => {
     const page = await open([1280, 820]), layout = {...M.preset('classic'), example:{x:10, y:30, w:80, h:14}, shot:{x:30, y:50, w:40, h:34}};
     await openCard(page, site.url, card(8), {layout}); await check(page, '拖过例句和图', ['单词', '读音', '释义', '例句', '图']);

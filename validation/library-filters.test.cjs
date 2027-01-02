@@ -263,8 +263,8 @@ test('筛选面板：展开收起有过渡，已选条件在顶部能单独移�
   await edge.evaluate("localStorage.setItem('megulit-library-edition','old');localStorage.setItem('megulit-library-view','list');window.__megulitTest.navigate('library');1");
   await until("document.querySelectorAll('#library-results [data-member-id]').length===3", '库');
   const state = () => edge.evaluate("(p=>p.hidden?'hidden':p.dataset.lfState)(document.querySelector('.lf-panel'))");
-  await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();1");
-  assert.equal(await state(), 'enter', '刚点开时先处在入场的起点');
+  /* 点击和读状态放在页面的同一个任务里：分两次问，慢的机器上入场已经走完 */
+  assert.equal(await edge.evaluate("document.querySelector('.field-search .lf-toggle').click();document.querySelector('.lf-panel').dataset.lfState"), 'enter', '刚点开时先处在入场的起点');
   await until("document.querySelector('.lf-panel').dataset.lfState==='open'", '入场');
   const motion = JSON.parse(await edge.evaluate("JSON.stringify((s=>[s.transitionProperty,s.transitionDuration])(getComputedStyle(document.querySelector('.lf-panel'))))"));
   assert.match(motion[0], /opacity/); assert.match(motion[0], /transform/); assert.ok(motion[1].split(',').some(d => parseFloat(d) > 0.1), '有过渡时长：' + motion[1]);

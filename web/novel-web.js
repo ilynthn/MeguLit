@@ -4,6 +4,7 @@
    语言 日 / 中 / 日中 / 中日，译文 优先 / 并列，折叠插图，缩进修正，数字键切译文。
    阅读页本身（真实书本 / 瀑布流 / 普通文档、翻页方向、竖横排、版式和字体、目录和设置抽屉）在 novel-web-book.js。 */
 
+import { webPlaces, saveWebPlaces } from './novel-web-place.js';
 import { paragraphHTML } from './daily-view.js';
 import { lookupHost } from './lookup-host.js';
 import { cleanBookPrefs, createBookReader } from './novel-web-book.js';
@@ -15,8 +16,6 @@ import { openPageView, shelfPages } from './novel-page-view.js';
 
 const PREFS_KEY = 'megulit-novel-web';
 const RECENT_KEY = 'megulit-novel-web-recent';
-/* 每部作品读到哪：{ 作品号: { chapter, ord } }，ord 是那一页第一块的序号 */
-const PLACE_KEY = 'megulit-novel-web-place';
 const DEFAULTS = { lang: 'jazh', mode: 'priority', source: 'auto', apiFallback: true, page: 'chapter', foldImages: false, indent: true, mtLight: false };
 /* 一本书的译文只有两种：配对来源的译文（PAIRED，配对来源由本机签名组件提供）和 API 翻译 */
 export const PAIRED = 'paired';
@@ -952,7 +951,7 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
   /* 读到哪：块序号 + 那一块的原文（text）。先出的只有原文、中文版补上以后块序号会变，按原文找回同一段；旧记录没有 text 时按序号 */
   function savedPlace(index, html) {
     try {
-      const place = JSON.parse(localStorage.getItem(PLACE_KEY) || '{}')[work.ja.id];
+      const place = webPlaces()[work.ja.id];
       if (!place || place.chapter !== index || !Number.isInteger(place.ord)) return 'start';
       const offset = Number.isInteger(place.offset) ? place.offset : 0;
       if (!place.text) return { ord: place.ord, offset };
@@ -965,13 +964,13 @@ export function mountWebNovel(host, { api, invoke, locale = 'zh', esc, toast, on
     /* 瀑布流接着往下读了好几话时序号跨话，不记 */
     if (!work || !reading || reading.parts.length !== 1) return;
     try {
-      const all = JSON.parse(localStorage.getItem(PLACE_KEY) || '{}');
+      const all = webPlaces();
       delete all[work.ja.id];
       const at = placeIn(shownTexts(), ord);
       all[work.ja.id] = { chapter: reading.index, ord, offset, ...(at ? { text: at.text, nth: at.nth } : {}) };
       const ids = Object.keys(all);
       for (const id of ids.slice(0, Math.max(0, ids.length - 80))) delete all[id];
-      localStorage.setItem(PLACE_KEY, JSON.stringify(all));
+      saveWebPlaces(all);
     } catch { /* 隐私模式 */ }
   }
 

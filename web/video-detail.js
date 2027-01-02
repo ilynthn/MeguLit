@@ -5,6 +5,7 @@ import { detailHeadHTML, detailStickyHTML, detailTabsHTML, bindDetailHead } from
 import './library-book-head.js';
 import { openPlayer } from './video-player.js';
 import { videoWords, videoError, clock, episodeName, episodeAbout, workSummary } from './video-i18n.js';
+import { episodeTitle, episodeLine } from './episode-title.js';
 import { dialogOf, connectServer, relocate, openLink, shrink } from './video-page.js';
 
 const ROWS = 10, FORMS = ['anime', 'series', 'film'], THUMB = 400;
@@ -15,7 +16,8 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
   const oops = error => { if (error?.message !== 'VIDEO_CANCELLED') toast(videoError(error, locale)); };
   const dead = () => signal.aborted || !isCurrent();
   const button = (act, label) => `<button type="button" data-act="${act}">${esc(label)}</button>`;
-  const named = one => episodeName(one, data.work, locale);
+  const named = one => episodeLine(one, data.work, locale, w.episodeNumber) || one.title;
+  const titled = one => { const { main, sub, lang } = episodeTitle(one, data.work, locale); return `<b${lang ? ` lang="${lang}"` : ''}>${esc(main || episodeName(one, data.work, locale))}</b>${sub ? `<small class="vd-told">${esc(sub)}</small>` : ''}`; };
   const share = one => one.progress?.finished ? 1 : one.progress?.duration ? Math.min(1, one.progress.seconds / one.progress.duration) : 0;
 
   async function draw() {
@@ -64,7 +66,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
       const here = started && index === at, kind = one.still ? 'still' : one.picture ? 'picture' : '', minutes = one.minutes || Math.round((one.progress?.duration || 0) / 60);
       const state = here && share(one) < 1 ? one.progress ? w.left(clock(one.progress.duration - one.progress.seconds)) : w.nextUp : one.progress?.finished ? w.watched : minutes ? w.minutes(minutes) : '';
       return `<li><button type="button" class="vd-ep${here ? ' is-at' : one.progress?.finished ? ' is-seen' : ''}" data-episode="${esc(one.id)}"${here ? ' aria-current="true"' : ''}><span class="vd-no">${Number.isFinite(one.number) ? one.number : index + 1}</span>
-        <span class="vd-pic"${kind ? ` data-thumb="${kind}" data-at="${index}"` : ''}>${share(one) ? `<i class="vh-meter"><i style="width:${(share(one) * 100).toFixed(1)}%"></i></i>` : ''}</span><span class="vd-say"><b>${esc(named(one))}</b>${episodeAbout(one, work, locale) ? `<span>${esc(episodeAbout(one, work, locale))}</span>` : ''}</span><small>${esc(state)}</small></button></li>`;
+        <span class="vd-pic"${kind ? ` data-thumb="${kind}" data-at="${index}"` : ''}>${share(one) ? `<i class="vh-meter"><i style="width:${(share(one) * 100).toFixed(1)}%"></i></i>` : ''}</span><span class="vd-say">${titled(one)}${episodeAbout(one, work, locale) ? `<span>${esc(episodeAbout(one, work, locale))}</span>` : ''}</span><small>${esc(state)}</small></button></li>`;
     };
     return `${pick}<ol class="vd-episodes" data-pictures="${shown.some(one => one.still || one.picture)}">${shown.map((one, index) => row(one, first + index)).join('')}</ol>${episodes.length > ROWS ? `<button type="button" class="mg-btn vd-all" data-act="all" aria-expanded="${expanded}">${esc(expanded ? w.less : w.all)}</button>` : ''}`;
   }
@@ -90,7 +92,13 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
       : mounted.mountSentences(host, { sentences: data.sentences, locale, esc, state: collect.sentences, api, gameId: '', toast, canLaunch: false, onRemoved: gone => { data.sentences = data.sentences.filter(one => one.id !== gone); void showTab('sentences'); } })) || (() => {});
   }
   /* 还没查过资料的查一次：各集的中文名、简介 */
-  async function learn() { if (data.work.info) return; const { matched } = await api('video_lookup', { id, auto: true, view, locale }).catch(() => ({})); if (matched && !dead() && !player) await draw(); }
+  async function learn() {
+    const { info } = data.work, { matched } = info?.bangumi || info?.asked ? {} : await api('video_lookup', { id, auto: true, view, locale }).catch(() => ({}));
+    if (matched && !dead() && !player) await draw();
+    await names();
+  }
+  /* 各集的标题在后面补，补到了才重画；正开着播放器就等它关了再说 */
+  async function names() { const { changed } = await api('video_titles', { id, view, locale }).catch(() => ({})); if (changed && !dead() && !player) { await draw(); onChanged(); } }
   function play(episode, fromStart = false) { if (player) return; player = openPlayer({ api, invoke, locale, toast, id, episode, fromStart, onClose: () => { player = null; if (!signal.aborted) { void draw().catch(() => {}); onChanged(); } } }); }
 
   /* 一个输入框的小弹窗；save 返回要接着画的事 */
@@ -106,7 +114,7 @@ export async function mountVideoDetail(box, { api, invoke, locale, esc, toast, i
   };
   /* 自己认不准的：列出查到的几部让用户点 */
   function find() {
-    const dialog = choose(w.find, '', async subject => { await api('video_match', { id, subject: Number(subject), locale }); toast(w.found); await draw(); onChanged(); });
+    const dialog = choose(w.find, '', async subject => { await api('video_match', { id, subject: Number(subject), locale }); toast(w.found); await draw(); onChanged(); void names().catch(() => {}); });
     dialog.querySelector('.vh-choices').insertAdjacentHTML('beforebegin', `<label><input name="value" type="search" value="${esc(data.work.original || data.work.title)}" placeholder="${esc(w.findHint)}" autocomplete="off" spellcheck="false" aria-label="${esc(w.findHint)}"></label>`);
     dialog.querySelector('footer').insertAdjacentHTML('beforeend', `<button class="mg-btn-primary">${esc(w.search)}</button>`);
     const form = dialog.querySelector('form'), list = dialog.querySelector('.vh-choices'), error = dialog.querySelector('.vh-error');

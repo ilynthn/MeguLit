@@ -15,6 +15,19 @@ test('the real bootstrap attaches and becomes ready with non-writable Tauri invo
  assert.deepEqual(calls.map(c=>c.args?.request?.action).filter(a=>['home','ui_state','reader_bootstrap'].includes(a)),['home','ui_state','reader_bootstrap']);
  window.__megulitOverlayRoute('/media/9');assert.equal(calls.at(-1).args.action,'enter_overlay');
 });
+test('Alt+T pressed again while the reader page loads opens its menu, and does not close it again',async()=>{
+ const names=await import('../web/reader/storage-names.js'),{NOTICE:coverExclusiveNotice}=await import('../web/cover-exclusive-notice.js');
+ const {installLookupDismiss}=await import('../web/reader/lookup-dismiss.js');const {installLearningNotice}=await import('../web/reader/learning-notice.js');const {installHostTransport}=await import('../web/reader/host-transport.js'),calls=[],status={textContent:''},values=new Map();
+ class Storage{get length(){return values.size;}key(i){return [...values.keys()][i];}getItem(k){return values.get(k)||null;}setItem(k,v){values.set(k,String(v));}}
+ const localStorage=new Storage(),internal={transformCallback:callback=>{say=payload=>callback({payload});return 1;}},original=async(command,args)=>{calls.push({command,args});if(command==='reader_connect'){pressed=true;say({type:'hotkey'});say({type:'hotkey'});}if(command==='service'){const r=args.request;return r.action==='home'?{preferences:{}}:r.action==='reader_bootstrap'?{native:{},engines:{}}:r.action==='ui_state'?{}:{saved:true};}return null;};
+ Object.defineProperty(internal,'invoke',{value:original});
+ let say=null,pressed=false,toggles=0;const window={__megulitChinese:{toggleGalMenu(){toggles++;}},__TAURI_INTERNALS__:internal,fetch:async()=>new Response('{}')};
+ const source=fs.readFileSync(path.join(__dirname,'../web/reader/bootstrap.js'),'utf8').replace(/^import .+;\r?\n/gm,'').replace("await import('./word-status.js')","await Promise.resolve()");
+ const context={window,document:{addEventListener(){},querySelector:selector=>selector==='.megulit-selection-card'?null:status,documentElement:{style:{setProperty(){}},},body:{}},localStorage,Storage,modules:[],...names,installGameUiScan(){},warmFonts:()=>0,coverExclusiveNotice,installHostTransport,installLookupDismiss:options=>installLookupDismiss(options,window),installLearningNotice:bridge=>installLearningNotice(bridge,{doc:context.document}),installPermissionCard(){},hostRegionMessage:m=>m,installHostRegions(){},MutationObserver:class{observe(){}},setTimeout,clearTimeout,addEventListener(){},dispatchEvent(){},Response,TextDecoder,URL};
+ Object.assign(window,{document:context.document,MutationObserver:context.MutationObserver,addEventListener(){}});
+ await vm.runInNewContext('(async()=>{"use strict";'+source+'})()',context);
+ assert.equal(window.__MEGULIT_READER_READY__,true,status.textContent);assert.ok(pressed,'the keys came while the page was loading');assert.equal(toggles,1);
+});
 test('legacy IPC routes without changing the native bridge, while reader window commands do not recurse',async()=>{
  const {installHostTransport}=await import('../web/reader/host-transport.js'),routed=[],native=[],internal={runCallback(){}};
  Object.defineProperty(internal,'invoke',{value:()=>{}});const original=internal.invoke,env={__TAURI_INTERNALS__:internal,fetch:async(url,init)=>{native.push({url,init});return new Response('{}');}};
