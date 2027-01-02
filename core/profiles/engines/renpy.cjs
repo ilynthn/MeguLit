@@ -15,6 +15,8 @@ module.exports={
   hide:{engineOnly:true,engineAlone:true,awayWithoutLine:true,engineResync:true},
   draw:{renpyNameHide:true,renpyChoiceHide:true,placedRubyFit:true,inkIsText:true},
  },
+ /* native/MeguLitRenpy.py say_ready: `ready` comes only with the sentences followed */
+ readyAsks:{page:{reportClear:true}},
  /* only once the script said it is in place in this build (core/profiles/index.cjs). Its places are where the game drew the
     characters: the window the script files describe (placement.scriptLayout) would only move the sentence off them */
  uncalibratedReady:{source:{engineLinesFirst:true},placement:{scriptLayout:false},hide:{preflight:false,drawsHidden:true,glyphTrial:false}},

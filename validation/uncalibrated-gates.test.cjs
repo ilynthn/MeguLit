@@ -80,7 +80,7 @@ test('the bridge is told the new switches only when the profile turns them on',t
 test('the native side: every new path stands behind its switch',()=>{
  const hb=read('native/HookBridge.cs'),dll=read('native/krkrtext/KrkrText.cpp');
  assert.match(hb,/!String\.IsNullOrWhiteSpace\(s\)&&!\(ProfileLabelRecheck&&UnshownLabel\(s\)\)/,'stream history: labels only with source.labelRecheck');
- assert.match(hb,/if\(ProfileLabelRecheck&&!wasSelected&&!chosenHere&&/,'a stream chosen on its own text: only with source.labelRecheck');
+ assert.match(hb,/if\(ProfileLabelRecheck&&!wasSelected&&\(!chosenHere\|\|WithoutJapanese\(text\)\)&&/,'a stream chosen on its own text: only with source.labelRecheck');
  assert.match(hb,/if\(!ProfileEngineResync\)try\{if\(want\)hide\.Set\(\);else hide\.Reset\(\);\}catch\{\}/,'main: the event follows the wanted state when it changes');
  assert.match(hb,/if\(ProfileEngineResync\)EngineHideKeep\(hide,want\);/,'hide.engineResync: at every sample');
  assert.match(hb,/if\(exe==""\|\|!KrkrPackage\(exe\)\)\{Diagnostic\("krkr positions skipped: no KiriKiri package at /,'draw.krkrAnyPackage: any package');

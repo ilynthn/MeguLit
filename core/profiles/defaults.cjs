@@ -260,6 +260,9 @@ module.exports={
   /* a line the engine gave no places for is drawn at the size of the lines that had them (web/reader/modules/text-place.js), and drawn at all
      when its original is hidden (core/overlay-placement.cjs lineCame); false = the reader's own size */
   unplacedKeepsSize:false,
+  /* 2027-01-01 (#3031): a sentence the graphics layer placed keeps the game's own distance between its rows, and rows that stand where the game has
+     its own are not moved up for the translation (web/reader/modules/text-place.js anchorFrom). false = the kernel: the reader's row pitch, as 1.4.49 */
+  gameRowPitch:false,
  },
  page:{
   // Paint a complete source box in one frame when the game already delivered the whole sentence.
@@ -663,7 +666,8 @@ module.exports={
      false = the kernel: no signal, the text LOG guess alone */
   backlogSignal:false,
   /* KiriKiri reports the bold flag of its dialogue font with the face: the reader takes the weight too. A pre-rendered font has its own
-     glyphs and is left out. false = the kernel: only the face */
+     glyphs and is left out. NScripter: the font of the dialogue that is left undrawn (ToMe_DRAWRUN font=), face and weight.
+     false = the kernel: only the face, and of NScripter what the font probe counts */
   engineWeight:false,
   /* 2026-12-25 how the game paints its letters (their outline, shadow and weight, and the colour where the engine names none), looked at
      once on the picture of the game: the first line stays the game's own as long as it stands, and the reader writes from the next one on

@@ -588,7 +588,7 @@
      text style, click-through (a click on an option reaches the game's own blank button underneath) */
   let extras = { items: [], client: null }, extraKey = '';
   /* the game's buttons beside its message (core/overlay-placement.cjs gameButtons) */
-  let buttons = { rects: [], client: null }, written = { rects: null, over: [], plain: 0, frame: 0, left: 0, aside: 0, client: null };
+  let buttons = { rects: [], client: null }, written = { rects: null, over: [], tags: [], plain: 0, frame: 0, left: 0, aside: 0, client: null };
   /* 2026-11-21 (owner, ファタモルガーナの館 (KiriKiri): 「选项直接没了，而且对话一直少很多很多」): once the engine hide is proven the game draws
      every message-layer line invisible, choices included, while the reader drew only the lines it could align with a hooked
      sentence (this game's hook text is garbled by its text effects: 「いき、い、き」). A line the game drew hidden that the reader
@@ -1380,16 +1380,26 @@
     return ends.length ? Math.max(...ends) : null;
   };
   /* the same as the engine told it with a line that stands on its own, also where the reader lays that line out itself */
-  b.lineNameAbove = (top, height) => {
+  /* the tag a name stands on is exactly as long as it is seen, and ends lower than the name's characters (うたわれるもの 散りゆく者への子守唄（传颂之物）, 2027-01-02) */
+  const tagAbove = (top, height, left, right) => {
+    let bottom = null;
+    if (right > left) for (const n of written.tags.map(mapper(written.client))) {
+      const low = n && n[1] + n[3];
+      if (n && n[0] < right && n[0] + n[2] > left && low < top + height * .2 && low > top - height * 2 && !(low <= bottom)) bottom = low;
+    }
+    return bottom;
+  };
+  b.lineNameAbove = (top, height, left, right) => {
     const edge = !page?.lines?.length && line && !line.fallback && line.over > 0 && mapper(line.client)([0, line.over - 1, 1, 1]), low = edge && edge[1] + edge[3];
-    return low && low < top + height / 2 && low > top - height * 2 ? low : null;
+    const tag = tagAbove(top, height, left, right);
+    return low && low < top + height / 2 && low > top - height * 2 && !(tag > low) ? low : tag;
   };
   /* bottom of the game's row right above a glyph on a page, or null: gal.js fits a reading between the two rows; fill: the part of
      a box its font takes (a box taller than its font leaves room the reading can take) */
   /* left, right: where the reading stands. A name over it that nobody told the page of (one MeguLit draws, one read off the picture) is a row too */
   b.placedRowAbove = (top, height, fill = 1, left, right) => {
     /* a line on its own, not one of a page: the name the game draws over it is all that is known (千恋＊万花（千恋万花）, 2026-12-31) */
-    if (!page?.lines?.length) return b.lineNameAbove(top, height);
+    if (!page?.lines?.length) return b.lineNameAbove(top, height, left, right);
     const map = pageMap();
     let bottom = null;
     /* over: the lower edge of the row the game draws itself right above the line (a name on a layer of its own) */
@@ -1410,7 +1420,8 @@
       const low = n && n[1] + n[3]; /* a box read off a picture is a pixel or two larger than the writing */
       if (n && n[0] < right && n[0] + n[2] > left && n[1] + n[3] / 2 < top && low < top + height * .2 && (bottom === null || low > bottom)) bottom = low;
     }
-    return bottom;
+    const tag = tagAbove(top, height, left, right);
+    return tag !== null && !(tag <= bottom) ? tag : bottom;
   };
   /* the engine gives a place to every character, the blanks too; the reader's line and its tokens are matched without them: a line that
      starts with an ideographic space stood one cell to the left until its source came (素晴らしき日々, 2026-12-23), and one with a space
@@ -1787,10 +1798,13 @@
          (a new sentence's ruby pass clears every base in the window) took its ruby away */
       const bases = src.querySelectorAll('.megulit-ruby-base').length;
       let node = src.__megulitShown;
-      if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length !== bases) {
+      /* 2027-01-02 (Fate/stay night（命运之夜）, Alt+H and on again): readings that stood on the row already are put on what is shown before the copy has any.
+         Counted as another number of readings it was made again, got them again, and so on without end: the page hung until it was loaded anew.
+         Only readings that went missing are a reason */
+      if (!node || node.parentElement !== win || node.querySelectorAll('.megulit-ruby-base').length < Math.max(bases, node.__megulitStood || 0)) {
         node?.remove(); node = copyLine(src); node.__megulitText = src.__megulitText; node.__megulitAt = src.__megulitAt; src.__megulitShown = node;
         node.classList.add('megulit-old-line'); node.removeAttribute('data-sequence'); for (const t of node.querySelectorAll('.megulit-typewriter-pending')) t.classList.remove('megulit-typewriter-pending'); for (const t of node.querySelectorAll('.megulit-page-lines,.megulit-inline-wait')) t.remove();
-        win.append(node); if (asTyped) b.standingReadings?.(node, stood(l.id, node.__megulitAt));
+        win.append(node); if (asTyped) b.standingReadings?.(node, stood(l.id, node.__megulitAt)); node.__megulitStood = node.querySelectorAll('.megulit-ruby-base').length;
       }
       keep.add(node);
       const start = node.__megulitAt, end = start + [...node.__megulitText].length;
@@ -1962,11 +1976,13 @@
        margin gave two anchors one character apart, and the line jumped sideways at every change between them. On the same row a
        start up to about one and a half characters off is the same text box: the anchor keeps the leftmost (one move at most) */
     else if (anchor && Math.abs(a[1] - anchor[1]) <= Math.max(6, size * .6) && Math.abs(a[0] - anchor[0]) <= size * 1.6) a = [Math.min(a[0], anchor[0]), anchor[1]];
-    const pitch = line?.engine === 'gpu' && !line.fallback ? rowPitch(got, size) : 0, wide = clientWide(), before = gpuPitch * wide;
+    /* placement.gameRowPitch: the game's row pitch and foot only where the profile asks for them (a calibrated game keeps the reader's rows) */
+    const gameRows = line?.engine === 'gpu' && !line.fallback && profileOn('placement.gameRowPitch');
+    const pitch = gameRows ? rowPitch(got, size) : 0, wide = clientWide(), before = gameRows ? gpuPitch * wide : 0;
     if (pitch) gpuPitch = pitch / wide;
     a.mid = held && held[1] === a[1] && Number.isFinite(held.mid) && Number.isFinite(mid) ? held.mid : mid;
     anchor = a; anchor.estimated = false; anchor.center = Number.isFinite(center); anchor.size = size; anchor.gpu = line?.engine === 'gpu' && !line.fallback; anchorLine = lineKey;
-    anchor.pitch = anchor.gpu ? pitch || before : 0; anchor.foot = anchor.gpu ? Math.max(...got.map(b => b[1] + b[3])) : 0;
+    anchor.pitch = gameRows ? pitch || before : 0; anchor.foot = gameRows ? Math.max(...got.map(b => b[1] + b[3])) : 0;
     /* what pin() asks of a learned place; listed: the game's row pitch, for choices in one string (core/layout-learn.cjs listed) */
     anchor.kept = onItsPlace(); anchor.listed = anchor.kept && line.listed ? Math.min(...got.map(b => b[1] - top).filter(d => d > size * .5)) : 0; if (!Number.isFinite(anchor.listed)) anchor.listed = 0;
     anchorLimit = map.bounds[3] - (median(got.map(b => b[3])) || size) * 1.3;
@@ -2440,7 +2456,7 @@
   }
   b.textPlaceGame = m => { gameOwn = Array.isArray(m?.rects) ? { text: [...String(m.text || '')].filter(c => !blank(c)).join(''), rects: m.rects.filter(Boolean), client: m.client } : null; schedule(); };
   b.textPlaceButtons = m => { buttons = { rects: Array.isArray(m?.rects) ? m.rects : [], client: Array.isArray(m?.client) ? m.client : null }; schedule(); window.__megulitHitRegionsRefresh?.(); };
-  b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, over: Array.isArray(m?.over) ? m.over : [], plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; standing = null /* the readings are fitted under what stands over the line */; schedule(); };
+  b.textPlaceDrawn = m => { written = { rects: Array.isArray(m?.rects) ? m.rects : null, over: Array.isArray(m?.over) ? m.over : [], tags: Array.isArray(m?.tags) ? m.tags : [], plain: Number(m?.plain) || 0, frame: Number(m?.frame) || 0, left: Number(m?.left) || 0, aside: Number(m?.aside) || 0, client: Array.isArray(m?.client) ? m.client : null }; standing = null /* the readings are fitted under what stands over the line */; schedule(); };
   b.textPlaceExtra = m => { if (m?.items?.some?.(i => i?.kind === 'o')) turnOver(); extras = { items: Array.isArray(m?.items) ? m.items.filter(i => i && typeof i.text === 'string' && Array.isArray(i.rects)) : [], client: Array.isArray(m?.client) ? m.client : null }; standing = null; schedule(); };
   let modeGame = null;
   b.textPlaceMode = m => { on = m?.on === true; if (!on) document.body.classList.remove('megulit-look-aside'); window.__megulitRegion?.keepRooms?.(on); if (!on) { unhold(turning); turning = null; next = null; if (arriving) { clearTimeout(arriving.timer); arriving = null; } if (clearing) { unhold(clearing.timer); clearing = null; } } if (!on) placedEm = reportedEm = 0; document.body.classList.toggle('megulit-anchor-mode', on && anchorMode); if (on) bindAdvance(); if (!on) stale.clear(); if (!on) waits.clear(); if (!on) { orphans = []; orphanWait = null; } const g = m && 'game' in m ? String(m.game || '') : modeGame; if (!on || g !== modeGame) placesCome = false; if (g !== modeGame) inkTall = null; if (g !== modeGame) buttons = { rects: [], client: null }; if (!on || g !== modeGame) { typePreview(null); measuredSize(null, []); anchor = null; anchorLine = ''; } modeGame = g; if (!on) { document.body.classList.remove('megulit-place-gone'); if (pageOwn) { pageOwn = false; briefSync(false); } line = null; drawnByGame = ''; if (page) { page = null; pageGone(); } } schedule(); };

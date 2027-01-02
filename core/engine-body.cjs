@@ -19,6 +19,7 @@
      ToMe_DRAWRUN engine=<e> window=0|1                 the game took its text window away with the page still on it (a menu, its backlog,
                                                         save and load) or put it back: the reader's page goes and comes with it. BGI also says 1
                                                         for the window its first line is typed into (windowTold)
+     ToMe_DRAWRUN engine=<e> font=<weight> size=<px> face=<name>  the font the undrawn dialogue has (draw.engineWeight), before its first character
      ToMe_DRAWRUN engine=<e> loaded=<message>           the text stream's next line is the message of a save that was just loaded, not one drawn
                                                         again: it is read even if it was said before (Leaf, which says nothing else but window)
      ToMe_DRAWRUN engine=<e> ready [stream=own]         the text layout of this build was found, said once a connection; own: its line comes
@@ -58,15 +59,26 @@ function add(h,{engine,message,canvas,cells,color,look,ruby=[]}){
    enter recognition, translation or history */
 function typing(h,m){
  const s=state(h);s.placed=true;
- if(!m.at)s.typing={key:m.typing,cells:[]};
+ if(!m.at)s.typing={key:m.typing,cells:[],left:bareText(s.left)};
  const t=s.typing;
  if(!t||t.key!==m.typing||t.cells.length!==m.at||m.at+m.cells.length>MAX_CELLS)return;
  t.cells.push(...m.cells);t.last=m;t.at=h.now?.()||0;
  /* 2026-12-25 (徒花異譚（徒花异谭）, skipped into its opening movie): each character sent the whole line again, this process fell behind the game, and the lines went on over
     the movie for 2.6 s. Behind (HookNative.keepsUp), the characters that wait are told together */
- if(h.behind){if(!t.late){t.late=true;setImmediate(()=>tellTyped(h,s,t));}return;}
+ /* 2027-01-02 (マブラヴ（Muv-Luv）, the picture changes between two rows): the game empties its page and draws all of it again, 129 characters in 10 ms. Each of
+    them sent the page so far to the reader, which showed its first one to three letters for half a second. What stood on the page that went is told
+    together, once all of it is there or AGAIN_MS after it began; the rest of such a page is told once a turn.
+    An opening 「 alone says nothing: most sentences of a conversation begin like the one before, and each waited with its box empty */
+ const now=t.left.length>=4?bareText(t.cells.map(c=>c.ch).join('')):'',old=/[\p{L}\p{N}]/u.test(now)&&now!==t.left&&t.left.startsWith(now);
+ if(old&&now.length>=4)t.again=true;
+ if(h.behind||old||t.again&&now!==t.left){
+  if(old&&!h.behind){if(!t.late)setTimeout(()=>tellTyped(h,s,t),AGAIN_MS).unref?.();}
+  else if(!t.soon){t.soon=true;setImmediate(()=>{t.soon=false;tellTyped(h,s,t);});}
+  t.late=true;return;
+ }
  tellRow(h,s,t,m);
 }
+const AGAIN_MS=50;
 function tellTyped(h,s,t){if(!t?.late)return;t.late=false;if(h.engineBody===s&&s.typing===t&&!t.gone)tellRow(h,s,t,t.last);}
 function tellRow(h,s,t,m){
  const em=fontOf(h,t.cells)||knownEm(s,t.cells);/* the size the whole line will have: 21 px boxes of a 22 px font were typed at 21 and grew when the line was whole */
@@ -495,6 +507,7 @@ function parse(line){
  const s=String(line||'');let m;
  if(s.length>1000)return null;
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) (cleared|restored|loaded)=(\d{1,10})$/.exec(s)))return {engine:m[1],[m[2]]:Number(m[3])};
+ if((m=/^ToMe_DRAWRUN engine=([a-z]+) font=(\d{1,4}) size=(\d{1,4}) face=([^\t]{1,64})$/u.exec(s)))return {engine:m[1],font:{weight:Number(m[2]),size:Number(m[3]),face:m[4]}};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) window=([01])$/.exec(s)))return {engine:m[1],window:Number(m[2])};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ruby=(\d{1,10}) at=(\d{1,4}) n=(\d{1,2}) text=(.+)$/u.exec(s)))return {engine:m[1],ruby:Number(m[2]),at:Number(m[3]),n:Number(m[4]),text:m[5]};
  if((m=/^ToMe_DRAWRUN engine=([a-z]+) ready(?: stream=own)?$/.exec(s)))return {engine:m[1],ready:true};
@@ -548,6 +561,8 @@ function missed(h){
 }
 function receive(h,line){
  const m=parse(line);if(!m||m.ready)return;
+ /* the engine's own word about its dialogue: over what the font probe counted, and kept for the next start (services/reader.cjs engineFont) */
+ if(m.font){if(m.engine===h.profile?.engine&&Profiles.get(h.profile,'draw.engineWeight',false)===true)h.emit({type:'hookFont',engine:m.engine,own:true,...m.font,bold:m.font.weight>=600,prerendered:''});return;}
  if(!allowed(h)||m.engine!==h.profile.engine)keepMissed(h,m,line);else if(h.engineBodyMissed){if(m.body!==undefined||m.ruby!==undefined||m.typing!==undefined)missed(h);else h.engineBodyMissed=null;}
  if(m.engine!==h.profile?.engine)return;
  if(m.body!==undefined)speaks(h,m);

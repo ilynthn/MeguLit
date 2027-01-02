@@ -22,5 +22,5 @@ module.exports={
     last: words of that line could not be clicked). None says so now: they take the colour their engine names */
  draw:{plainOutline:true},
  page:{rowsAsTyped:true,placesOverFlow:true,coveredByPage:true,oldLineRuby:true,lineColors:true},
- placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true,unplacedKeepsSize:true},
+ placement:{insideClient:true,translationAboveFirst:true,calibrateThenHide:true,webPageBottom:true,unplacedKeepsSize:true,gameRowPitch:true},
 };
