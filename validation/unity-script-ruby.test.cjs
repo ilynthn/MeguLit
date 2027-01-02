@@ -5,6 +5,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'megulit-unity-ruby-'));
 process.env.MEGULIT_ROOT = process.env.MEGULIT_WORK = root;
+/* a game reading is used on another line only when the dictionary or a name bears it out (realReading) */
+const dictionary=path.join(root,'runtime','dictionaries');fs.mkdirSync(dictionary,{recursive:true});
+fs.writeFileSync(path.join(dictionary,'jmdict.json'),JSON.stringify(Object.entries({桜:['さくら'],羽:['はね','は','ば'],山:['やま'],田:['た']}).map(([spelling,readings],id)=>({id,spellings:[spelling],readings}))));
 test.after(() => fs.rmSync(root, {recursive:true, force:true}));
 
 const {source} = require('../services/original-engines/naninovel-rows.cjs');
