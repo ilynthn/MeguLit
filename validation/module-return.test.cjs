@@ -9,7 +9,7 @@ const ROOT = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(R
 const VS = process.env.MEGULIT_VS || 'E:\\Apps\\build-tools\\vs2022\\Common7\\Tools\\VsDevCmd.bat';
 
 test('a DLL the game loads again gets its hooks back', { skip: process.platform !== 'win32' || !fs.existsSync(VS) ? 'no C++ build tools here' : false, timeout: 180000 }, () => {
-  const dir = path.join(ROOT, 'native/megulithook/selftest'), r = cp.spawnSync('cmd.exe', ['/d', '/c', '.\\run-modulereturn.cmd'], { cwd: dir, encoding: 'utf8', windowsHide: true, env: { ...process.env, MEGULIT_VS: VS } });
+  const dir = path.join(ROOT, 'native/megulithook/selftest'), r = cp.spawnSync('cmd.exe', ['/d', '/c', '.\\run-modulereturn.cmd'], { cwd: dir, encoding: 'utf8', windowsHide: true, env: { ...process.env, MEGULIT_VS: VS, CL: '/Brepro', _LINK_: '/Brepro' } }); // as tools/build-env.ps1 builds: the same sources give the same bytes
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(r.stdout.match(/MODULE RETURN SELFTEST PASSED/g)?.length, 2, '32- and 64-bit');
 });

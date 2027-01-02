@@ -2,6 +2,11 @@
 // A DLL of a game, for modulereturn.cpp. Calls is its own memory: a function that runs in the wrong copy does not count in this one.
 #define API extern "C" __declspec(dllexport)
 static volatile int Calls = 0;
+#ifdef OTHER_BUILD
+API const char Build[] = "2";
+#else
+API const char Build[] = "1";
+#endif
 API int Counted() { return Calls; }
 API __declspec(noinline) int Say(int v) { Calls++; return v + 1; }
 #ifdef _M_IX86

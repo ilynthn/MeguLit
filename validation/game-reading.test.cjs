@@ -5,6 +5,10 @@
    none. The token rows are SudachiDict Full 20261015 output for real lines (STEINS;GATE 0, euphoria, Cafe Stella; taken from
    E:\MeguLit\data\original-text on 2026-11-26). */
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-game-reading-'));process.env.MEGULIT_ROOT=process.env.MEGULIT_WORK=root;test.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+/* a game reading is used on another line only when the dictionary or a name bears it out (realReading) */
+const dictionary=path.join(root,'runtime','dictionaries');fs.mkdirSync(dictionary,{recursive:true});
+fs.writeFileSync(path.join(dictionary,'jmdict.json'),JSON.stringify(Object.entries({島:['しま','とう'],津:['つ'],呼ぶ:['よぶ'],四月一日:['わたぬき','しがつついたち']}).map(([spelling,readings],id)=>({id,spellings:[spelling],readings}))));
 const {scriptReadings,readingsIn,gameTokens,unknownNames}=require('../core/game-reading.cjs');
 const {LocalLearning}=require('../core/learning-native.cjs');
 

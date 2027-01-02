@@ -153,15 +153,21 @@ class Immersion{
  /* 2026-12-26 (cloud run of a CatSystem2 game: every line after its window had been away stood empty 0.2 s longer than the game's own): the engine
     has said that its text window is up again and that is only waiting out a blink (resumeAt, 150 ms). A new line in that window is no blink.
     Not the GPU layer's window: that layer says itself when the new line is on its page (lineDrawn), and the page has to be there first. */
+ /* 2027-01-02: and while the reader's window is kept for the next line (waitsForLine), no word of the game's about its text window. Since the sentence
+    itself goes with a hide (host-surface.css megulit-dialog-gone) those 0.7 s were an empty page at the start of the new line. Not where the game
+    shows its own text: there is something to read meanwhile. */
+ awaited(){return this.gameTextHidden?.()===true&&/^(?:hook|leave|marker)$/.test(this.reason||'')&&this.waitsForLine(4000)>0;}
  windowUp(){return this.resumeAt>0&&this.engineSignal===true&&this.engineBy!=='gpu';}
- showWhenDrawn(){if(!this.enabled||this.visible||!this.sceneHidden&&this.skipAt==null&&(this.engineDrew?.()===true||this.windowUp())){this.set(true,'','line');return;}this.showAt=this.now()+700;}
+ showWhenDrawn(){if(!this.enabled||this.visible||!this.sceneHidden&&this.skipAt==null&&(this.engineDrew?.()===true||this.windowUp()||this.awaited())){this.set(true,'','line');return;}this.showAt=this.now()+700;}
  /* 2026-12-23 (塩味の夢の中（在咸味的梦中）, TyranoScript: the reader's text went away in the middle of every sentence) a page that reports its line
     while it types (page.lineAhead) clears it and types the next one at once, while its text arrives as a source only when it is typed out. The
     clear alone hid the reader 350 ms into the typing, and the game's text is hidden: nobody drew the sentence. The page drawing a
     new sentence takes that hide back, and one that was only inferred from the picture; the text window or scene gone, or a skip, stays. */
  /* 2026-12-25: so does one whose text was withdrawn (leave) while the engine has it on its page. The mark that has gone was the last line's: it says
     nothing about this one. */
- lineDrawn(){if(/^(?:hook|leave)$/.test(this.pending?.source))this.pending=null;this.markerSeen=false;this.markerGoneAt=0;if(!this.visible&&/^(?:hook|leave|marker|visual|auto)$/.test(this.reason)&&!this.sceneHidden&&!this.windowHidden&&this.skipAt==null)this.set(true,'','line');else this.drawn();}
+ /* 2027-01-02 (an RPG Maker VX game, cloud run): a text window that was away before another line was shown is over (windowPast). It counted for the rest of the
+    run, and the same sentence said again, which is no new source, stood in an empty box until the page was turned: 7 of 41. */
+ lineDrawn(){if(/^(?:hook|leave)$/.test(this.pending?.source))this.pending=null;this.markerSeen=false;this.markerGoneAt=0;if(!this.visible&&/^(?:hook|leave|marker|visual|auto)$/.test(this.reason)&&!this.sceneHidden&&!(this.windowHidden&&!this.windowPast)&&this.skipAt==null)this.set(true,'','line');else this.drawn();}
  drawn(){if(this.showAt&&!this.sceneHidden&&this.skipAt==null)this.set(true,'','line');}
  reveal(text,typing){if(text!==this.currentText||typeof typing!=='boolean')return;this.typing=typing;if(typing){this.markerSeen=false;this.markerGoneAt=0;this.drawnAt=0;}else this.lineReadyAt=Math.min(this.lineReadyAt,this.now());}
  /* E411 (user, WoH: the layer kept hiding by itself). A full-screen page has no dialogue box to see: the visual box edge
@@ -231,11 +237,15 @@ class Immersion{
      that left it: the last line's marker was still in the picture when the line came, and its going hid the new line. Only a click after the
      line came leaves it; the bridge may report the click that brought it a moment late (ANSWERED).
      Only for a line the engine has put in its text window (enginePlaced, reader service): the settings page's sample text comes the same way,
-     and there the marker went because the box did. */
-  const placed=this.enginePlaced?.(this.currentText)===true;
-  const advanced=this.inputAt!=null&&(!placed||this.inputAt>this.lineAt+ANSWERED)&&this.inputAt>=gone-2500&&this.inputAt<=gone+600;
+     and there the marker went because the box did. That holds where the engine says what stands in its text window. Where it never does
+     (enginePlaced null), the same was done to real lines: 2027-01-02, うみねこのなく頃に EP1（海猫鸣泣之时）, whose marker stands behind the last
+     character, in another place on every line: half of the lines went at their own click, one for 18 s. */
+  const says=this.enginePlaced?.(this.currentText)??null,placed=says===true,unread=this.gameTextHidden?.()===true;
+  const advanced=this.inputAt!=null&&(!placed&&!(says===null&&unread)||this.inputAt>this.lineAt+ANSWERED)&&this.inputAt>=gone-2500&&this.inputAt<=gone+600;
   if(this.readingAt!=null&&this.now()-this.readingAt<3000)return;
-  if(gone&&this.now()-gone>=(advanced?600:this.manualLine||placed&&this.missedClick?Infinity:8000)){
+  /* gameTextHidden (reader service): the game does not show its own text, so a line taken away is nowhere to be read. A marker that is not seen is
+     no more than that; without a click that leaves the line it takes nothing away, however long */
+  if(gone&&this.now()-gone>=(advanced?600:this.manualLine||placed&&this.missedClick||unread?Infinity:8000)){
    if(this.set(false,'marker','marker')!==false){this.hiddenByMarker=true;this.markerAdvanceAt=advanced?this.inputAt:null;this.markerReturnAt=0;}
   }
  }

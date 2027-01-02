@@ -9,7 +9,7 @@ import {DASHBOARD_HTML} from './dashboard.js';
 import {refreshSeedStatsSafe,seedStatsGet} from './seed-stats.js';
 import {LIMITS,validateLeaderboard,validateBoardQuery,validateAdaptationRecord,validateKeys,validateMeta,issueBody,validateHot,INSTALL_ID,HEX64,BOARD_METRICS} from './validate.js';
 /* E379 accounts (relay/ACCOUNTS.md) and community features (avatars, hot words) */
-import {handleAccounts,isAccountsPath,authenticate,ROTATED} from './accounts.js';
+import {handleAccounts,isAccountsPath,authenticate,readOnlyWrite,ROTATED} from './accounts.js';
 /* website game-request and feedback forms → GitHub issues */
 import {yuiPost,syncYui} from './yui.js';
 import {feedbackPost,syncPendingFeedback} from './feedback.js';
@@ -114,8 +114,9 @@ export async function subjects(request,env,installId,now){
     signed in is linked to that account, and counts for it from then on, signed in or not. */
  let linked='';
  if(env.DB&&install){try{
-  if(account)await env.DB.prepare('INSERT INTO install_links(install_hash,account_hash,linked_at) VALUES(?,?,?) ON CONFLICT(install_hash) DO UPDATE SET account_hash=excluded.account_hash,linked_at=excluded.linked_at WHERE install_links.account_hash<>excluded.account_hash').bind(install,account,Math.floor((now?.getTime?.()||Date.now())/1000)).run();
-  else linked=(await env.DB.prepare('SELECT account_hash FROM install_links WHERE install_hash=?').bind(install).first())?.account_hash||'';
+  /* a website sign-in only reads: looking at a picture must not tie an install to the account */
+  if(account&&auth.session.scope!=='read')await env.DB.prepare('INSERT INTO install_links(install_hash,account_hash,linked_at) VALUES(?,?,?) ON CONFLICT(install_hash) DO UPDATE SET account_hash=excluded.account_hash,linked_at=excluded.linked_at WHERE install_links.account_hash<>excluded.account_hash').bind(install,account,Math.floor((now?.getTime?.()||Date.now())/1000)).run();
+  else if(!account)linked=(await env.DB.prepare('SELECT account_hash FROM install_links WHERE install_hash=?').bind(install).first())?.account_hash||'';
  }catch{}}
  return {primary:account||linked||install,account,install,auth,linked};
 }
@@ -308,6 +309,7 @@ export async function handle(request,env,now=new Date(),ctx=null){
  try{
   refusedFor=0;
   if(!await overall(request,env,ip,now))response=fail('RATE_LIMITED',429);
+  else if(request.method!=='GET'&&await readOnlyWrite(request,env,path,now))response=fail('READ_ONLY_SESSION',403);
   else if(path==='/api/health'&&request.method==='GET')response=json({ok:true,service:'megulit-relay'});
   else if(path==='/api/update/policy'&&request.method==='GET'){try{response=json(await updatePolicy(env,now.getTime()));}catch{response=fail('RELEASE_UNAVAILABLE',503);}}
   else if(path==='/api/leaderboard/boards'&&request.method==='GET')response=await leaderboardBoardsGet(url,env,ip,now);
