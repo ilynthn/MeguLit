@@ -69,7 +69,7 @@ const fieldReaders = new Set([
   'advhd','willadv','kaguya','bgi','tyrano','renpy','iga','aquaplus','aquaplus-pck','leaf-pak',
   'vnmaker','ddsystem','wolf','exhibit','arcg','webgal','monogatari','majiro','yuris',
 ]);
-/* saved: the last reading of these files is enough, whichever version of MeguLit made it. check: read them again and say whether it still holds */
+/* saved: only what was kept of these files, {missing} when there is none. check: read them again and say whether that still holds */
 function load({root, exe, id, previous, force, saved, check, snapshot, options}) {
   const dir = path.dirname(exe), scope=components.moduleScope(snapshot);
   const moduleId = id==='willadv'?'advhd':id==='nitro-npk'?'npk':id==='livemaker'?'livemaker-reader':
@@ -94,12 +94,13 @@ function load({root, exe, id, previous, force, saved, check, snapshot, options})
   const fingerprint = hash.digest('hex');
   // A second RPG folder can be replaced or removed while the base map stays
   // unchanged. Only the current, fully verified set may serve a paired launch.
-  if (!options?.studyEdition && !force && !check && fingerprint === previous) return {fingerprint,saved};
+  if (!options?.studyEdition && !force && !check && fingerprint === previous) return {fingerprint};
   const name = path.join(cache,fingerprint+'.json');
   if (!options?.studyEdition && !force && !check && fs.existsSync(name)) {
-    try { return {fingerprint,saved,model:JSON.parse(fs.readFileSync(name,'utf8'))}; }
+    try { return {fingerprint,model:JSON.parse(fs.readFileSync(name,'utf8'))}; }
     catch (error) { if (!saved) throw error; }
   }
+  if (saved) return {missing:true};
   const model = reader.semanticScenes(dir, root, options);
   const {isBody}=require('../core/script-line-sync.cjs');
   const resources=resourceReaders.has(id) && options?.resources===true;
@@ -164,22 +165,29 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false,study) {
     /* The first start after an update (group report: no translation for a minute or two, then fine): each session read the whole script anew before its
        first line, whatever was saved; 6 s for 93,000 lines on a fast PC, minutes on a cold disk. What was read before is used at once now, and
        read again behind the lines: a newer reader, or a file it does not watch, still gets its say (check below) */
-    const saved = force && !options?.studyEdition;
-    hooks.semanticPending = force && !saved || !binding.fingerprint;
+    const saved = !options?.studyEdition;
+    hooks.semanticPending = force || !binding.fingerprint;
     /* ライムライト・レモネードジャム（聚光灯下的青柠恋曲）first launch: every line waited for the script model for minutes and the log said
        nothing about it; how long the reader waits for the model is traced */
     const started = Date.now();
-    if (hooks.semanticPending) hooks.trace?.('script model loading '+id+(force?' (rebuild)':''));
-    const waiting = hooks.semanticPending && waitNotice(hooks,binding);
     const read = mode => new Promise((resolve,reject) => {
       const worker = new Worker(__filename,{workerData:{root,exe,id,options,previous:binding.fingerprint,...mode,snapshot:session?.snapshot}});
       worker.once('message',resolve);
       worker.once('error',reject);
       worker.once('exit',code => reject(Error('Script reader exited without a result ('+code+')')));
     });
-    let result;
-    try { result = await read(saved ? {saved} : {force}); }
-    catch (error) {
+    let result, kept = false, waiting;
+    try {
+      if (saved) result = await read({saved});
+      kept = !!result && !result.missing;
+      if (!kept && hooks.semanticBinding === binding) {
+        if (hooks.semanticPending) {
+          hooks.trace?.('script model loading '+id+(force?' (rebuild)':''));
+          waiting = waitNotice(hooks,binding);
+        }
+        result = await read({force:force || saved});
+      }
+    } catch (error) {
       hooks.trace?.('script model: '+error.message);
       if (hooks.semanticBinding === binding) session?.finish('reader-crash');
       result = {fingerprint:null,model:null};
@@ -194,7 +202,7 @@ function bind(hooks,root,exe,profile,force=false,onlyIfChanged=false,study) {
     const held = hooks.semanticHeld;
     hooks.semanticHeld = null;
     if (held) hooks.emitSource(...held);
-    if (!result.saved) return;
+    if (!force || !kept) return;
     try { result = await read({check:true}); }
     catch (error) { hooks.trace?.('script model check: '+error.message); return; }
     if (hooks.semanticBinding !== binding) return;

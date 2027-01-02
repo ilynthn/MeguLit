@@ -16,7 +16,7 @@ function game(t){const top=fs.mkdtempSync(path.join(os.tmpdir(),'script-first-')
  fs.writeFileSync(path.join(dir,'data','story.narrat'),'main:\n'+LINES.map(l=>'  narrate "'+l+'"\n').join(''));
  t.after(()=>{gate=null;fs.rmSync(top,{recursive:true,force:true});});return {root,exe:path.join(dir,'demo.exe')};}
 /* what one start of MeguLit gives the script model: a line that comes while it is read waits in semanticHeld (core/hook-native.cjs emitSource) */
-function start(){const shown=[],models=[];return {shown,models,setScriptModel(m){this.scriptSync=m;models.push(m);},emitSource(...a){shown.push(a);}};}
+function start(){const shown=[],models=[],traced=[];return {shown,models,traced,trace(line){traced.push(line);},setScriptModel(m){this.scriptSync=m;models.push(m);},emitSource(...a){shown.push(a);}};}
 const text=m=>JSON.stringify(m);
 const until=async(ok,what)=>{for(let i=0;i<400&&!ok();i++)await new Promise(r=>setTimeout(r,25));assert.ok(ok(),what);};
 
@@ -26,7 +26,8 @@ test('a script read before is used at once after a restart; the first line does 
  gate=data=>data.force||data.check?new Promise(r=>{open=r;}):null;/* reading the game's files takes minutes */
  const work=scripts.bind(hooks,g.root,g.exe,profile,true);hooks.semanticHeld=['first line'];
  try{await until(()=>hooks.shown.length,'the line is shown while the script is still being read again');
-  assert.match(text(hooks.models.at(-1)),/長い距離/,'with the script of the last time');assert.equal(hooks.semanticPending,false);}
+  assert.match(text(hooks.models.at(-1)),/長い距離/,'with the script of the last time');assert.equal(hooks.semanticPending,false);
+  assert.equal(hooks.traced.some(line=>/rebuild/.test(line)),false,'nothing waited for a rebuild');}
  finally{await until(()=>open,'the script is read again behind it');open();await work;}
  assert.equal(hooks.models.filter(Boolean).length,1,'the same script is not set twice');
 });
@@ -40,7 +41,7 @@ test('a saved script that no longer holds is replaced once it has been read agai
  const again=start();await scripts.bind(again,g.root,g.exe,profile,true);assert.match(text(again.models.at(-1)),/長い距離/);
 });
 test('while a script is read for the first time and a line waits, the game says so once, in the language of MeguLit',async t=>{
- const g=game(t),{Reader}=require('../services/reader.cjs');let open;gate=()=>new Promise(r=>{open=r;});
+ const g=game(t),{Reader}=require('../services/reader.cjs');let open;gate=data=>data.saved?null:new Promise(r=>{open=r;});
  for(const [language,words] of [['zh',/剧本.*译文/],['ja',/シナリオ.*訳文/],['en',/script/]]){
   const said=[],hooks=Object.assign(start(),{profile,profileInput:{exe:g.exe},scriptAllowed:()=>true});
   Reader.prototype.refreshTextSource.call({gal:{hooks},root:g.root,prefs:()=>({}),textExe:g.exe,scriptExecutable:x=>x,uiLanguage:()=>language,emit:(event,data)=>said.push({event,...data})},{exe:g.exe});
