@@ -83,6 +83,7 @@ function saidNan(tokens, i) {
   if (WORDS.has(kind)) return false;
   if (!['助詞', '助動詞', '感動詞'].includes(kind)) return n !== 'さ';
   if (n === 'か') return after === '国語' && surf(at(i + 3)) !== 'の';
+  if (n === 'に') return /^も/.test(after); // 何に使う is なにに, 何にもない is なんにも
   if (/^か[国月所条]/.test(n) || /^[たちつてとだぢづでどなにぬねのん]/.test(n)) return true;
   if (/^(?:じゃ|っ[すつち]|ぞ$|ばい?$)/.test(n)) return true;
   if (n === 'す') return after === 'か' || after === 'よ';
