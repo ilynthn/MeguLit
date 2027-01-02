@@ -80,7 +80,8 @@ html:not(#ad1):not(#ad2):not(#ad3):not(#ad4) body .review-page #review-content:h
  & .ad-step input{all:unset;box-sizing:border-box;width:48px;height:28px;font:600 14px/28px var(--nav-sans);font-variant-numeric:tabular-nums lining-nums;text-align:center;color:var(--mgc-ink);appearance:textfield}
  & .ad-step input::-webkit-inner-spin-button{appearance:none}
  & .ad-step:focus-within{border-color:color-mix(in srgb,var(--mgc-red) 60%,transparent)}
- & .ad-saved{position:absolute;left:0;top:100%;display:flex;gap:16px;font-size:12px;line-height:16px;color:var(--mgc-ink-2);white-space:nowrap}
+ & .ad-saved{position:absolute;left:0;top:100%;display:flex;gap:16px;max-width:100%;font-size:12px;line-height:16px;color:var(--mgc-ink-2);white-space:nowrap}
+ & .ad-saved span{min-width:0;overflow:hidden;text-overflow:ellipsis}
  & [data-play-slot]{margin-left:auto}
  & [data-play-slot]:empty{display:none}
 

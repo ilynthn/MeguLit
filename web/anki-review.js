@@ -53,11 +53,11 @@ const RECONNECT={zh:{button:'重新连接 Anki',busy:'正在连接 Anki…（最
   ANKI_RECONNECT_TIMEOUT:'AnkiConnect did not answer within 10 s: Anki may still be starting, syncing, or waiting on a dialog. Try again in a moment'}};
 const ankiReasons={
  zh:{ANKI_REVIEW_INACTIVE:'Anki 现在不在复习界面，这一步只能在 Anki 复习中进行',ANKI_MEDIA_MISSING:'这张卡没有找到音频文件（MeguLit 和 Anki 媒体库里都没有）',ANKI_TIMEOUT:'AnkiConnect 超时：Anki 可能卡在弹窗或同步中',
-  ANKI_UNAVAILABLE:'连接 AnkiConnect 失败，请确认 Anki 已打开',ANKI_INVALID_RESPONSE:'AnkiConnect 返回了无法识别的结果，请更新插件',ANKI_INVALID_CARD:'卡片编号无效，请刷新',ANKI_FAILED:'Anki 拒绝了这个操作（AnkiConnect 返回错误）',ANKI_CLOSE_REQUIRED:'Anki 尚未关闭（可能正在保存、同步或等待确认），已为你显示 Anki 窗口，请关闭后再重试'},
+  ANKI_UNAVAILABLE:'连接 AnkiConnect 失败，请确认 Anki 已打开',ANKI_INVALID_RESPONSE:'AnkiConnect 返回了无法识别的结果，请更新插件',ANKI_INVALID_CARD:'卡片编号无效，请刷新',ANKI_FAILED:'Anki 拒绝了这个操作（AnkiConnect 返回错误）',ANKI_CLOSE_REQUIRED:'Anki 尚未关闭（可能正在保存、同步或等待确认），已为你显示 Anki 窗口，请关闭后再重试',ANKI_DECK_CHANGED:'这副牌组在 Anki 里换了选项，没有改'},
  ja:{ANKI_REVIEW_INACTIVE:'Anki が復習画面ではありません。この操作は Anki の復習中だけ使えます',ANKI_MEDIA_MISSING:'このカードの音声ファイルが見つかりません（MeguLit にも Anki のメディアにもありません）',ANKI_TIMEOUT:'AnkiConnect がタイムアウトしました。Anki がダイアログや同期で止まっている可能性があります',
-  ANKI_UNAVAILABLE:'AnkiConnect に接続できません。Anki が起動しているか確認してください',ANKI_INVALID_RESPONSE:'AnkiConnect の応答を読めません。プラグインを更新してください',ANKI_INVALID_CARD:'カード番号が無効です。再読み込みしてください',ANKI_FAILED:'Anki がこの操作を拒否しました（AnkiConnect のエラー）',ANKI_CLOSE_REQUIRED:'Anki を閉じられませんでした（保存・同期中または確認画面が表示中の可能性があります）。Anki を閉じてから再試行してください'},
+  ANKI_UNAVAILABLE:'AnkiConnect に接続できません。Anki が起動しているか確認してください',ANKI_INVALID_RESPONSE:'AnkiConnect の応答を読めません。プラグインを更新してください',ANKI_INVALID_CARD:'カード番号が無効です。再読み込みしてください',ANKI_FAILED:'Anki がこの操作を拒否しました（AnkiConnect のエラー）',ANKI_CLOSE_REQUIRED:'Anki を閉じられませんでした（保存・同期中または確認画面が表示中の可能性があります）。Anki を閉じてから再試行してください',ANKI_DECK_CHANGED:'このデッキのオプションが Anki で変わったため、変更していません'},
  en:{ANKI_REVIEW_INACTIVE:'Anki is not in review, and this only works during an Anki review',ANKI_MEDIA_MISSING:'No audio file was found for this card (neither in MeguLit nor in Anki media)',ANKI_TIMEOUT:'AnkiConnect timed out; Anki may be stuck on a dialog or syncing',
-  ANKI_UNAVAILABLE:'Could not reach AnkiConnect; make sure Anki is open',ANKI_INVALID_RESPONSE:'AnkiConnect sent a reply MeguLit cannot read; update the add-on',ANKI_INVALID_CARD:'Invalid card id; refresh the page',ANKI_FAILED:'Anki refused this action (AnkiConnect error)',ANKI_CLOSE_REQUIRED:'Anki stayed open (it may be saving, syncing or waiting on a dialog). Close Anki and try again'}};
+  ANKI_UNAVAILABLE:'Could not reach AnkiConnect; make sure Anki is open',ANKI_INVALID_RESPONSE:'AnkiConnect sent a reply MeguLit cannot read; update the add-on',ANKI_INVALID_CARD:'Invalid card id; refresh the page',ANKI_FAILED:'Anki refused this action (AnkiConnect error)',ANKI_CLOSE_REQUIRED:'Anki stayed open (it may be saving, syncing or waiting on a dialog). Close Anki and try again',ANKI_DECK_CHANGED:'This deck now uses other options in Anki, so nothing was changed'}};
 /* the user opened Anki themselves in the middle of a review here: Anki is theirs, and this page waits */
 const HANDED={
  zh:{title:'Anki 已经交给你了',text:'想在这里接着背就点继续。',go:'继续'},
@@ -114,7 +114,8 @@ export async function renderAnkiReview({target,api,text,esc,isCurrent,toast,quie
   ja:{later:'あと {n} 枚は {m} 分後',sync:'単語と復習履歴を同期',off:'Anki が起動していません',connect:'Anki に接続',play:'復習中',done:'同期しました。新しい単語 {n} 語'}}[locale];
  const autoSync=force=>{if(syncRun||(!force&&Date.now()-syncAt<300000))return;syncAt=Date.now();
   syncRun=Promise.resolve().then(()=>api('anki_sync',{round:force===true})).then(()=>{try{window.dispatchEvent(new Event('megulit-word-status-changed'));}catch{}}).catch(()=>{}).finally(()=>{syncRun=null;});};
- async function backToDecks(){try{const next=await api('anki_status');if(next)status=next;}catch{}await placesOf();if(isCurrent())drawDecks();}
+ /* a review begun while this was still reading stays on the page */
+ async function backToDecks(){const from=currentCard;try{const next=await api('anki_status');if(next)status=next;}catch{}await placesOf();if(isCurrent()&&(!currentCard||currentCard===from))drawDecks();}
  /* which deck is which work of the library (services/anki-works.cjs); without it the decks are still there, by their names in Anki */
  async function placesOf(){if(!status.connected)return;try{view.places=await api('anki_works',{decks:status.decks})||{};}catch{}}
  let currentFrame=null,currentCard=null,fit=true,handedOver=false;

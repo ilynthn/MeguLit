@@ -6,6 +6,7 @@
    - Only MeguLit's own cards (tag megulit_megumin) are looked at, and only where MeguLit itself put them: the deck of the language or the
      deck of the card's own kind of source right below it. A card anywhere else was moved there by the user.
    - A card whose work is not certain stays.
+   - One thing at a time (inLine), and every Anki profile has its own record: another profile's last move is neither offered nor undone.
    - Where each card was is on disk (data/anki-tidy.json) before the first one moves, so a move that broke off half way can be undone too. */
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const decks=require('../core/anki-deck.cjs'),{Anki}=require('../core/anki.cjs'),{cleanV4}=require('../core/v4-config.cjs');
@@ -16,6 +17,12 @@ const named=(field,name)=>'"'+field+':'+String(name).replace(/[\\"*_]/g,'\\$&')+
 const inDeck=name=>named('deck',name)+' -'+named('deck',name+'::').slice(0,-1)+'*"';
 const plain=value=>String(value||'').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&').trim();
 const part=(list,size=PART)=>Array.from({length:Math.ceil(list.length/size)},(_,i)=>list.slice(i*size,(i+1)*size));
+
+/* every request makes its own AnkiTidy, so the queue is out here */
+let line=Promise.resolve();
+const inLine=run=>{const mine=line.then(run);line=mine.catch(()=>{});return mine;};
+/* the last move of this profile that can still be taken back. A run or a profile without a name matches anyone. */
+const lastOf=(runs,profile)=>runs.findLast(run=>run.state!=='undone'&&(!run.profile||!profile||run.profile===profile));
 
 class AnkiTidy{
  constructor({root,db,config={},locale='zh',anki=new Anki()}){
@@ -91,45 +98,51 @@ class AnkiTidy{
   const list=[...moves.values()].filter(m=>m.cards.length);
   return {moves:list,unknown,token:crypto.createHash('sha256').update(JSON.stringify(list.map(m=>[m.from,m.to,m.cards]))).digest('hex')};
  }
- describe({moves,unknown,token}){
+ /* the same profile as when the cards were listed */
+ async still(profile){const now=await this.profile();if(profile&&now&&now!==profile)throw Error('ANKI_TIDY_PROFILE');}
+ describe({moves,unknown,token},profile){
   const works=new Map();
   for(const m of moves){const w=works.get(m.to)||{deck:m.to,kind:m.kind,workId:m.workId,title:m.title,language:m.language,cards:0};w.cards+=m.cards.length;works.set(m.to,w);}
-  const last=this.runs().findLast(run=>run.state!=='undone');
+  const last=lastOf(this.runs(),profile);
   return {works:[...works.values()].sort((a,b)=>b.cards-a.cards||a.deck.localeCompare(b.deck)),cards:moves.reduce((n,m)=>n+m.cards.length,0),unknown,token,
    undo:last?{id:last.id,at:last.at,cards:last.moves.reduce((n,m)=>n+m.cards.length,0)}:null};
  }
- async preview(){return this.describe(await this.plan());}
+ async preview(){const profile=await this.profile();return this.describe(await this.plan(),profile);}
  /* token: of the list the user saw. Anything that changed since then is shown again instead of moved. */
- async apply(token){
-  const plan=await this.plan();
-  if(plan.token!==token)return {...this.describe(plan),changed:true};
-  if(!plan.moves.length)return {...this.describe(plan),moved:0};
-  const runs=this.runs(),run={id:crypto.randomUUID(),at:Date.now(),state:'moving',profile:await this.profile(),moves:plan.moves.map(({from,to,cards})=>({from,to,cards}))};
+ apply(token){return inLine(()=>this.move(token));}
+ undo(id){return inLine(()=>this.putBack(id));}
+ async move(token){
+  const profile=await this.profile(),plan=await this.plan();
+  if(plan.token!==token)return {...this.describe(plan,profile),changed:true};
+  if(!plan.moves.length)return {...this.describe(plan,profile),moved:0};
+  const runs=this.runs(),run={id:crypto.randomUUID(),at:Date.now(),state:'moving',profile,moves:plan.moves.map(({from,to,cards})=>({from,to,cards}))};
   this.write([...runs,run]);
   for(const move of plan.moves){
+   await this.still(profile);
    decks.place({root:this.root,config:this.config,language:move.language,source:move,locale:this.locale});/* the name is this work's from now on */
    await this.anki.ensureDeck(this.config,move.to,move.parent);
    for(const cards of part(move.cards))await this.call('changeDeck',{cards,deck:move.to});
   }
   run.state='done';this.write([...runs,run]);
-  return {...this.describe(await this.plan()),moved:run.moves.reduce((n,m)=>n+m.cards.length,0)};
+  return {...this.describe(await this.plan(),profile),moved:run.moves.reduce((n,m)=>n+m.cards.length,0)};
  }
  /* the last tidying goes back. A card the user has moved on since then stays where they put it. */
- async undo(id){
-  const runs=this.runs(),run=runs.findLast(one=>one.state!=='undone');
-  if(!run||run.id!==id)throw Error('ANKI_TIDY_UNDONE');
-  const profile=await this.profile();if(run.profile&&profile&&run.profile!==profile)throw Error('ANKI_TIDY_PROFILE');
+ async putBack(id){
+  const runs=this.runs(),asked=runs.find(one=>one.id===id),profile=await this.profile();
+  if(asked?.profile&&profile&&asked.profile!==profile)throw Error('ANKI_TIDY_PROFILE');
+  const run=lastOf(runs,profile);if(!run||run!==asked)throw Error('ANKI_TIDY_UNDONE');
   let moved=0,kept=0;
   for(const {from,to,cards} of run.moves){
+   await this.still(profile);
    const there=new Set(await this.call('findCards',{query:inDeck(to)})),back=cards.filter(card=>there.has(card));
    if(back.length)await this.anki.ensureDeck(this.config,from,from.split('::').slice(0,-1).join('::'));
    for(const some of part(back))await this.call('changeDeck',{cards:some,deck:from});
    moved+=back.length;kept+=cards.length-back.length;
   }
   run.state='undone';this.write(runs);
-  return {...this.describe(await this.plan()),back:moved,kept};
+  return {...this.describe(await this.plan(),profile),back:moved,kept};
  }
 }
 /* was there a tidying within the last month that can still be taken back: then the page offers it */
-function undoable(root){try{return JSON.parse(fs.readFileSync(path.join(root,'data','anki-tidy.json'),'utf8')).runs.some(run=>run.state!=='undone'&&Date.now()-run.at<30*86400000);}catch{return false;}}
+function undoable(root,profile=''){try{const run=lastOf(JSON.parse(fs.readFileSync(path.join(root,'data','anki-tidy.json'),'utf8')).runs,profile);return !!run&&Date.now()-run.at<30*86400000;}catch{return false;}}
 module.exports={undoable,AnkiTidy,named,inDeck};

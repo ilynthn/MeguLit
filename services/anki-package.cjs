@@ -126,11 +126,12 @@ const descriptionOf = kind => { const normal = field(kind, 1); return normal ? B
 function compare(pack, file, { since = null } = {}) {
   const db = open(file);
   try {
-    let same = 0;
-    for (const { guid } of db.prepare('SELECT guid FROM notes').iterate()) if (pack.guids.has(guid)) same++;
+    /* 编号被用户别的笔记占了，Anki 会给新来的换一个，那样导一半就认不出、撤不干净，也交给 Anki 自己导 */
+    let same = 0, taken = false;
+    for (const { id, guid } of db.prepare('SELECT id, guid FROM notes').iterate()) if (pack.guids.has(guid)) same++; else if (pack.noteIds.has(id)) taken = true;
     if (since !== null) return renewal(pack, db, same, since);
     if (same && same >= pack.guids.size) return { kind: 'exists', same };
-    if (same) return { kind: 'overlap', same };
+    if (same || taken) return { kind: 'overlap', same };
     const named = table => { const query = db.prepare(`SELECT name FROM ${table} WHERE ntid=? ORDER BY ord`); return id => query.all(id); }, fields = named('fields'), templates = named('templates');
     for (const { id, mtime_secs: changed } of db.prepare('SELECT id, mtime_secs FROM notetypes').all()) {
       const incoming = pack.models.get(id);

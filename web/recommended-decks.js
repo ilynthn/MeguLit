@@ -68,7 +68,7 @@ let watching = false;
    onAdded：导入完了，牌组列表要重读。start(name)：复习这副。decks()：Anki 里现在有的牌组。 */
 export function mountRecommended(host, { api, invoke, esc, locale = 'zh', page, openAnki, onAdded, start, decks, first }) {
   const w = WORDS[locale] || WORDS.zh, button = (...args) => buttonHTML(esc, ...args), note = (...args) => noteHTML(esc, ...args);
-  let list = null, language = '', job = {}, timer = 0, windowOpen = false;
+  let list = null, language = '', job = {}, timer = 0, windowOpen = false, asked = 0;
   const alive = () => host.isConnected, active = () => ACTIVE.has(job.phase);
 
   function progressHTML() {
@@ -111,7 +111,9 @@ export function mountRecommended(host, { api, invoke, esc, locale = 'zh', page, 
       await pickLanguage();
       draw();
     }
-    list = listOf(await api('anki_decks'));
+    const ticket = ++asked, next = listOf(await api('anki_decks'));
+    if (ticket !== asked) return;
+    list = next;
     if (!active()) { const last = list.job || {}; if (ACTIVE.has(last.phase) || (watching && !job.phase)) job = last; if (!ACTIVE.has(last.phase)) watching = false; }
     if (active()) follow();
   }
@@ -136,6 +138,8 @@ export function mountRecommended(host, { api, invoke, esc, locale = 'zh', page, 
   async function begin(action, request, task) {
     if (active()) return;
     windowOpen = false;
+    /* 先占住，连点第二下不再发 */
+    job = { ...task, phase: 'starting' }; draw();
     try { job = await api(action, request); follow(); } catch (error) { job = { ...task, phase: 'error', error: codeOf(error) }; }
     draw();
   }

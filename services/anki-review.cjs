@@ -188,7 +188,10 @@ AnkiReviewer.prototype.practice=async function(deck,advance=false,resume=false){
 AnkiReviewer.prototype.endPractice=function(){this.db.prepare("DELETE FROM meta WHERE key='anki-practice'").run();return {stopped:true};};
 AnkiReviewer.prototype.deckConfig=async function(deck){const c=await this.call('getDeckConfig',{deck});if(!c||typeof c!=='object')throw Error('ANKI_FAILED');
  return {deck,preset:c.name||'',presetId:c.id,newPerDay:Number(c.new?.perDay)||0,revPerDay:Number(c.rev?.perDay)||0};};
-AnkiReviewer.prototype.saveDeckLimits=async function(deck,{newPerDay,revPerDay}){
+AnkiReviewer.prototype.saveDeckLimits=async function(deck,{newPerDay,revPerDay,presetId}){
  const n=Number(newPerDay),r=Number(revPerDay);if(!Number.isInteger(n)||n<0||n>9999||!Number.isInteger(r)||r<0||r>99999)throw Error('ANKI_INVALID_LIMIT');
- const c=await this.call('getDeckConfig',{deck});c.new={...c.new,perDay:n};c.rev={...c.rev,perDay:r};if(!await this.call('saveDeckConfig',{config:c}))throw Error('ANKI_FAILED');return this.deckConfig(deck);};
+ const c=await this.call('getDeckConfig',{deck});
+ /* the numbers were set for these options; the deck has others now, or another profile is open */
+ if(presetId!==undefined&&c?.id!==presetId)throw Error('ANKI_DECK_CHANGED');
+ c.new={...c.new,perDay:n};c.rev={...c.rev,perDay:r};if(!await this.call('saveDeckConfig',{config:c}))throw Error('ANKI_FAILED');return this.deckConfig(deck);};
 module.exports={AnkiReviewer,orderDecks};

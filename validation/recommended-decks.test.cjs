@@ -54,7 +54,7 @@ const makeCollection = (file, { notes = [[1, 'mine']], decks = ['Default', '我�
   for (const id of options) db.prepare('INSERT INTO deck_config VALUES(?)').run(id);
 });
 
-function fakeAnki(t, { take = Infinity, collection = {}, sync = null } = {}) {
+function fakeAnki(t, { take = Infinity, mined = 0, collection = {}, sync = null } = {}) {
   const root = temp(t), base = path.join(root, 'Anki2');
   for (const name of ['User 1', 'Work']) fs.mkdirSync(path.join(base, name, 'collection.media'), { recursive: true });
   makeCollection(path.join(base, 'User 1', 'collection.anki2'), collection);
@@ -66,7 +66,7 @@ function fakeAnki(t, { take = Infinity, collection = {}, sync = null } = {}) {
     updateNoteFields: ({ note }) => { Object.assign(state.fields.get(note.id), note.fields); return null; }, addTags: () => null,
     loadProfile: ({ name }) => { state.profile = name; return true; }, deckNames: () => [...new Set(['Default', ...state.notes.values()])],
     findNotes: () => [...state.notes.keys()], findCards: ({ query }) => [...state.notes].filter(([, deck]) => query.includes(deck)).map(([id]) => id), notesInfo: ({ notes }) => notes.map(id => state.notes.has(id) ? { noteId: id, tags: ['mine'], fields: Object.fromEntries(Object.entries(state.fields.get(id) || {}).map(([name, value]) => [name, { value }])) } : {}),
-    importPackage: ({ path: file }) => { let n = 0; for (const id of read(file, root).noteIds) if (n++ < take) { state.notes.set(id, 'Deck::One'); state.fields.set(id, { Back: state.version }); } state.css = state.version; if (take < n) throw Error('AnkiConnect：broken'); return true; },
+    importPackage: ({ path: file }) => { let n = 0; for (const id of read(file, root).noteIds) if (n++ < take) { state.notes.set(id, 'Deck::One'); state.fields.set(id, { Back: state.version }); } if (mined) state.notes.set(mined, '我的'); state.css = state.version; if (take < n) throw Error('AnkiConnect：broken'); return true; },
     deleteNotes: ({ notes }) => { notes.forEach(id => state.notes.delete(id)); return null; }, deleteDecks: () => null, guiImportFile: () => null,
     sync: () => { if (sync) throw Error(sync); return null; }
   };
@@ -193,12 +193,19 @@ test('导到一半失败：刚进去的删掉，用户自己的卡片还在', as
   assert.deepEqual(anki.did('deleteNotes').map(call => call[1].notes), [[11]]);
 });
 
+test('导入时正好做了一张卡：不拿它凑数，少导一条照样算没成，那张卡留着', async t => {
+  const anki = fakeAnki(t, { take: 1, mined: 77 });
+  assert.equal((await anki.bring(makePackage(anki.root))).error, 'DECK_IMPORT_FAILED');
+  assert.deepEqual([...anki.state.notes.keys()], [1, 77]);
+});
+
 test('会动到已有的笔记、模板、牌组或牌组设置时不导入，交给 Anki 自己的窗口', async t => {
   const folder = temp(t), pack = read(makePackage(folder), folder), against = (collection, one = pack) => { const file = path.join(folder, 'c.db'); fs.rmSync(file, { force: true }); return compare(one, makeCollection(file, collection)).kind; };
   const type = { id: 500, changed: 100, fields: ['Front', 'Back'] };
   assert.equal(against({}), 'free');
   assert.equal(against({ notetypes: [type] }), 'free', '同一种模板，包里的不更新');
   assert.equal(against({ notes: [[1, 'mine'], [2, 'a']] }), 'overlap');
+  assert.equal(against({ notes: [[1, 'mine'], [11, 'theirs']] }), 'overlap', '编号被用户的笔记占了，Anki 会另给一个，撤的时候认不出');
   assert.equal(against({ notetypes: [{ ...type, changed: 99 }] }), 'overlap', '包里的模板更新，会盖过用户的');
   assert.equal(against({ notetypes: [{ ...type, fields: ['Front', 'Back', 'Note'] }] }), 'overlap', '用户改过字段，新版 Anki 会合并');
   const optioned = read(makePackage(folder, { conf: 77 }), folder);

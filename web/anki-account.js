@@ -6,7 +6,7 @@ import { WORDS, fill, messageOf, codeOf, buttonHTML, noteHTML, redraw } from './
 /* onChanged：同步过，牌组要重读 */
 export function mountAccount(host, { api, esc, locale = 'zh', openAnki, onChanged }) {
   const w = WORDS[locale] || WORDS.zh, button = (...args) => buttonHTML(esc, ...args), note = (...args) => noteHTML(esc, ...args);
-  let account = null, busy = false, said = '', windowOpen = false;
+  let account = null, busy = false, said = '', windowOpen = false, asked = 0;
   const time = at => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(at);
 
   function lineHTML() {
@@ -20,7 +20,8 @@ export function mountAccount(host, { api, esc, locale = 'zh', openAnki, onChange
       (windowOpen ? note(w.opened) : choose ? note(w.mustChoose, true) : account.problem === 'failed' ? note(w.failed, true) : said);
   }
   const draw = () => redraw(host, account?.connected && Array.isArray(account.profiles) ? lineHTML() : '');
-  async function refresh() { account = await api('anki_account').catch(() => ({ connected: false })); draw(); }
+  /* 读一次要抄整份收藏，慢：晚回来的旧回答不盖掉新的 */
+  async function refresh() { const ticket = ++asked, next = await api('anki_account').catch(() => ({ connected: false })); if (ticket === asked) { account = next; draw(); } }
   async function sync() {
     if (busy) return;
     busy = true; said = ''; draw();

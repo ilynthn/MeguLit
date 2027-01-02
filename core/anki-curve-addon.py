@@ -18,7 +18,8 @@ import threading
 from aqt import gui_hooks
 
 PREFIX = "MeguLit · "
-# 正在算、算好了还没写、或者没算成的那一次：{"job": {"reviews", "thread", "params"}}
+# 正在算、算好了还没写、或者没算成的那一次。每份收藏各算各的：换了 Anki 用户，别人的参数不能写进来。
+# {收藏的路径: {"reviews", "thread", "params"}}
 _work = {}
 
 
@@ -170,8 +171,7 @@ def _fit(col, preset):
 
     # Anki 退出时不等它
     job["thread"] = threading.Thread(target=run, daemon=True)
-    _work.clear()
-    _work.update(job=job)
+    _work[col.path] = job
     job["thread"].start()
 
 
@@ -187,12 +187,12 @@ def _own(col, tops, mine, known, move, back, fit):
     used = {one.config.id for one in now.all_config if one.use_count}
     ours = [one for one in _presets(now).values() if one.name.startswith(PREFIX) and one.id in used]
     answer = {"found": found, "reviews": _reviews(col), "working": False}
-    job = _work.get("job")
+    job = _work.get(col.path)
     if job and not job["thread"].is_alive():
         if job["params"] is None:
             # 没算成：这次开着 Anki 就不再试，参数不变
             return {**answer, "personal": any(_params(preset) for preset in ours)}
-        _work.clear()
+        del _work[col.path]
         decks = {deck["conf"]: deck["id"] for deck in col.decks.all() if not deck["dyn"]}
         for preset in ours:
             if job["params"] and job["params"] != _params(preset):
@@ -210,6 +210,12 @@ def _own(col, tops, mine, known, move, back, fit):
     return answer
 
 
+def _same(connect, profile):
+    """MeguLit 问的时候开着的是 profile。这会儿已经换成别的用户，就什么都不写。"""
+    if profile is not None and connect.window().pm.name != profile:
+        raise Exception("megulit: another profile is open")
+
+
 def _attach():
     for module in list(sys.modules.values()):
         owner = getattr(module, "AnkiConnect", None)
@@ -219,12 +225,14 @@ def _attach():
         if not hasattr(owner, "megulitCurve"):
 
             @api()
-            def megulitCurve(self, on=None):
+            def megulitCurve(self, on=None, profile=None):
+                _same(self, profile)
                 value = _switch(self.collection(), on)
                 return {"supported": value is not None, "on": bool(value)}
 
             @api()
-            def megulitCurveOwn(self, tops=(), mine="", known=(), move=None, back=None, fit=0):
+            def megulitCurveOwn(self, tops=(), mine="", known=(), move=None, back=None, fit=0, profile=None):
+                _same(self, profile)
                 # 用户正在 Anki 里背卡，这次什么都不动
                 if self.window().state == "review":
                     return {"busy": True}

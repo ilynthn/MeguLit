@@ -128,14 +128,15 @@ class AnkiDecks {
     await this.answering();
     if ((await this.account.current())?.profile !== open.profile) throw problem('ANKI_PROFILE_CHANGED');
     if (mine) await this.putBack(mine);
-    const after = await all(), fresh = after.filter(note => !before.has(note)), still = new Set(after);
+    /* 导入这段时间用户也可能在制卡：只数、只删这个包里的（编号不会被 Anki 换掉，见 compare） */
+    const after = await all(), fresh = after.filter(note => !before.has(note) && pack.noteIds.has(note)), still = new Set(after);
     const wanted = pack.guids.size - (last ? meets.same : 0);
     /* 只有 Anki 自己说没成才算；连接先断了的，导入多半照样做完 */
     if (last && /^AnkiConnect/.test(failure?.message) || fresh.length < wanted) {
-      await this.undo(fresh.filter(note => pack.noteIds.has(note)), pack, decksBefore);
+      await this.undo(fresh, pack, decksBefore);
       throw problem('DECK_IMPORT_FAILED', { message: failure?.message || `${fresh.length}/${wanted}` });
     }
-    const ours = fresh.find(note => pack.noteIds.has(note));
+    const ours = fresh[0];
     if (id && ours) this.remember(open.profile, id, ours);
     if (id && sha256) this.rememberVersion(open.profile, id, { sha256, stamp: pack.stamp, looks: { ...await this.looks(pack.names), ...mine?.kept } });
     if ([...before].some(note => !still.has(note))) throw problem('ANKI_NOTES_MISSING', { message: backup.file });
@@ -179,4 +180,5 @@ class AnkiDecks {
     return { opened: true, focused: false, shortcut: 'overview' };
   }
 }
-module.exports = { AnkiDecks, catalog, publish, find };
+const importing = () => !!job;
+module.exports = { AnkiDecks, catalog, publish, find, importing };
