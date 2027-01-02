@@ -135,7 +135,9 @@ function start(reader,exe,profile=null,input=null,options={}){stop();
  profile=profile||Profiles.profileFor({exe});input=input||{exe};
  const s={reader,exe,pid:Number(reader.gamePid),birth:String(reader.gameBirth||''),key:'',input,profile,stored:null,shared:null,layer:null,from:'',calibrated:false,skipFeed:!!options.skipFeed,ver:version(reader.root)};
  if(options.reviewCandidate && options.skipFeed)s.reviewCandidate=options.reviewCandidate;
- s.check=new SelfCheck({thresholds:profile.selfCheck||{},record:true,onWindow:r=>windowDone(s,r)});
+ /* options.quiet (ms, the reader's own run): a window's work waits until no line came for that long */
+ s.quiet=Number(options.quiet)||0;s.waiting=[];
+ s.check=new SelfCheck({thresholds:profile.selfCheck||{},record:true,onWindow:r=>s.quiet&&!r.final?whenQuiet(s,r):windowDone(s,r)});
  /* the runtime sample only with the player's consent (runtime-sample.cjs enabled, default off) */
  s.sample=require('./runtime-sample.cjs').enabled(reader.root)?new RuntimeSample({exe,engine:profile.engine,app:s.ver}):null;
  live=s;session=s;
@@ -179,6 +181,13 @@ function bindKey(s,key){const {reader}=s;const admission=loadKey(s,key),script=s
  /* a window that closed before the key was known */
  if(s.pending){const r=s.pending;s.pending=null;windowDone(s,r);}}
 
+/* 2027-01-02 (the cloud's games): a window closes with a line that is not on the screen yet, and calibrating, saving and making the profile
+   again kept that line back for 80 to 360 ms. A game that never pauses is not waited for longer than QUIET_MAX. */
+const QUIET_MAX=20000;
+function whenQuiet(s,r){s.waiting.push(r);if(s.waiting.length>1)return;const from=Date.now();
+ const look=()=>{const left=Math.min(s.lineAt+s.quiet,from+QUIET_MAX)-Date.now();if(left>0){s.waitTimer=setTimeout(look,left);s.waitTimer.unref?.();return;}judge(s);};
+ s.waitTimer=setTimeout(look,s.quiet);s.waitTimer.unref?.();}
+function judge(s){clearTimeout(s.waitTimer);for(const r of s.waiting.splice(0))windowDone(s,r);}
 function windowDone(s,r){if(live!==s)return;const {reader}=s;
  if(!s.key){s.pending=r;return;}
  hookTrace(reader,traceLine(r));
@@ -220,7 +229,7 @@ function windowDone(s,r){if(live!==s)return;const {reader}=s;
  /* the repair queue: the report carries the reason; the automatic probe (with the runtime sample) is asked to run */
  feed.report(reader.root,rec,{prints:s.prints}).catch(()=>{});try{require('./probe-auto.cjs').kick(reader.root);}catch{}}
 
-function stop(){const s=live;live=null;if(!s)return null;
+function stop(){const s=live;if(s)judge(s);live=null;if(!s)return null;
  try{if(s.key)s.reader.logVisibility?.({type:'layoutDiagnostic',kind:'selfCheck',what:'sessionEnd',key:s.key,pid:s.pid,birth:s.birth,closedWindows:s.check.windows.length,pendingLines:s.check.w.lines,gameplayAcceptance:'unverified'});}catch{}
  try{s.check.flush();}catch{}return s;}
 /* 重新校准: forget this PC's diff, ignore the relay for this run, record the next window again */
@@ -229,7 +238,7 @@ function recalibrate(reader){const s=live;const exe=s?.exe||reader.gameExe;if(!e
 const speakerOf=()=>{try{return String(live?.reader?.gal?.hooks?.state?.hookSpeaker||'');}catch{return '';}};
 function sampleEvent(s,e){if(!e||!s.sample||s.sample.done)return;const want=s.sample.event(e,speakerOf());if(want==='shot'){try{const g=s.reader.gal;/* the whole client area: full size for this PC, a small copy that may be uploaded (runtime-sample.cjs) */if(g?.clientShot)g.clientShot().then(m=>{if(m?.full)s.sample.shot(m.full,m.small);}).catch(()=>{});else g?.sceneShot?.().then(m=>{if(m?.jpeg)s.sample.shot(m.jpeg);}).catch(()=>{});}catch{}}}
 /* the sample sees each event before the check, so the line that closes the first window is in it */
-const feedTrace=line=>{const s=live;if(!s)return;try{const e=parseTrace(line);if(s.sample&&!s.sample.done&&!String(line).startsWith('selfCheck'))s.sample.rawTrace(line);if(!e)return;sampleEvent(s,e);s.check.event(e);}catch{}};
+const feedTrace=line=>{const s=live;if(!s)return;try{const e=parseTrace(line);if(e?.kind==='line')s.lineAt=Date.now();if(s.sample&&!s.sample.done&&!String(line).startsWith('selfCheck'))s.sample.rawTrace(line);if(!e)return;sampleEvent(s,e);s.check.event(e);}catch{}};
 const feedReader=msg=>{const s=live;if(!s)return;try{const e=parseReader(msg);if(s.sample&&!s.sample.done&&msg?.type!=='hostFrame'&&msg?.kind!=='selfCheck')s.sample.rawReader(msg);if(!e){if(msg?.kind==='cardinalPair')s.check.reader(msg);return;}sampleEvent(s,e);s.check.event(e);}catch{}};
 /* diagnostics: the running game's record + its windows, for info.json */
 function diagnostic(){const s=live;if(!s)return null;return auto.diagnostic(s.stored,s.check.windows,s.check.w.lines);}
