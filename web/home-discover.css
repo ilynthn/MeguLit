@@ -12,7 +12,7 @@
    粗细只用 400 和 700：grimoire-controls.css 把 b、h2 统一成 600，日文字体（Yu Gothic UI）落到半粗、中文（微软雅黑）没有半粗落到粗，
    同一行的中文名和日文名粗细不一样，所以这里都写死 400 或 700。
    竖向节奏：区块之间 48，区块标题行 40 高、下面 8（标题贴着自己的内容），区块里面 16；分区切换、搜索、主角牌、下面一手牌和各区块都在同一条内容栏（.hd-in）里，左右边线对齐；分区切换到主角牌隔 16。面板（新作与热门、今天的一句、类型横幅）和搜索胶囊同一种底、描边、圆角 */
-.workspace>.main.home-page.hd-on{display:block;overflow-y:auto!important;overflow-x:hidden;padding:0!important;-webkit-mask-image:none!important;mask-image:none!important}
+.workspace>.main.home-page.hd-on{display:block;overflow-y:auto!important;overflow-x:hidden;padding:0!important}
 .hd{--hd-gold:var(--g-gold,var(--mgc-gold,#d6a434));--hd-ink:var(--mgc-ink,#f0e5da);--hd-ink-2:var(--mgc-ink-2,#b8a69a);--hd-ink-3:var(--mgc-ink-3,#8f8178);
  --hd-ground:var(--mgc-ground,#0f0b0d);--hd-plate:var(--mgc-plate,#191315);--hd-plate-2:var(--mgc-plate-2,#1f181a);--hd-plate-hi:var(--mgc-plate-hi,#2a2023);
  --hd-glass:color-mix(in srgb,var(--hd-plate) 84%,transparent);--hd-glass-hi:color-mix(in srgb,var(--hd-plate-hi) 88%,transparent);

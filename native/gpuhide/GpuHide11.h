@@ -3,7 +3,7 @@
 // The functions behind ID3D11Device / ID3D11DeviceContext / IDXGISwapChain are found through a throwaway device and
 // swap chain created inside the game's own d3d11.dll and hooked in place. Vertex positions and texture coordinates
 // come from the input layout (CreateInputLayout: POSITION / SV_Position and TEXCOORD0 of input slot 0; a layout made
-// before the DLL arrived is guessed: position float2 at 0, texture coordinate float2 in the last 8 bytes) and from
+// before the DLL arrived is guessed: position float2 at 0, texture coordinate float2 in the last 8 bytes, the colour before it) and from
 // read-only shadows of vertex / index buffers (Map + Unmap, UpdateSubresource). Shaders decide the real transform, so
 // the pipeline state is read with the context's own getters for draws the observer can decode. A position is read as
 // normalised device coordinates when every corner of the draw lies within [-1, 1] (mapped
@@ -42,6 +42,17 @@ static bool Colour11(const unsigned char *p, DXGI_FORMAT f, unsigned &out) {
  if (f != DXGI_FORMAT_R32G32B32A32_FLOAT && f != DXGI_FORMAT_R32G32B32_FLOAT) return false; float v[4] = { 0, 0, 0, 1 }; memcpy(v, p, f == DXGI_FORMAT_R32G32B32_FLOAT ? 12 : 16); unsigned b[4];
  for (int i = 0; i < 4; i++) { if (!std::isfinite(v[i])) return false; b[i] = (unsigned)((std::min)(1.f, (std::max)(0.f, v[i])) * 255 + 0.5f); } out = b[3] << 24 | b[0] << 16 | b[1] << 8 | b[2]; return true;
 }
+/* 2027-01-01 うたわれるもの 散りゆく者への子守唄（传颂之物 致逝者的摇篮曲）: dark letters on a light box were drawn white. The game's input layout is older than this DLL,
+   and the guess knew no colour. It stands right before the texture coordinates: four bytes, or four floats of 0 to 1, the same way on every corner. Four bytes count
+   only when opaque: what else can stand there (a depth, a normal) is a number, and no number in use has that last byte. */
+template <class F> static void GuessColour11(UINT stride, UINT count, F vtx, Layout11 &L) {
+ bool bytes = stride >= 20, floats = stride >= 36;
+ for (UINT i = 0; i < count && (bytes || floats); i++) { const unsigned char *p = vtx(i); if (!p) return;
+  if (bytes) bytes = p[stride - 9] == 0xff;
+  if (floats) { float v[4]; memcpy(v, p + stride - 24, sizeof v); for (float x : v) floats = floats && x >= 0 && x <= 1; } }
+ if (bytes) { L.col = (int)stride - 12; L.colFmt = DXGI_FORMAT_R8G8B8A8_UNORM; }
+ else if (floats) { L.col = (int)stride - 24; L.colFmt = DXGI_FORMAT_R32G32B32A32_FLOAT; }
+}
 // Quads of one draw; vtx(i) = pointer to vertex i (already through the index buffer).
 static bool QuadTopology11(D3D11_PRIMITIVE_TOPOLOGY topo, UINT count) {
  return (topo == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP && count == 4) ||
@@ -50,8 +61,9 @@ static bool QuadTopology11(D3D11_PRIMITIVE_TOPOLOGY topo, UINT count) {
 template <class F> static bool Quads11(const Ctx11 &Ctx, UINT count, F vtx, std::vector<Quad> &out) {
  if (!QuadTopology11(Ctx.topo, count)) return false;
  bool strip = Ctx.topo == D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP && count == 4; // one quad drawn as a strip
- Layout11 L; auto lt = Layouts11.find(Ctx.layout);
- if (lt != Layouts11.end()) L = lt->second; else if (Ctx.vbStride >= 16) { L.pos = 0; L.posFmt = DXGI_FORMAT_R32G32_FLOAT; L.uv = (int)Ctx.vbStride - 8; L.uvFmt = DXGI_FORMAT_R32G32_FLOAT; }
+ Layout11 L; bool guessed = false; auto lt = Layouts11.find(Ctx.layout);
+ if (lt != Layouts11.end()) L = lt->second; else if (Ctx.vbStride >= 16) { L.pos = 0; L.posFmt = DXGI_FORMAT_R32G32_FLOAT; L.uv = (int)Ctx.vbStride - 8; L.uvFmt = DXGI_FORMAT_R32G32_FLOAT; guessed = true; }
+ if (guessed) GuessColour11(Ctx.vbStride, count, vtx, L);
  if (L.pos < 0 || L.uv < 0) return false; std::vector<float> c(count * 4); bool ndc = true;
  for (UINT i = 0; i < count; i++) { const unsigned char *p = vtx(i); if (!p) return false; if (!Float2(p + L.pos, L.posFmt, c[i * 4], c[i * 4 + 1]) || !Float2(p + L.uv, L.uvFmt, c[i * 4 + 2], c[i * 4 + 3])) return false; if (std::fabs(c[i * 4]) > 1.01f || std::fabs(c[i * 4 + 1]) > 1.01f) ndc = false; }
  for (UINT q = 0; q < count; q += strip ? 4 : 6) {

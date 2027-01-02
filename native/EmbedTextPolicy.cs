@@ -78,6 +78,10 @@ internal static class EmbedTextPolicy {
        quotes, or a word that ends with a full stop are sentence punctuation too. A short line that opens with a block or
        marker symbol and has no sentence punctuation (千恋＊万花 「■自動車（車内／走行）」, a sound-effect caption) is a label. */
     static readonly Regex Sentence = new Regex(@"[、。，．！？!?…‥「」『』（）()―—\s""“”]|\.\.|\p{L}\.$");
+    /* marks the game keeps in one cell of its own font come as a letter Japanese text has no use for, Cyrillic (an AQUAPLUS game,
+       2027-01-01: 「グアッ!!?」 was read as 「グアッЩ」, taken for a label, and the line stayed the game's): right behind kana or kanji at the
+       end they close a sentence, whichever marks they are */
+    static readonly Regex MarkCell = new Regex(@"[\u3040-\u30FF\u4E00-\u9FFF][\u0400-\u04FF]{1,3}$");
     /* the name plate of someone not named yet: 「？？？」 (WHITE ALBUM2（白色相簿2）: it was taken for a line, so the plate was hidden
        and the name stood in front of the sentence) */
     static readonly Regex Nameless = new Regex(@"^[？?]{2,5}$");
@@ -91,7 +95,7 @@ internal static class EmbedTextPolicy {
     public static bool ConfirmBox(string value) { return Confirm.IsMatch(value ?? ""); }
     public static bool Label(string value) {
         string plain = Ruby.Replace(Construct.Replace(value ?? "", ""), m => m.Groups[2].Value).Trim();
-        return plain.Length > 0 && (Caption.IsMatch(plain) || Nameless.IsMatch(plain) || plain.Length <= 12 && !Sentence.IsMatch(plain));
+        return plain.Length > 0 && (Caption.IsMatch(plain) || Nameless.IsMatch(plain) || plain.Length <= 12 && !Sentence.IsMatch(plain) && !MarkCell.IsMatch(plain));
     }
     /* E500 auxiliary text (choices) that is never shown: a typewriter frame where several characters repeat in place
        (千恋＊万花 「『『『『おお客客…」), script constructs (CLANNAD 「＊Ａ＊Ｂタイトルメニュー」), a caption, or the game window's own
@@ -105,7 +109,7 @@ internal static class EmbedTextPolicy {
     }
     public static bool AuxNoise(string value, string caption) {
         string t = (value ?? "").Trim();
-        if (t.Length == 0 || Script.IsMatch(t) || Stuttered(t) || Caption.IsMatch(t)) return true;
+        if (t.Length == 0 || Script.IsMatch(t) || Stuttered(t) || Caption.IsMatch(t) || Misdecoded(t)) return true;
         return !String.IsNullOrEmpty(caption) && caption.IndexOf(t, StringComparison.Ordinal) >= 0;
     }
     /* E560 (月に寄りそう乙女の作法 closed with a Mono crash: its typewriter reads Text.text back and appends the next character,
@@ -195,7 +199,7 @@ internal static class EmbedTextPolicy {
         return fallback > 0 ? fallback : 932;
     }
     /* 2026-11-15 (沙耶の唄, user: 「这乱码是原文」): a hook that hands over the engine's own UTF-16 / UTF-8 string (LunaHook types W, Q, U,
-       V) cannot produce code-page mojibake: whatever it delivers is the text the game draws, noise included. */
+       V) cannot produce code-page mojibake: whatever it delivers is the text the game draws, noise included (but see Misdecoded). */
     public static bool EngineText(string code) { return System.Text.RegularExpressions.Regex.IsMatch(code ?? "", "^H[WQUV]"); }
     public static bool RoundTrips(string text, int codepage) {
         if (codepage <= 0 || codepage == 1200 || codepage == 65001 || String.IsNullOrEmpty(text)) return true;
@@ -251,9 +255,51 @@ internal static class EmbedTextPolicy {
     static readonly Regex OwnName = new Regex(@"^\s*MeguLit[A-Za-z]+-(?:%lu|\d+)\s*$");
     public static bool PrintfTemplate(string text) { return OwnName.IsMatch(text ?? "") || PrintfSpec.Matches(text ?? "").Count >= 2; }
 
+    /* 2027-01-01 (Fate/stay night REMASTERED): the game turns its UTF-8 script into UTF-16 twice, once right and once with the
+       system code page. The second copy, 「縺昴ｌ縺ｯ」 for 「それは」, came from another context of the chosen hook. Kana and Japanese
+       punctuation in UTF-8 start with E3 80-83: 縲 縺 繧 繝 read as Shift-JIS, 銆 銇 銈 銉 read as GBK. Read wrong a second
+       time they start with 邵 or 郢 and a half-width kana. core/text-sanity.cjs misdecoded is the same rule. */
+    static readonly Regex Utf8Lead = new Regex("[\u7E32\u7E3A\u7E67\u7E5D\u9286\u9287\u9288\u9289]");
+    static readonly Regex Utf8LeadTwice = new Regex("[\u90B5\u90E2][\uFF61-\uFF9F]");
+    public static bool Misdecoded(string text) {
+        string t = text ?? "";
+        int leads = Utf8Lead.Matches(t).Count, twice = Utf8LeadTwice.Matches(t).Count;
+        if (twice >= 2) return true;
+        return leads >= 3 && leads * 7 >= t.Length || leads == 2 && leads * 7 >= t.Length && HalfKana.IsMatch(t) ||
+            leads > 0 && (Utf8Under(t, 932) || Utf8Under(t, 936));
+    }
+    /* 2027-01-02 (the same game): a short line, or one of few kana, has only one or two of those characters. The bytes it was decoded from
+       tell: nearly all of them are UTF-8 characters again, Japanese ones among them. A byte pair the code page does not have came out as
+       U+30FB, U+FFFD or '?': a character may be cut off there. core/text-sanity.cjs utf8Under is the same rule. */
+    static bool Utf8Under(string t, int codepage) {
+        var bytes = new System.Collections.Generic.List<int>();
+        var wrong = System.Text.Encoding.GetEncoding(codepage, new System.Text.EncoderReplacementFallback("\uFF1F"), System.Text.DecoderFallback.ReplacementFallback);
+        foreach (char c in t) {
+            if (c == '?' || c == '\u30FB' || c == '\uFFFD') { bytes.Add(-1); continue; }
+            byte[] b = wrong.GetBytes(new[] { c });
+            if (c != '\uFF1F' && wrong.GetString(b) != c.ToString()) bytes.Add(0xFF); else foreach (byte x in b) bytes.Add(x);
+        }
+        int good = 0, bad = 0, whole = 0, japanese = 0;
+        for (int i = 0; i < bytes.Count;) {
+            int a = bytes[i], n = 0;
+            if (a < 0) { i++; while (Utf8Tail(bytes, i)) i++; continue; }
+            if (a >= 0xE2 && a <= 0xE9 || a == 0xEF) { n = 1; while (n < 3 && Utf8Tail(bytes, i + n)) n++; }
+            if (n == 3 || n > 0 && (i + n >= bytes.Count || bytes[i + n] < 0)) {
+                good += n;
+                if (n > 1) { whole++; if (a == 0xE3 && bytes[i + 1] <= 0x83) japanese++; }
+                i += n;
+            } else { bad++; i++; }
+        }
+        return whole >= 2 && japanese > 0 && good * 5 >= (good + bad) * 4;
+    }
+    static bool Utf8Tail(System.Collections.Generic.List<int> bytes, int at) { return at < bytes.Count && bytes[at] >= 0x80 && bytes[at] <= 0xBF; }
+    /* code: the hook's own code. A wide hook (EngineText) hands over what the game holds, noise included, but the game itself may
+       hold a copy of the line it decoded wrong, and a printf template is no line whatever hook hands it over. */
+    public static bool Unreadable(string text, string code) { return Misdecoded(text) || PrintfTemplate(text) || Unreadable(text) && !EngineText(code); }
     public static bool Unreadable(string text) {
         string t = text ?? "";
         if (t.Trim().Length == 0) return false;
+        if (Misdecoded(t)) return true;
         if (PrintfTemplate(t)) return true;
         int bad = 0; foreach (char c in t) if (c == '\uFFFD') bad++;
         if (bad >= 2 || (bad > 0 && bad * 10 >= t.Length)) return true;
@@ -278,11 +324,16 @@ internal static class EmbedTextPolicy {
             Unreadable("『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梗WfA繙ャナイカナ？』") &&
             Unreadable("MeguLitHold-%lu") && Unreadable("MeguLitHold-15784") && Unreadable("%s%s%s%s%s%snone%s%s") && Unreadable("ReadScript [%s]%s%s【Read】%s 読込現在読み込み中のファイル[%s]") &&
             !Unreadable("全品50%OFFだって！　100%の確率で、%sって書いてある") && Unreadable("『ネェネェ、今度ノすﾀfｾｾf劔。ｩI撥D錐年ハ、ドッカ渙ｨtーとモ遊ベﾋ坥ｿ牴xLナイ？』") &&
+            Misdecoded("縲縺昴ｌ縺ｯ縲∫ｨｲ螯ｻ縺ｮ繧医≧縺ｪ蛻・▲蜈医") && Misdecoded("縺｣縺溘・") && Misdecoded("邵ｲﾂ邵ｺ譏ｴ・檎ｸｺ・ｯ邵ｲ竏ｫ・ｨ") &&
+            Misdecoded("縲悟小蝟壹↓蠕薙＞蜿ゆｸ翫＠縺溘・") && Misdecoded("縺茨ｼ・") && !Misdecoded("縺れた") && !Misdecoded("え？") && !Misdecoded("……") && !Misdecoded("繧") &&
+            !Misdecoded("糸が縺れて、解けない。") && !Misdecoded("縺れに縺れた話だ。") && !Misdecoded("『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梗WfA繙ャナイカナ？』") &&
+            Unreadable("縺｣縺溘・", "HW8@0:a.exe") && !Unreadable("『二十Aﾅ像ナッテ初y(VQｳッテノハ、今日日ソウソウイ梗WfA繙ャナイカナ？』", "HW8@0:a.exe") &&
             !Unreadable("　ぶよぶよと蠢く肉塊が、暗く粘ついた声でそう言った。") && !Unreadable("全品50％OFFだって！PCのUSBメモリ") && !Unreadable("ｱﾊﾊ、そうだね。今日はAとBの日") && !Unreadable("「PS2版とPC版の違い？」");
     }
     public static bool SelfTest() {
         const string mixed = "そう、雪だ。♪【$名前＿渚】【$名前＿渚】%A";
         return Role(true, 3) == 3 && Role(true, 1) == 1 && Role(false, 3) == 0 && Role(true, 0xe9a0f05) == 0 &&
+            !Label("グアッ\u0429") && Label("セーブ") && Label("Меню") && Label("\u0429") &&
             !Writable(2) && !Writable(3) && Writable(1) && Writable(0) &&
             Hide(mixed) == "" && Hide("そう、雪だ。♪【＄名前＿渚】％Ａ") == "　　　　　　　【＄名前＿渚】％Ａ" &&
             Hide("％Ａ《渚の名前》％Ｂ《秋生の名前》％Ｃ《＊Ｂから渚への呼称》プロローグ") == "" &&

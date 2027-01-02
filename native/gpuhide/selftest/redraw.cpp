@@ -65,6 +65,15 @@ int main() {
     ok(again == "0", "follow text: the same line armed again does not bring back a box that is still away");
     ok(gone == "0" && next == "1", "follow text: the box put away takes the line away, the next line brings it back");
   }
+  /* 2027-01-02 (うたわれるもの): a box that fades away takes its letters to alpha 0 and the game goes on drawing them, all but clear, for a second and more.
+     The reader's line stayed on the bare picture for as long. Letters that fade in at the start of a line say nothing */
+  { std::vector<std::string> box{ "-" }; GlyphLearner G; G.followText = true; G.emit = [&](const std::string &s) { if (s.find("ToMe_GPUHIDE box ") == 0) box.push_back(s.substr(17)); };
+    unsigned now = 1000; void *tex = (void *)1, *page = (void *)2;
+    auto frame = [&](unsigned a) { std::vector<Quad> v; for (int i = 0; i < 6; i++) { Quad q{}; q.x0 = 340.f + i * 30; q.y0 = 550; q.x1 = q.x0 + 32; q.y1 = 582; q.u0 = i / 56.f; q.u1 = q.u0 + 1 / 56.f; q.v1 = 1 / 47.f; q.first = i; q.hasCol = true; q.col = a << 24 | 0x281018; v.push_back(q); }
+      G.Draw(tex, 1792, 1504, page, 1280, 720, 1280, 720, v, now); G.Frame(now, 1280, 720); now += 16; };
+    G.Line(L"もう大丈夫…", now); for (unsigned a = 0; a < 255; a += 15) frame(a); for (int i = 0; i < 60; i++) frame(255); const bool still = box.size() == 1;
+    for (int a = 240; a > 0; a -= 20) frame(a); const unsigned clear = now; while (box.back() != "0" && now - clear < 2000) frame(0); ok(still && box.back() == "0" && now - clear <= 150, "follow text: letters drawn all but clear are gone with their box");
+    for (int a = 0; a < 255; a += 20) frame(a); ok(box.back() == "1", "follow text: and back when the box fades in again"); }
   /* the box pages through old lines (a log) without a line of the hook: that text is the game's own; a run of dots handed over as one
      character; as many characters in the key help under the box */
   { std::vector<std::string> box{ "-" }; std::string chars; GlyphLearner G; G.followText = G.drawBatches = true; G.emit = [&](const std::string &s) { if (s.find("ToMe_GPUHIDE box ") == 0) box.push_back(s.substr(17)); if (s.find("ToMe_CHARS") == 0) chars = s; };
@@ -121,6 +130,10 @@ int main() {
     if (!on) { ok(!told.count(utf(L"心臓を串刺しにせんと繰り出される槍の穂先。")), "without page adds the second sentence of the page has no place (the kernel)"); continue; }
     ok(at(L"心臓を串刺しにせんと繰り出される槍の穂先。").n == 21 && !shown, "page adds: the sentence at the page's end is placed on its own characters");
     ok(at(L"それは、稲妻のような切っ先だった。").tail.find(" old=1") != std::string::npos && at(L"心臓を串刺しにせんと繰り出される槍の穂先。").tail.find(" old") == std::string::npos, "page adds: the sentence above is told as an older one of the page");
+    { // what has been read fades to 41 %: told once more when it has settled, the newest sentence is left alone
+      auto seen = [&](unsigned alpha) { auto q = page({ a, b }, 358, 210); for (size_t i = 1; i < q.size(); i++) q[i].hasCol = true, q[i].col = (i <= 17 ? alpha : 255u) << 24 | 0xffffff; return q; }; const int before = (int)order.size();
+      G.ink = true; for (unsigned k = 255; k > 105; k -= 10) frames(1, seen(k)); frames(40, seen(105)); G.ink = false;
+      ok(at(L"それは、稲妻のような切っ先だった。").tail.find(" solid=41") != std::string::npos && at(L"心臓を串刺しにせんと繰り出される槍の穂先。").tail.find(" solid=") == std::string::npos && (int)order.size() == before + 1, "page adds: a sentence the game dims once it is read is told once more, as solid as it is now"); }
     ok(at(L"心臓を串刺しにせんと繰り出される槍の穂先。").rects.find("419,268,51,51;470,268,51,51") == 0, "page adds: through two pictures into the window, a cell as wide as the letters stand apart");
     flash = 0; line(c); frames(40, page({ a, b, c }, 358, 210)); ok(at(L"躱そうとする試みは、無意味だろう。").n == 17 && !shown && !flash, "page adds: the readings over a word are no letters of the sentence and go with it, no frame shows a new one");
     // the readings from a sheet of their own, in a draw call of their own; the same small letters elsewhere are not the sentence's

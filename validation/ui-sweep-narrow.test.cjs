@@ -47,13 +47,14 @@ test('the 启动选项 menu opens under its gear, above the rest of the work pag
  assert.deepEqual(seen.onTop,[true,true,true],'nothing of the page is painted over the menu');
 });
 
-for(const [locale,name] of [['zh','全部'],['en','Everything'],['ja','すべて']])
- test(`620 px (${locale}): the library's type shows 「${name}」 whole, and the learning page keeps 回收站 in the window`,{skip:!hasEdge&&'Edge not installed',timeout:180000},async t=>{
+for(const [locale,names] of [['zh','全部,游戏,小说,漫画,影视'],['en','All,Games,Novels,Manga,Shows'],['ja','すべて,ゲーム,小説,漫画,映像']])
+ test(`620 px (${locale}): the library's five sections show whole (${names}), and the learning page keeps 回收站 in the window`,{skip:!hasEdge&&'Edge not installed',timeout:180000},async t=>{
   const browser=await open(t,locale,620);
-  const library=await browser.evaluate(`(async()=>{await window.__megulitTest.navigate('library');const span=await __wait(()=>document.querySelector('.lm-scope span'));await __settled();
-   return {text:span.textContent,cut:span.scrollWidth-span.clientWidth};})()`);
-  assert.equal(library.text,name);
-  assert.ok(library.cut<=0,`the type's name is not cut (${library.cut}px)`);
+  const library=await browser.evaluate(`(async()=>{await window.__megulitTest.navigate('library');await __wait(()=>document.querySelector('.lm-sections'));await __settled();const all=[...document.querySelectorAll('.lm-sections [data-section]')],row=document.querySelector('.lm-side').getBoundingClientRect();
+   return {text:all.map(one=>one.textContent).join(),cut:Math.max(...all.map(one=>one.scrollWidth-one.clientWidth)),out:all.at(-1).getBoundingClientRect().right-row.right,lines:new Set(all.map(one=>one.offsetTop)).size};})()`);
+  assert.equal(library.text,names);
+  assert.ok(library.cut<=0,`no section's name is cut (${library.cut}px)`);
+  assert.ok(library.out<=0&&library.lines===1,'one row inside the sidebar: '+JSON.stringify(library));
   const learning=await browser.evaluate(`(async()=>{await window.__megulitTest.navigate('learning','review');const tool=await __wait(()=>document.querySelector('.mg-subnav [data-tools-start]'));await __settled();
    const help=document.querySelector('.mg-subnav .tut-help'),box=e=>e&&e.getBoundingClientRect();
    return {tool:Math.round(box(tool).right),help:help?Math.round(box(help).right):0,width:innerWidth,overlap:Math.round(box(document.querySelector('.mg-subnav-track')).right-box(tool).left)};})()`);

@@ -51,9 +51,11 @@ class LiveMeasurement {
     if(!m.text || !(m.origin==='live'||(m.origin===undefined && m.hookActive===true && Number.isSafeInteger(m.streamProbe)))||m.recovering||m.hookRecovering)throw Error('LIVE_SOURCE_ORIGIN');
     if(this.current && !this.current.ack)throw Error('LIVE_SOURCE_WITHOUT_DOM_ACK');
     if(c.sources>400)throw Error('LIVE_SOURCE_LIMIT');
-    const at=this.clock.elapsed(),step=this.steps.length,line=c.sources;
     if(typeof f.wireNs!=='string'||!/^\d{1,20}$/.test(f.wireNs))throw Error('LIVE_SOURCE_CLOCK');
+    /* how long it was on the way first, the clock second: the other way round, a pause of the process between the two counted as time on the way, and a line
+       right after the start seemed to come from before it */
     const deliveryMs=Number(process.hrtime.bigint()-BigInt(f.wireNs))/1e6;
+    const at=this.clock.elapsed(),step=this.steps.length,line=c.sources;
     const due=at-deliveryMs;
     if(due<0 || deliveryMs<0)throw Error('LIVE_SOURCE_CLOCK');
     this.clock.step(step,due);

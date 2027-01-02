@@ -10,13 +10,20 @@ const stem=(reading,word)=>{const r=hiragana(reading),tail=hiragana(/[\p{Script=
 function statusOf(rows,token,form){if(!rows?.length)return undefined;if(rows.length===1)return rows[0].status;
  const spoken=token.reading?stem(token.reading,token.surface):'',same=spoken?rows.filter(row=>stem(row.reading,form)===spoken):[];
  return Math.min(...(same.length?same:rows).map(row=>Number(row.status)));}
+/* 2027-01-02 (ほたるゆき（萤雪）): every character typed had the sentence of before and the one being typed split into words again, for the underlines; seven questions
+   in ten were these, and the readings of the new sentence stood in line behind them. A text is split once, when nothing was added to it for a round, and not at
+   all with the underlines off */
+const split=new Map();
+function words(b,text){let tokens=split.get(text);if(!tokens){tokens=Promise.resolve((b.lineWords||b.localTokenize)(text));split.set(text,tokens);tokens.catch(()=>split.delete(text));if(split.size>32)split.delete(split.keys().next().value);}return tokens;}
 function schedule(){if(queued)return;queued=true;setTimeout(()=>{queued=false;paint();},120);}
 async function paint(){const b=window.__megulitChinese;if(!b?.localTokenize)return;for(const host of document.querySelectorAll('.sentence-text')){
  const chars=[...host.querySelectorAll('.char-token')],text=chars.map(char=>char.textContent).join(''),key=revision+':'+text,previous=painted.get(host);
  if(!text){painted.delete(host);continue;}
- if(previous?.key===key&&previous.chars.length===chars.length&&chars.every((char,i)=>char===previous.chars[i]))continue;
- const entry={key,chars};painted.set(host,entry);
- try{const tokens=await b.localTokenize(text),rows=await api('word_states',{forms:tokens.map(token=>token.base_form||token.normalized||token.surface)});if(!host.isConnected||painted.get(host)!==entry)continue;const states=new Map();for(const row of rows){const list=states.get(row.spelling);if(list)list.push(row);else states.set(row.spelling,[row]);}
+ if(previous?.key===key&&previous.chars?.length===chars.length&&chars.every((char,i)=>char===previous.chars[i]))continue;
+ if(!prefs.word_highlight_enabled||!prefs.underline_mined_words){if(!chars.some(char=>char.dataset.wordStatus!==undefined))continue;}
+ else if(previous&&previous.text!==text&&text.startsWith(previous.text)){painted.set(host,{text});schedule();continue;}
+ const entry={key,chars,text};painted.set(host,entry);
+ try{const tokens=await words(b,text),rows=await api('word_states',{forms:tokens.map(token=>token.base_form||token.normalized||token.surface)});if(!host.isConnected||painted.get(host)!==entry)continue;const states=new Map();for(const row of rows){const list=states.get(row.spelling);if(list)list.push(row);else states.set(row.spelling,[row]);}
   for(const char of chars){char.style.removeProperty('text-decoration');char.style.removeProperty('text-decoration-color');char.style.removeProperty('text-decoration-thickness');char.style.removeProperty('--word-line-color');char.style.removeProperty('--word-line-height');delete char.dataset.wordStatus;}
   const configured=Number(prefs.status_underline_width??1);
   const width=Number.isFinite(configured)?Math.max(0,Math.min(5,configured)):1;
@@ -29,5 +36,5 @@ async function paint(){const b=window.__megulitChinese;if(!b?.localTokenize)retu
    }}
  }catch{if(painted.get(host)===entry)painted.delete(host);}
 }}
-new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true,characterData:true});addEventListener('megulit-word-status-changed',()=>{api('get_settings').then(value=>{prefs=value;window.__megulitNativePreferences=value;revision++;schedule();}).catch(()=>{});});
-addEventListener('storage',()=>{api('get_settings').then(value=>{prefs=value;window.__megulitNativePreferences=value;revision++;schedule();}).catch(()=>{});});schedule();
+new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true,characterData:true});addEventListener('megulit-word-status-changed',()=>{api('get_settings').then(value=>{prefs=value;window.__megulitNativePreferences=value;revision++;split.clear();schedule();}).catch(()=>{});});
+addEventListener('storage',()=>{api('get_settings').then(value=>{prefs=value;window.__megulitNativePreferences=value;revision++;split.clear();schedule();}).catch(()=>{});});schedule();

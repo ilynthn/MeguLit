@@ -247,6 +247,24 @@ replay('the player goes on with a card open: the next sentence closes it, the sa
  await click();await page.evaluate(()=>reply(1));assert.equal(await page.evaluate(()=>word()),'日','the next word opens as ever');
  await page.evaluate(()=>line('昨日も',3));assert.equal(await page.evaluate(()=>word()),'日','one press closes once: a sentence that comes by itself leaves the card');
 });
+/* 2027-01-01, the same and two more games live: the card still stood there. The test above gives the page the press itself; the bridge never told one while a card
+   was open. So here the keys go in where the player's do: the bridge's own watch (native/ReaderPointerGate.cs, the keyboard and the windows played by
+   helpers/fake-keyboard.cjs), what it writes through services/reader.cjs, the page. */
+const {keyboard,skip:noKeyboard}=require('./helpers/fake-keyboard.cjs');
+const pressed=async(page,...keys)=>{for(const e of keyboard({card:true},...keys))await page.evaluate(e=>window.__megulitChinese.galStatus(e),e);};
+for(const [name,key] of [['Space',0x20],['Enter',0x0d]])replay(name+' pressed in the game with a card open: the next sentence closes the card',async(page,{click})=>{
+ if(noKeyboard)return;
+ await click();await page.evaluate(()=>reply());assert.equal(await page.evaluate(()=>word()),'月');
+ await page.evaluate(()=>line('明日も',2));assert.equal(await page.evaluate(()=>word()),'月','auto mode: nobody pressed anything');
+ await pressed(page,{key,ms:60});await page.evaluate(()=>line('昨日も',3));assert.equal(await page.evaluate(()=>word()),null);
+});
+replay('a key that is the card\'s own leaves it open: written in a field of it, or Ctrl for a copy',async(page,{click})=>{
+ if(noKeyboard)return;
+ await click();await page.evaluate(()=>reply());
+ await pressed(page,{key:0x20,ms:60,front:'overlay'},{key:0x0d,ms:60,front:'overlay'},{key:0x11,ms:60});
+ await page.evaluate(()=>line('明日も',2));assert.equal(await page.evaluate(()=>word()),'月');
+ await pressed(page,{key:0x11,ms:400});await page.evaluate(()=>line('昨日も',3));assert.equal(await page.evaluate(()=>word()),null,'Ctrl held: the game skips');
+});
 replay('a card being made into an Anki card stays when the player goes on',async(page,{click})=>{
  await page.evaluate(()=>{window.ankiSlow=true;});
  await click();await page.evaluate(()=>reply());await page.locator('.megulit-anki-button').click();

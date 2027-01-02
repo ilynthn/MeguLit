@@ -4,7 +4,8 @@
    作品编号 video-<16 位十六进制>，由来源算出，同一部重复添加还是同一条。移出库只打 removed_at，再加回来时看到哪里还在。
    listed：0 是只在服务器上点开看过介绍、还没播也没加入库的，库里不列。guess：从文件名认出的片名，用来查资料、建议归到一起。
    joined：用户归进来的一集（链接），重新扫文件夹时不删它。
-   layout：这部作品的字幕怎么显示（几种语言、放哪里、底色），空的跟着上一部。
+   layout：这部作品的字幕怎么显示（哪几种语言、怎么排、放哪里、底色），空的跟着上一部。
+   video_subtitles.role：file:… 是用户载入的一份字幕（以前是 study / assist / third），前面带 off: 的是他又不勾了的；inside:… 是取全过的内嵌字幕。
    form：anime / series / film，认不出是空的，用户能改。study：这部作品用户选的学习语言，空的跟着字幕走。
    ref 是来源自己的定位（本地路径、服务器里的编号），只在服务里用，不交给页面。 */
 const crypto = require('node:crypto');
@@ -14,7 +15,7 @@ const SCHEMA = `
 CREATE TABLE IF NOT EXISTS video_works (id TEXT PRIMARY KEY, title TEXT NOT NULL, source TEXT NOT NULL, ref TEXT NOT NULL, cover TEXT NOT NULL DEFAULT '', summary TEXT NOT NULL DEFAULT '', year TEXT NOT NULL DEFAULT '', offset_ms INTEGER NOT NULL DEFAULT 0, added_at INTEGER NOT NULL, opened_at INTEGER, removed_at INTEGER,
   listed INTEGER NOT NULL DEFAULT 1, guess TEXT NOT NULL DEFAULT '', original TEXT NOT NULL DEFAULT '', named INTEGER NOT NULL DEFAULT 0, info TEXT NOT NULL DEFAULT '', form TEXT NOT NULL DEFAULT '', study TEXT NOT NULL DEFAULT '', layout TEXT NOT NULL DEFAULT '', apart INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS video_episodes (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, position INTEGER NOT NULL, title TEXT NOT NULL, ref TEXT NOT NULL, number REAL, about TEXT NOT NULL DEFAULT '', minutes INTEGER NOT NULL DEFAULT 0, joined INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (work_id, episode_id));
-CREATE TABLE IF NOT EXISTS video_progress (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, seconds REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, still TEXT NOT NULL DEFAULT '', PRIMARY KEY (work_id, episode_id));
+CREATE TABLE IF NOT EXISTS video_progress (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, seconds REAL NOT NULL, duration REAL NOT NULL, finished INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, still TEXT NOT NULL DEFAULT '', line TEXT NOT NULL DEFAULT '', meaning TEXT NOT NULL DEFAULT '', PRIMARY KEY (work_id, episode_id));
 CREATE TABLE IF NOT EXISTS video_subtitles (work_id TEXT NOT NULL, episode_id TEXT NOT NULL, role TEXT NOT NULL, name TEXT NOT NULL, language TEXT NOT NULL DEFAULT '', cues TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (work_id, episode_id, role));
 `;
 const FORMS = ['anime', 'series', 'film'], MAX_EPISODES = 3000, MAX_OFFSET = 10 * 60 * 1000;
@@ -26,7 +27,13 @@ const episodeId = key => 'ep-' + hash(key);
 const clip = (value, size) => String(value ?? '').replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, size);
 const now = () => Math.floor(Date.now() / 1000);
 
-function ensure(db) { db.exec(SCHEMA); return db; }
+/* 停下那一刻的原文和译文（line、meaning）是 2027-01-02 加的列：旧库补上空的，原来的进度和停帧不动 */
+function ensure(db) {
+  db.exec(SCHEMA);
+  const has = new Set(db.prepare('PRAGMA table_info(video_progress)').all().map(one => one.name));
+  for (const name of ['line', 'meaning']) if (!has.has(name)) db.exec(`ALTER TABLE video_progress ADD COLUMN ${name} TEXT NOT NULL DEFAULT ''`);
+  return db;
+}
 /* 在视频线程里自己开一条连接，用完就关：恢复备份要换掉整个数据库文件，不能一直占着。
    请求返回以后才有结果的（整集字幕）也走这里，那时请求自己的连接已经关了 */
 function open(root) {
@@ -121,6 +128,22 @@ function resume(episodes, latest) {
   if (latest.finished && episodes[at + 1]) return { episode: episodes[at + 1].episode_id, seconds: 0 };
   return { episode: latest.episode_id, seconds: latest.finished ? 0 : latest.seconds };
 }
+/* 片子说的是哪种语言：用户选过的、查到的资料写着的最准；再看原名的文字和存过的字幕。看不出来就空着 */
+const KANA = /[\u3041-\u3096\u30a1-\u30fa]/, HAN = /\p{Script=Han}/u, HANGUL = /\p{Script=Hangul}/u;
+function languageOf(work, subtitle = '') {
+  const info = work.info ? JSON.parse(work.info) : {}, name = work.original || work.title;
+  const known = work.study || info.language || info.titles?.origin || '';
+  if (known) return String(known).split('-')[0];
+  if (work.form === 'anime' || KANA.test(name)) return 'ja';
+  if (HANGUL.test(name)) return 'ko';
+  /* 全是汉字、又和中文名写法不同的，是日文原名（半沢直樹） */
+  if (HAN.test(name)) return subtitle || (work.original && work.original !== work.title ? 'ja' : '');
+  return subtitle || (work.original ? 'en' : '');
+}
+/* 用户勾着要学的那一行字幕是哪种语言（自动翻译、母语那行不算） */
+const chosenTongue = work => (work.layout ? readLayout(work.layout).lines || [] : []).find(one => !one.auto && one.language && one.slot !== 'native')?.language.split('-')[0] || '';
+/* 正要看的那一集的标题，给「接着看」用 */
+function titleOf(work, episode) { const { titles } = work.info ? JSON.parse(work.info) : {}, row = titles?.rows[episode]; return row ? { origin: titles.origin, rows: { [episode]: row } } : null; }
 function shelf(db) {
   ensure(db);
   const episodes = db.prepare('SELECT episode_id,title,position,number FROM video_episodes WHERE work_id=? ORDER BY position');
@@ -131,8 +154,10 @@ function shelf(db) {
     const list = episodes.all(work.id), last = latest.get(work.id), next = resume(list, last), at = list.findIndex(one => one.episode_id === next.episode);
     /* 单集按看到的时间算，多集按看完的集数算，正在看的那集按比例加进去 */
     const part = last && !last.finished && last.duration ? Math.min(1, last.seconds / last.duration) : 0;
-    return { id: work.id, title: work.title, original: work.original, cover: work.cover, still: last?.still || '', source: work.source, form: work.form, origin: JSON.parse(work.ref).connection || '', item: work.ref, guess: work.guess, apart: work.apart, count: list.length, name: list[0]?.title || '', year: work.year, addedAt: work.added_at, openedAt: work.opened_at,
-      episodes: list.length, at: at + 1, episode: next.episode, episodeTitle: list[at]?.title || '', number: list[at]?.number ?? null, seconds: next.seconds, left: next.seconds && last?.duration ? last.duration - next.seconds : 0, started: !!last, progress: list.length ? Math.min(1, (watched.get(work.id).n + part) / list.length) : 0,
+    return { id: work.id, title: work.title, original: work.original, cover: work.cover, still: last?.still || '', line: last?.line || '', meaning: last?.meaning || '', source: work.source, form: work.form, language: languageOf(work, chosenTongue(work)), bangumi: work.info ? JSON.parse(work.info).bangumi || 0 : 0,
+      /* 查到了资料、只有一集又不写第几集的动画是电影 */
+      film: work.form === 'film' || work.form === 'anime' && !!work.info && (JSON.parse(work.info).film === true || list.length === 1 && list[0].number === null), origin: JSON.parse(work.ref).connection || '', item: work.ref, guess: work.guess, apart: work.apart, count: list.length, name: list[0]?.title || '', year: work.year, addedAt: work.added_at, openedAt: work.opened_at,
+      episodes: list.length, at: at + 1, episode: next.episode, episodeTitle: list[at]?.title || '', titles: titleOf(work, next.episode), number: list[at]?.number ?? null, seconds: next.seconds, left: next.seconds && last?.duration ? last.duration - next.seconds : 0, started: !!last, progress: list.length ? Math.min(1, (watched.get(work.id).n + part) / list.length) : 0,
       libraryStatus: status.get('book:video:' + work.id)?.status || null };
   });
 }
@@ -172,31 +197,45 @@ function saveCover(db, id, cover, { replace = false } = {}) {
   const work = row(db, id);
   if (!work.cover || replace) db.prepare('UPDATE video_works SET cover=? WHERE id=?').run(cover, work.id);
 }
-/* 记住的显示方式：只收认得的几项 */
-const LAYOUT = { mode: ['main', 'dual', 'triple', 'peek', 'none'], place: ['bottom', 'split'], back: ['none', 'shade', 'glass'], assist: ['', 'auto', 'off'], third: ['', 'auto', 'off'] };
-/* 2027-01-01 起译文默认大了一点、不再整行变淡。以前存的是整套，没动过的旧默认值不算用户调过；looks 标着按现在这样存的 */
-const OLD_LOOK = { assistSize: 60, thirdSize: 50, assistFade: 88, thirdFade: 70 };
-const NUMBERS = { lift: [-20, 80], assistSize: [30, 100], thirdSize: [30, 100], assistFade: [20, 100], thirdFade: [20, 100] };
-function saveLayout(db, id, given) {
-  const out = { looks: 2 };
-  for (const [name, allowed] of Object.entries(LAYOUT)) if (allowed.includes(given?.[name])) out[name] = given[name];
-  for (const [name, [low, high]] of Object.entries(NUMBERS)) if (Number.isFinite(given?.[name])) out[name] = Math.max(low, Math.min(high, given[name]));
-  if (typeof given?.swapped === 'boolean') out.swapped = given.swapped;
-  db.prepare('UPDATE video_works SET layout=? WHERE id=?').run(JSON.stringify(out), row(db, id).id);
-  return { layout: out };
+/* 记住的显示方式：放哪里、底色、眼下是全显示还是只看第一行；lines 是显示哪几行字幕，从上到下，没有上限。
+   一行：{ language, name } 是一条轨，{ language, auto } 是翻成这种语言的自动翻译；size、fade、peek 是这一行自己的样子，没写的用默认的 */
+const LAYOUT = { view: ['all', 'first', 'none'], place: ['bottom', 'split'], back: ['none', 'shade', 'glass'] }, SLOTS = ['study', 'native', 'other'], MAX_LINES = 60;
+const NUMBERS = { lift: [-20, 80] }, STYLE = { size: [30, 150], fade: [20, 100] };
+const within = (given, limits) => Object.fromEntries(Object.entries(limits).filter(([name]) => Number.isFinite(given?.[name])).map(([name, [low, high]]) => [name, Math.max(low, Math.min(high, given[name]))]));
+const lineOf = one => ({ ...(SLOTS.includes(one?.slot) && { slot: one.slot }), ...(typeof one?.language === 'string' && { language: clip(one.language, 63) }), ...(one?.auto === true && { auto: true }), ...(typeof one?.name === 'string' && { name: clip(one.name, 200) }), ...within(one, STYLE), ...(one?.peek === true && { peek: true }) });
+/* 2027-01-01 以前最多三行：原文、译文、第三种语言，各有自己的几项，显示几行由 mode 定。读的时候换成上面那种单子，数据库里的原样不动，用户下次改了才存新的。
+   没动过的默认值不算用户调过（更早的版本默认值还不一样，looks 不是 2 的就是）。看不懂的当没存过 */
+const WAS = { assistSize: 64, thirdSize: 64, assistFade: 100, thirdFade: 87 }, OLDER = { assistSize: 60, thirdSize: 50, assistFade: 88, thirdFade: 70 };
+function fromRoles(saved) {
+  const { mode = 'dual', assist, third } = saved, value = name => saved[name] === WAS[name] || saved.looks !== 2 && saved[name] === OLDER[name] ? undefined : saved[name];
+  const row = (name, slot, set) => lineOf({ slot: set === 'auto' ? 'native' : slot, auto: set === 'auto', size: value(name + 'Size'), fade: value(name + 'Fade'), peek: mode === 'peek' });
+  const second = assist === 'off' ? [] : [row('assist', 'native', assist)], last = third !== 'off' && ['triple', 'peek'].includes(mode) ? [row('third', 'other', third)] : [];
+  return { view: { main: 'first', none: 'none' }[mode] || 'all', lines: [{ slot: 'study' }, ...(saved.swapped ? [...last, ...second] : [...second, ...last])] };
+}
+function readLayout(text) {
+  let saved; try { saved = JSON.parse(text); } catch { return {}; }
+  if (!saved || typeof saved !== 'object') return {};
+  const out = { ...Object.fromEntries(Object.entries(LAYOUT).filter(([name, allowed]) => allowed.includes(saved[name])).map(([name]) => [name, saved[name]])), ...within(saved, NUMBERS) };
+  return Array.isArray(saved.lines) ? { ...out, lines: saved.lines.slice(0, MAX_LINES).map(lineOf) } : { ...out, ...fromRoles(saved) };
 }
 function layoutOf(db, id) {
-  const own = row(db, id).layout || db.prepare("SELECT layout FROM video_works WHERE layout<>'' ORDER BY opened_at DESC LIMIT 1").get()?.layout;
-  const saved = own ? JSON.parse(own) : {};
-  if (saved.looks !== 2) for (const [name, value] of Object.entries(OLD_LOOK)) if (saved[name] === value) delete saved[name];
-  return saved;
+  const text = row(db, id).layout || db.prepare("SELECT layout FROM video_works WHERE layout<>'' ORDER BY opened_at DESC LIMIT 1").get()?.layout;
+  return text ? readLayout(text) : {};
 }
+const writeLayout = (db, id, layout) => { db.prepare('UPDATE video_works SET layout=? WHERE id=?').run(JSON.stringify(layout), row(db, id).id); return { layout }; };
+/* 页面只交放哪里、底色这几项，哪几行不归它管 */
+function saveLayout(db, id, given) {
+  const { lines } = layoutOf(db, id), out = {};
+  for (const [name, allowed] of Object.entries(LAYOUT)) if (allowed.includes(given?.[name])) out[name] = given[name];
+  return writeLayout(db, id, { ...out, ...within(given, NUMBERS), ...(lines && { lines }) });
+}
+const saveLines = (db, id, lines) => writeLayout(db, id, { ...layoutOf(db, id), lines: lines.slice(0, MAX_LINES).map(lineOf) });
 function saveSubtitle(db, id, episodeKey, role, name, language, cues, signs = []) {
   db.prepare(`INSERT INTO video_subtitles(work_id,episode_id,role,name,language,cues,updated_at) VALUES(?,?,?,?,?,?,?)
     ON CONFLICT(work_id,episode_id,role) DO UPDATE SET name=excluded.name,language=excluded.language,cues=excluded.cues,updated_at=excluded.updated_at`)
     .run(id, episodeKey, role, clip(name, 200), language, JSON.stringify({ cues, signs }), now());
 }
-function dropSubtitle(db, id, episodeKey, role) { db.prepare('DELETE FROM video_subtitles WHERE work_id=? AND episode_id=? AND role=?').run(id, episodeKey, role); }
+const moveSubtitle = (db, id, episodeKey, role, next) => db.prepare('UPDATE OR REPLACE video_subtitles SET role=? WHERE work_id=? AND episode_id=? AND role=?').run(next, id, episodeKey, role);
 function subtitles(db, id, episodeKey) {
   const out = {};
   for (const one of db.prepare('SELECT role,name,language,cues FROM video_subtitles WHERE work_id=? AND episode_id=?').all(id, episodeKey)) out[one.role] = { name: one.name, language: one.language, ...JSON.parse(one.cues) };
@@ -226,12 +265,22 @@ function relocate(db, id, found) {
 }
 /* 查到的资料：标题用户自己改过就不动 */
 function saveInfo(db, id, info, one = null) {
-  const work = row(db, id);
-  db.prepare('UPDATE video_works SET info=? WHERE id=?').run(JSON.stringify(info), work.id);
+  const work = row(db, id), titles = work.info ? JSON.parse(work.info).titles : null;
+  db.prepare('UPDATE video_works SET info=? WHERE id=?').run(JSON.stringify({ ...info, ...(titles && titles.bangumi === (info.bangumi || 0) ? { titles } : {}) }), work.id);
   if (one) db.prepare('UPDATE video_works SET title=CASE WHEN named THEN title ELSE ? END,original=?,summary=?,year=?,form=? WHERE id=?').run(clip(one.title, 300) || work.title, clip(one.original, 300), clip(one.summary, 4000), clip(one.year, 10), one.form || work.form, work.id);
 }
+/* 各集的标题和资料放在一起；取的时候要好一会儿，资料可能已经换了，重新读一遍再写 */
+function saveTitles(db, id, titles) {
+  const work = row(db, id), info = work.info ? JSON.parse(work.info) : {};
+  if ((info.bangumi || 0) !== titles.bangumi) return false;
+  db.prepare('UPDATE video_works SET info=? WHERE id=?').run(JSON.stringify({ ...info, titles }), work.id);
+  return JSON.stringify(info.titles?.rows || {}) !== JSON.stringify(titles.rows);
+}
+const parts = (db, id) => db.prepare('SELECT episode_id,title,number,ref FROM video_episodes WHERE work_id=? ORDER BY position').all(id).map(one => ({ ...one, ref: JSON.parse(one.ref) }));
+/* 最近动过的在前 */
+const recent = db => ensure(db).prepare('SELECT id FROM video_works WHERE removed_at IS NULL AND listed=1 ORDER BY MAX(COALESCE(opened_at,0),added_at) DESC').all().map(one => one.id);
 /* 每一集停下的那一帧 */
-const saveStill = (db, id, episodeKey, name) => db.prepare('UPDATE video_progress SET still=? WHERE work_id=? AND episode_id=?').run(name, row(db, id).id, String(episodeKey));
+const saveStill = (db, id, episodeKey, name, { line = '', meaning = '' } = {}) => db.prepare('UPDATE video_progress SET still=?,line=?,meaning=? WHERE work_id=? AND episode_id=?').run(name, clip(line, 300), clip(meaning, 300), row(db, id).id, String(episodeKey));
 const still = (db, id, episodeKey) => db.prepare('SELECT still FROM video_progress WHERE work_id=? AND episode_id=?').get(row(db, id).id, String(episodeKey))?.still || '';
 function saveForm(db, id, form) { if (!FORMS.includes(form)) throw Error('VIDEO_TITLE_INVALID'); db.prepare('UPDATE video_works SET form=? WHERE id=?').run(form, row(db, id).id); return { form }; }
 const saveStudy = (db, id, tag) => db.prepare('UPDATE video_works SET study=? WHERE id=?').run(tag, row(db, id).id);
@@ -257,4 +306,4 @@ function remove(db, id) {
 }
 const exists = (db, id) => !!ensure(db).prepare('SELECT 1 FROM video_works WHERE id=? AND removed_at IS NULL').get(id);
 
-module.exports = { known, open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, dropSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };
+module.exports = { known, saveTitles, parts, recent, open, called, join, suggestion, keepApart, relocate, usesLink, links, watched, saveInfo, saveStill, still, saveForm, saveLayout, saveLines, layoutOf, saveStudy, lastStudy, list, episodeId, ensure, row, episode, save, shelf, detail, progress, saveProgress, saveOffset, saveCover, saveSubtitle, moveSubtitle, subtitles, relink, linked, rename, remove, exists, resume, workId };

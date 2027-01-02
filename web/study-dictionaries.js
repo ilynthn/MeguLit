@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* 「学习词典」 on Settings › 辞典与解释: which of the English, Korean and Chinese dictionaries are here, download, delete.
-   The words of each state come from the word card's module, so both places say the same thing. */
-import './reader/modules/study-dictionary.js';
+   The words of each state come from the word card's module, so both places say the same thing; the page loads that module
+   first (web/settings.js), because a failed import inside this file could not be tried again. */
 const ui={
  zh:{title:'学习词典',meta:'日语之外的词典，要用哪门下哪门',installed:'已下载',missing:'没下载',failed:'没下成',update:'有新版',download:'下载',refresh:'更新',cancel:'取消',retry:'再试一次',remove:'删除',sure:'确认删除',wrong:'没弄成，再试一次',busy:'正在下载',note:{en:'带中文释义和美式音标',ko:'带活用和读音，释义有中英日',zh:'带拼音，释义是英文'}},
  en:{title:'Study dictionaries',meta:'For languages other than Japanese. Download the ones you use',installed:'Downloaded',missing:'Not downloaded',failed:"Didn't finish",update:'Update ready',download:'Download',refresh:'Update',cancel:'Cancel',retry:'Try again',remove:'Delete',sure:'Really delete',wrong:"That didn't work. Try again",busy:'Downloading',note:{en:'With Chinese meanings and US pronunciation',ko:'With conjugations and readings; meanings in Chinese, English and Japanese',zh:'With pinyin; meanings in English'}},

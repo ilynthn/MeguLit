@@ -80,7 +80,7 @@ test('the bridge is told the new switches only when the profile turns them on',t
 test('the native side: every new path stands behind its switch',()=>{
  const hb=read('native/HookBridge.cs'),dll=read('native/krkrtext/KrkrText.cpp');
  assert.match(hb,/!String\.IsNullOrWhiteSpace\(s\)&&!\(ProfileLabelRecheck&&UnshownLabel\(s\)\)/,'stream history: labels only with source.labelRecheck');
- assert.match(hb,/if\(ProfileLabelRecheck&&!wasSelected&&!chosenHere&&/,'a stream chosen on its own text: only with source.labelRecheck');
+ assert.match(hb,/if\(ProfileLabelRecheck&&!wasSelected&&\(!chosenHere\|\|WithoutJapanese\(text\)\)&&/,'a stream chosen on its own text: only with source.labelRecheck');
  assert.match(hb,/if\(!ProfileEngineResync\)try\{if\(want\)hide\.Set\(\);else hide\.Reset\(\);\}catch\{\}/,'main: the event follows the wanted state when it changes');
  assert.match(hb,/if\(ProfileEngineResync\)EngineHideKeep\(hide,want\);/,'hide.engineResync: at every sample');
  assert.match(hb,/if\(exe==""\|\|!KrkrPackage\(exe\)\)\{Diagnostic\("krkr positions skipped: no KiriKiri package at /,'draw.krkrAnyPackage: any package');
@@ -170,7 +170,9 @@ test('readings fit between the rows; without draw.placedRubyFit only one that wo
   const roomy=await rubyOn(browser,false,[20,20,20,60]);assert.equal(roomy.bases.length,3);for(const r of roomy.bases)assert.ok(r.size===10&&r.high===10,'off: with room the player\'s size '+JSON.stringify(r));
   for(const r of on.bases){assert.ok(r.high<10&&r.high>=5&&r.size>=8,'on: less high, not small '+JSON.stringify(r));assert.ok(r.top>=519,'on: between the rows '+JSON.stringify(r));}
   /* a page whose rows the GPU layer tells (hide.gpuPageAdds) does so in any game */
-  const told=await rubyOn(browser,false,undefined,{ownRows:true});assert.deepEqual(told.bases,on.bases);
+  const told=await rubyOn(browser,false,undefined,{ownRows:true});assert.equal(told.bases.length,3);
+  /* its letters stand in the middle of their boxes, a pixel higher in this font: so much less room over them */
+  for(const [i,r] of told.bases.entries()){assert.equal(r.size,on.bases[i].size);assert.ok(r.high>=7&&r.high<10&&r.top>=519&&Math.abs(r.top-on.bases[i].top)<=1.5,'told: between the rows as well '+JSON.stringify(r));}
   /* 22 px text in boxes of 35 px, one under the other: the row above ends at 528.5, the line's characters start at 541.5 */
   const close=await rubyOn(browser,true,[22,35,22,35]);assert.equal(close.bases.length,3);
   for(const r of close.bases){const above=r.top-r.high-528.5,below=541.5-r.top;assert.ok(above>=1.5&&above>below&&below>=-1.5,'free under the row above, beside its own characters '+JSON.stringify(r));}

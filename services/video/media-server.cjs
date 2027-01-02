@@ -122,6 +122,22 @@ function work(root, { connection, id, locale }, crypt) {
       episodes: found.filter(one => one?.Id && one.LocationType !== 'Virtual').map(one => ({ key: one.Id, ref: { connection, item: one.Id, ...(one.ImageTags?.Primary ? { picture: one.Id } : {}) }, about: word(one.Overview, 1000), minutes: minutes(one), number: Number.isInteger(one.IndexNumber) ? one.IndexNumber : null, title: [Number.isInteger(one.IndexNumber) ? one.IndexNumber + '.' : '', word(one.Name, 250)].filter(Boolean).join(' ') })) };
   });
 }
+/* 认每一集的标题要用的：服务器给这部作品记的各家编号、原名、第几季，各集的播出日期。作品、季的编号都是它自己的 */
+function facts(root, { connection, item: id }, crypt) {
+  return use(root, connection, crypt, async ({ link, at, user }) => {
+    const get = one => link.json(at(`Users/${encodeURIComponent(user)}/Items/${encodeURIComponent(one)}`, { Fields: 'ProviderIds,OriginalTitle' })), info = await get(id);
+    if (!['Series', 'Season'].includes(info?.Type)) return null;
+    const series = info.Type === 'Season' && info.SeriesId ? await get(info.SeriesId) : info, known = Object.fromEntries(Object.entries(series?.ProviderIds || {}).map(([name, value]) => [name.toLowerCase(), String(value)])), episodes = {};
+    for (let start = 0; start < 3000;) {
+      const page = await link.json(at(`Shows/${encodeURIComponent(series.Id)}/Episodes`, { UserId: user, SeasonId: info.Type === 'Season' ? id : '', Fields: 'PremiereDate', StartIndex: String(start), Limit: '300' }));
+      if (!Array.isArray(page?.Items) || !page.Items.length) break;
+      for (const one of page.Items) if (one?.Id) episodes[one.Id] = { date: /^(?!0001)\d{4}-\d{2}-\d{2}/.exec(one.PremiereDate || '')?.[0] || '', season: Number.isInteger(one.ParentIndexNumber) ? one.ParentIndexNumber : null };
+      start += page.Items.length;
+      if (start >= (Number(page.TotalRecordCount) || 0)) break;
+    }
+    return { ids: { imdb: /^tt\d+$/.test(known.imdb || '') ? known.imdb : '', tvdb: /^\d+$/.test(known.tvdb || '') ? Number(known.tvdb) : 0 }, original: word(series.OriginalTitle, 200), name: word(series.Name, 200), season: Number.isInteger(info.IndexNumber) && info.Type === 'Season' ? info.IndexNumber : null, episodes };
+  });
+}
 function resume(root, connection, crypt) {
   return use(root, connection, crypt, async ({ link, at, user }) => {
     const page = await link.json(at(`Users/${encodeURIComponent(user)}/Items/Resume`, { Limit: '12', MediaTypes: 'Video' }));
@@ -157,4 +173,4 @@ function image(root, { connection, id }, crypt) {
   return use(root, connection, crypt, async ({ link, at }) => (await link.request(at(`Items/${encodeURIComponent(id)}/Images/Primary`, { maxHeight: '480', quality: '85' }), { max: 4 * 1024 * 1024 })).bytes);
 }
 
-module.exports = { PROTOCOLS, code, connect, forget, browse, work, resume, play, image };
+module.exports = { PROTOCOLS, code, connect, forget, browse, work, facts, resume, play, image };
