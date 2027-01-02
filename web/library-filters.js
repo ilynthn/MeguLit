@@ -7,12 +7,13 @@
    左边列维度、右边放选项；已选条件汇总在顶部、能单独移除；选项多的维度能在里面搜；展开收起有过渡，能中途打断。 */
 import { embedStatus, embedStatusName } from './embed-status.js';
 import { KINDS, STATUS_KEYS, libraryStatusName } from './library-items.js';
+import { BANDS, difficultyBand, difficultyWords } from './difficulty.js';
 
 const messages = {
   zh: {
     filter: '筛选', clear: '清空', total: count => `${count} 部`, pending: '作品资料更新中', hint: '选几个条件来筛选库', find: facet => `在「${facet}」里找`, remove: name => `移除「${name}」`,
     kind: { gal: 'Galgame', otome: '乙女游戏', novel: '小说', comic: '漫画', video: '影视' },
-    facets: { kind: '作品类型', sub: '细分类别', genres: '类型', themes: '题材', brand: '品牌 / 社团', length: '时长', year: '年代', play: '打开记录', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长',
+    facets: { kind: '作品类型', sub: '细分类别', genres: '类型', themes: '题材', brand: '品牌 / 社团', length: '时长', difficulty: '学习难度', year: '年代', play: '打开记录', adapt: '适配', engine: '引擎', chinese: '中文', installed: '安装', source: '来源', time: '阅读时长',
       libraryStatus: '标记状态', releasedFrom: '发行年月', releasedTo: '发行年月', releaseYear: '发行 / 出版年份', language: '语言', author: '作者', publication: '连载状态', format: '文件格式', availability: '文件可用性' },
     range: { from: month => `${month} 起`, to: month => `至 ${month}` },
     year: { 2020: '2020 年以后', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000 年以前' },
@@ -27,7 +28,7 @@ const messages = {
   en: {
     filter: 'Filter', clear: 'Clear all', total: count => count === 1 ? '1 game' : `${count} games`, pending: 'Updating work details', hint: 'Pick a few conditions to filter the library', find: facet => `Find in ${facet}`, remove: name => `Remove ${name}`,
     kind: { gal: 'Galgame', otome: 'Otome', novel: 'Novels', comic: 'Comics', video: 'Shows & films' },
-    facets: { kind: 'Type', sub: 'Subcategory', genres: 'Genre', themes: 'Theme', brand: 'Brand / studio', length: 'Length', year: 'Release period', play: 'Last opened', adapt: 'Support', engine: 'Engine', chinese: 'Chinese', installed: 'Installed', source: 'Source', time: 'Reading time',
+    facets: { kind: 'Type', sub: 'Subcategory', genres: 'Genre', themes: 'Theme', brand: 'Brand / studio', length: 'Length', difficulty: 'Learning difficulty', year: 'Release period', play: 'Last opened', adapt: 'Support', engine: 'Engine', chinese: 'Chinese', installed: 'Installed', source: 'Source', time: 'Reading time',
       libraryStatus: 'Status', releasedFrom: 'Released', releasedTo: 'Released', releaseYear: 'Release or publication year', language: 'Language', author: 'Author', publication: 'Publication status', format: 'File format', availability: 'File availability' },
     range: { from: month => `From ${month}`, to: month => `Until ${month}` },
     year: { 2020: '2020 and later', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: 'Before 2000' },
@@ -42,7 +43,7 @@ const messages = {
   ja: {
     filter: '絞り込み', clear: 'すべて解除', total: count => `${count} 本`, pending: '作品情報を更新中', hint: '条件を選んでライブラリを絞り込みます', find: facet => `「${facet}」内を検索`, remove: name => `「${name}」を外す`,
     kind: { gal: 'ギャルゲー', otome: '乙女ゲーム', novel: '小説', comic: '漫画', video: 'アニメ・ドラマ' },
-    facets: { kind: '作品の種類', sub: 'サブカテゴリ', genres: 'ジャンル', themes: '題材', brand: 'ブランド・サークル', length: '長さ', year: '年代', play: '開いた履歴', adapt: '対応', engine: 'エンジン', chinese: '中国語', installed: 'インストール', source: '入手元', time: '読書時間',
+    facets: { kind: '作品の種類', sub: 'サブカテゴリ', genres: 'ジャンル', themes: '題材', brand: 'ブランド・サークル', length: '長さ', difficulty: '学習難易度', year: '年代', play: '開いた履歴', adapt: '対応', engine: 'エンジン', chinese: '中国語', installed: 'インストール', source: '入手元', time: '読書時間',
       libraryStatus: 'ステータス', releasedFrom: '発売年月', releasedTo: '発売年月', releaseYear: '発売年・出版年', language: '言語', author: '著者', publication: '連載状況', format: 'ファイル形式', availability: 'ファイルの保存状況' },
     range: { from: month => `${month} から`, to: month => `${month} まで` },
     year: { 2020: '2020年以降', 2015: '2015–2019', 2010: '2010–2014', 2005: '2005–2009', 2000: '2000–2004', 1990: '2000年より前' },
@@ -68,6 +69,7 @@ const FACETS = [
   { key: 'availability', ordered: ['local', 'web', 'wish', 'missing'] },
   { key: 'format' }, { key: 'publication', ordered: ['releasing', 'finished', 'hiatus', 'cancelled', 'upcoming'] },
   { key: 'length', ordered: ['1', '2', '3', '4', '5'] },
+  { key: 'difficulty', ordered: BANDS },
   /* 年代保留原有游戏分组和存储值。精确年份独立存，旧动态收藏夹不会把 2010–2014 变成只看 2010。 */
   { key: 'year', ordered: ['2020', '2015', '2010', '2005', '2000', '1990'] },
   { key: 'play', ordered: ['recent', 'earlier', 'never'] },
@@ -111,6 +113,7 @@ export function gameFacets(game, now = Date.now() / 1000) {
   const work = game.work, played = game.lastPlayedAt || 0;
   const play = [played || game.readingSeconds ? (now - played <= RECENT_SECONDS ? 'recent' : 'earlier') : 'never'];
   const libraryStatus = [game.libraryStatus || 'unmarked'];
+  const difficulty = one(difficultyBand(game));
   if (game.isBook) {
     const editions = game.filterEditions?.length ? game.filterEditions : [{}];
     const variants = editions.map(edition => {
@@ -118,7 +121,7 @@ export function gameFacets(game, now = Date.now() / 1000) {
       const availability = edition.format === 'web' ? 'web' : edition.format === 'wish' ? 'wish'
         : edition.local ? 'local' : ['local', 'hosted'].includes(edition.source) ? 'missing' : '';
       return {
-        ...emptyValues, kind: [c.kind || game.kind], play, libraryStatus,
+        ...emptyValues, kind: [c.kind || game.kind], play, libraryStatus, difficulty,
         sub: one(c.sub), genres: c.genres || [], themes: c.themes || [], publication: one(c.status),
         author: one(edition.author || game.author), language: one(languageOf(edition.language)), releaseYear: yearOf(edition.year), released: String(edition.year || ''),
         source: one(edition.source), format: one(edition.format), availability: one(availability)
@@ -126,10 +129,10 @@ export function gameFacets(game, now = Date.now() / 1000) {
     });
     return variants.length === 1 ? variants[0] : { ...variants[0], variants };
   }
-  const values = gameValues(game, play, libraryStatus);
+  const values = { ...gameValues(game, play, libraryStatus), difficulty };
   if (!(game.versions?.length > 1)) return values;
-  /* 同一作品的几个版本（library-entry-groups.js 合并的）：来源、引擎、适配、安装、语言按各版本自己的算，任一版本命中即这部作品命中；玩没玩过、时长、状态是整部作品的 */
-  return { ...values, variants: game.versions.map(version => ({ ...gameValues(version, play, libraryStatus), time: values.time })) };
+  /* 同一作品的几个版本（library-entry-groups.js 合并的）：来源、引擎、适配、安装、语言按各版本自己的算，任一版本命中即这部作品命中；玩没玩过、时长、状态、难度是整部作品的 */
+  return { ...values, variants: game.versions.map(version => ({ ...gameValues(version, play, libraryStatus), time: values.time, difficulty })) };
 }
 function gameValues(game, play, libraryStatus) {
   const work = game.work;
@@ -250,6 +253,7 @@ export function filterValueName(facet, key, list, labels, locale, kinds = state.
   const books = labels?.books;
   const localized = entry => entry?.[locale] || entry?.zh || key;
   if (facet === 'genres' || facet === 'themes' || facet === 'length') return localized(labels?.[facet]?.[key] || books?.[facet]?.[key]);
+  if (facet === 'difficulty') return difficultyWords(locale).names[key] || key;
   if (facet === 'sub') return VIDEO_FORMS[key] ? localized(VIDEO_FORMS[key]) : localized(books?.sub?.novel?.[key] || books?.sub?.comic?.[key]);
   if (facet === 'publication') return localized(books?.status?.[key]);
   if (facet === 'libraryStatus') {
