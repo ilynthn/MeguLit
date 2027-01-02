@@ -132,7 +132,7 @@ test('nickname rules match the relay; fetch output is sanitized',async t=>{
 
 test('top tab 排行榜 sits between 学习 and 工具 and the page renders the not-ready state',async()=>{
  const app=fs.readFileSync(path.join(__dirname,'..','web','app.js'),'utf8');
- assert.ok(app.includes("['home','library','novel','history','learning'].map(tabButton)"));assert.ok(app.includes("['leaderboard','daily'].map(tabButton)"));assert.ok(app.includes("['tools','settings','about'].map("));assert.ok(app.includes('data-top-me'));
+ assert.ok(app.includes("['home','library','novel','history','learning'].map(tabButton)"));assert.ok(app.includes("['leaderboard'].map(tabButton)"));assert.ok(app.includes("['tools','settings','about'].map("));assert.ok(app.includes('data-top-me'));
  const view=await import(pathToFileURL(path.join(__dirname,'..','web','leaderboard-view.js')).href);
  assert.deepEqual(view.leaderboardLabel,{zh:'社区',ja:'コミュニティ',en:'Community'});
  const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -320,7 +320,7 @@ test('E402 every tab draws the same top and sub rows (no jump), the podium keeps
  assert.match(pages.board,/lb-toprow-end"><\/div>/,'2026-12-16 nothing at the right of the top row on the board: the top bar already has 个人主页');
  assert.doesNotMatch(pages.board,/lb-stage|lb-place/,'E419 no podium for readers');assert.equal((pages.board.match(/class="cm-reader lb-grimoire[ "]/g)||[]).length,1,'one equal card per reader');
  assert.match(pages.hot,/lb-empty-state/);assert.equal((pages.follow.match(/lb-empty-state/g)||[]).length,2);
- assert.doesNotMatch(pages.board,/is-accent/,'all figures look the same');assert.equal((pages.board.match(/<div><dt>/g)||[]).length,8,'my week: eight figures in one strip');
+ assert.doesNotMatch(pages.board,/is-accent/,'all figures look the same');assert.equal((pages.board.match(/<div><dt>/g)||[]).length,1,'my week: only the figures that are not 0');
 });
 
 /* 2026-12-16 owner: 「都进交流了左上角还放个交流」, and the 我的主页 / 注册 / 登录 chip went because the top bar already has 个人主页.
@@ -347,7 +347,7 @@ test('E404 no profile or sign-in chip on any community tab and no heading that r
   assert.doesNotMatch(body,new RegExp(`(<(h[1-6]|header|legend)[^>]*>|class="(cm-eyebrow|lb-card-title)[^"]*">)\\s*${label}\\s*(<|·|排行)`),`${locale}/${tab}: no heading repeats the tab ${label}`);
  }
  const settings=fs.readFileSync(path.join(__dirname,'..','web','settings.js'),'utf8');assert.match(settings,/section==='personal'\)\{setSection\('online'\);openProfile\(\);return;\}/);assert.doesNotMatch(settings,/mountProfileSettings/);
- const panel=fs.readFileSync(path.join(__dirname,'..','web','profile-page.js'),'utf8');assert.match(panel,/mountEmailLogin/);assert.match(panel,/onSignedOut:\(\)=>paint\(\)/);
+ const panel=fs.readFileSync(path.join(__dirname,'..','web','profile-page.js'),'utf8');assert.match(panel,/signIn\(b\.dataset\.join\)/);assert.match(panel,/onSignedOut:\(\)=>paint\(\)/);
  const charts=fs.readFileSync(path.join(__dirname,'..','web','charts-view.js'),'utf8');assert.doesNotMatch(charts,/<h2 class="lb-h2">\$\{w\[board\+'Title'\]\}/,'Gal / 轻小说 / 乙游 do not repeat their tab as a heading');
  const forum=fs.readFileSync(path.join(__dirname,'..','web','forum-view.js'),'utf8');assert.doesNotMatch(forum,/<h2 class="lb-h2">\$\{w\.forum\}/,'交流 does not repeat its tab as a heading');
 });

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 'use strict';
-/* 库里只筛小说 / 只筛漫画时的视图（web/library-book-view.js）和库里小说、漫画详情页的头部（web/library-book-head.js），
+/* 库的小说、漫画分区里的大卡（web/library-sections.js、library-book-view.js）和库里小说、漫画详情页的头部（web/library-book-head.js），
    以及「读到处摘一段」的只读接口（novel_progress_excerpt）和浅色主题下详情页主按钮的对比度。
    无头 Edge 跑真实的服务和 web/（临时数据目录，书名、正文、PDF、封面都是测试里现做的，不联网）；没装 Edge 时跳过。 */
 const test = require('node:test');
@@ -181,36 +181,35 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
   const json = js => edge.evaluate(`JSON.stringify((() => { ${js} })())`).then(JSON.parse);
   await edge.evaluate("window.__megulitTest.navigate('library')");
 
-  /* 小说：读过的两本摊开（最近的在前），纸上是读到的那一段（带注音）或这一话的标题页；其余的在下面一排 */
-  await until('document.querySelectorAll(".lbv-novels .lbv-open").length === 2', '翻开的书');
-  await until(`!!document.querySelector('[data-lbv-excerpt="${ID.letter}"] ruby') && !!document.querySelector('[data-lbv-excerpt="${ID.wind}"] .lbv-chapter')`, '纸上的字');
-  await until(`document.querySelector('.lbv-shelf [data-open-book="${ID.small}"] img')?.naturalHeight > 0`, '低清封面加载');
+  /* 以前只筛了小说的，打开就是小说分区：「最近」第一张是读到的那一段（带注音），其余版式和「全部」一样 */
+  const HERO = '.lm-hero.is-reading';
+  await until(`!!document.querySelector('${HERO} [data-lbv-excerpt="${ID.letter}"] ruby')`, '纸上的字');
   const novels = await json(`
-    const q = s => document.querySelector(s);
-    const paper = q('[data-lbv-excerpt="${ID.letter}"]'), page = q('[data-lbv-excerpt="${ID.wind}"]');
-    const small = q('.lbv-shelf [data-open-book="${ID.small}"] .lbv-cv');
-    return { stage: [...document.querySelectorAll('.lbv-open')].map(one => one.dataset.openBook),
+    const q = s => document.querySelector(s), paper = q('${HERO} [data-lbv-excerpt]');
+    return { section: q('[data-section][aria-checked=true]').dataset.section,
       first: (() => { const p = paper.querySelector('.lbv-text').cloneNode(true); p.querySelectorAll('rt').forEach(rt => rt.remove()); return p.textContent; })(), rt: paper.querySelector('rt').textContent, rb: paper.querySelector('ruby').firstChild.textContent,
-      chapter: [page.querySelector('.lbv-chapter small')?.textContent, page.querySelector('.lbv-chapter').lastChild.textContent],
-      shelf: [...document.querySelectorAll('.lbv-shelf [data-open-book]:not([hidden])')].map(one => one.dataset.openBook),
-      spill: [...document.querySelectorAll('.lbv-shelf [data-lbv-spill]')].map(one => [one.dataset.lbvSpill, one.hidden]),
-      blank: q('.lbv-shelf [data-open-book="${ID.blank}"] .lbv-none b')?.textContent,
-      smallHeight: small && small.getBoundingClientRect().height, smallNatural: small?.querySelector('img')?.naturalHeight,
-      recent: !!q('.lm-shelf'), sort: !!q('.lm-toolbar select[data-pref="sort"]'), comics: !!q('[data-open-book^="novel-c"]'),
-      serif: getComputedStyle(q('.lbv-cap b')).fontFamily, paperFont: getComputedStyle(paper.querySelector('.lbv-text')).fontFamily };`);
-  assert.deepEqual(novels.stage, [ID.letter, ID.wind], '最近读的在前');
+      read: q('${HERO} [data-read-book]')?.dataset.readBook, button: q('${HERO} [data-read-book]')?.textContent,
+      wall: [...document.querySelectorAll('.lm-grid .lm-card')].map(one => one.dataset.bookId).sort(), comics: !!q('.lm-side [data-open-book^="novel-c"]'),
+      serif: getComputedStyle(q('${HERO} strong')).fontFamily, paperFont: getComputedStyle(paper.querySelector('.lbv-text')).fontFamily };`);
+  assert.equal(novels.section, 'novel');
   assert.equal(novels.first, '手紙を開くと、懐かしい字が並んでいた。', '从读到的那段开始，括号里的读音不重复');
+  assert.deepEqual([novels.rb, novels.rt], ['手紙', 'てがみ']);
+  assert.deepEqual([novels.read, novels.button], [ID.letter, '接着读']);
+  assert.deepEqual(novels.wall, [ID.letter, ID.wind, ID.blank, ID.small].sort(), '下面还是作品墙，四本小说都在');
+  assert.equal(novels.comics, false, '不混进漫画');
+  assert.doesNotMatch(novels.serif, /Mincho|Song|(?<!sans-)serif/i, '界面文字不用衬线');
+  assert.match(novels.paperFont, /Mincho/, '纸上的正文用明朝');
   /* 取摘录还在路上时库重画了（库 v3 启动时会连着重画几次，CI 机器慢时常赶上）：新挂上的纸要等同一个请求、画出字，
      不能因为「刚取过」就跳过，让字画到已经换掉的旧纸上（#2511 CI 暴露） */
   const race = JSON.parse(await edge.evaluate(`(async () => {
-    const view = (await import('/library-book-view.js')).novelView, esc = s => String(s);
-    const book = { id: 'race', bookId: 'race-book', title: '競走', author: '', kind: 'novel', opened: true, progress: .5, lastPlayedAt: 1, chapterIdx: 0, charOffset: 0, progressAt: 1, cover: '' };
+    const { pageHTML, mountPages } = await import('/library-book-view.js'), esc = s => String(s);
+    const book = { bookId: 'race-book', kind: 'novel', chapterIdx: 0, charOffset: 0, progressAt: 1 };
     let calls = 0, release;
     const reply = new Promise(resolve => { release = resolve; }), api = () => { calls++; return reply; };
-    const host = () => { const node = document.createElement('div'); node.innerHTML = view.html([book], { esc, locale: 'zh' }); document.body.append(node); return node; };
-    const before = host(), stopBefore = view.mount(before, { api, esc });
+    const host = () => { const node = document.createElement('div'); node.innerHTML = pageHTML(book, esc); document.body.append(node); return node; };
+    const before = host(), stopBefore = mountPages(before, { api, esc });
     stopBefore(); before.remove();
-    const after = host(), stopAfter = view.mount(after, { api, esc });
+    const after = host(), stopAfter = mountPages(after, { api, esc });
     release({ chapterIdx: 0, chapterTitle: '第一話', paragraphs: [{ text: '朝の競走が始まった。', ruby: [] }] });
     await new Promise(resolve => setTimeout(resolve, 50));
     const text = after.querySelector('[data-lbv-excerpt]').textContent;
@@ -218,41 +217,39 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
     return JSON.stringify({ calls, text });
   })()`));
   assert.deepEqual(race, { calls: 1, text: '朝の競走が始まった。' }, '取摘录途中重画，新的纸等同一个请求画出字，不重复取');
-  assert.deepEqual([novels.rb, novels.rt], ['手紙', 'てがみ']);
-  assert.deepEqual(novels.chapter, ['第十二話', '港の灯り'], '没有正文时是这一话的标题页');
-  assert.deepEqual(novels.shelf.sort(), [ID.blank, ID.small].sort());
-  assert.deepEqual(novels.spill, [[ID.wind, true]], '宽窗口里摊开的书都放得下，下面一排里的备份收着');
-  assert.equal(novels.blank, '白紙の地図', '没封面是一张写着书名的素纸');
-  assert.equal(novels.smallNatural, 56);
-  assert.ok(novels.smallHeight <= 56.5, `低清封面不放大超过原图：${novels.smallHeight}`);
-  assert.deepEqual([novels.recent, novels.sort, novels.comics], [false, false, false], '这个视图不画最近货架和排序，也不混进漫画');
-  assert.doesNotMatch(novels.serif, /Mincho|Song|(?<!sans-)serif/i, '界面文字不用衬线');
-  assert.match(novels.paperFont, /Mincho/, '纸上的正文用明朝');
 
-  /* 窄窗口：第二本摊开的书放不下，挪到下面一排最前面，不另起一行 */
-  await edge.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false });
-  await until(`!document.querySelector('.lbv-open[data-open-book="${ID.wind}"]').checkVisibility() && document.querySelector('[data-lbv-spill="${ID.wind}"]').checkVisibility()`, '放不下的挪到下面一排');
-  await edge.send('Emulation.clearDeviceMetricsOverride');
-  await until(`document.querySelector('.lbv-open[data-open-book="${ID.wind}"]').checkVisibility()`, '宽了再摊开');
+  /* 网文停在哪一段记在阅读页那边：问原文时带上，记的是别的话就不带；一张纸放不下的往左淡出去 */
+  const web = JSON.parse(await edge.evaluate(`(async () => {
+    const { pageHTML, mountPages } = await import('/library-book-view.js'), esc = s => String(s).replace(/"/g, '&quot;');
+    localStorage.setItem('megulit-novel-web-place', JSON.stringify({ n1: { chapter: 3, ord: 5, text: '港の「朝」', nth: 1 } }));
+    const asked = [], cut = [];
+    for (const [chapterIdx, count] of [[3, 30], [4, 1]]) {
+      const node = document.createElement('div');
+      node.innerHTML = pageHTML({ bookId: 'web-' + chapterIdx, kind: 'novel', webId: 'n1', chapterIdx }, esc);
+      node.firstChild.style.cssText = 'width:300px;height:248px'; document.body.append(node);
+      const stop = mountPages(node, { esc, api: async (action, args) => { asked.push(args.place || null); return { paragraphs: Array.from({ length: count }, () => ({ text: '朝の港に船が入った。', ruby: [] })) }; } });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      cut.push(node.firstChild.classList.contains('is-cut')); stop(); node.remove();
+    }
+    localStorage.removeItem('megulit-novel-web-place');
+    return JSON.stringify({ asked, cut });
+  })()`));
+  assert.deepEqual(web, { asked: [{ text: '港の「朝」', nth: 1 }, null], cut: [true, false] });
 
-  /* 和库原来的卡一样能多选：带 data-drag，Ctrl 点是选中不是打开 */
-  const manage = await json(`
-    const open = document.querySelector('.lbv-open[data-open-book="${ID.letter}"]'), item = document.querySelector('.lbv-shelf [data-open-book="${ID.blank}"]');
-    item.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
-    return { open: [open.dataset.drag, open.draggable], item: [item.dataset.drag, item.draggable], picked: item.classList.contains('is-picked'),
-      bar: !!document.querySelector('.lm-picked-bar'), detail: !!document.querySelector('.lm-detail'), hiddenCopy: !!document.querySelector('[data-lbv-spill][hidden]:not([inert])') };`);
-  assert.deepEqual(manage, { open: ['book:' + ID.letter, true], item: ['book:' + ID.blank, true], picked: true, bar: true, detail: false, hiddenCopy: false });
-  await edge.evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))");
-
-  /* 读到别处以后回到库：纸上换成新位置的那一段（这里是第 1 话的标题页） */
-  await service.call({ action: 'novel_progress_save', id: ID.wind, chapterIdx: 0, charOffset: 0, percent: 0.1 });
+  /* 读到别处以后回到库：纸上换成新位置；没有缓存正文时是那一章的标题页 */
+  await service.call({ action: 'novel_progress_save', id: ID.letter, chapterIdx: 0, charOffset: 0, percent: 0.1 });
   await edge.evaluate("window.__megulitTest.navigate('home')");
   await sleep(600);
   await edge.evaluate("window.__megulitTest.navigate('library')");
-  await until(`document.querySelector('[data-lbv-excerpt="${ID.wind}"] .lbv-chapter')?.textContent === '第1話'`, '纸上换成新读到的位置');
+  await until(`document.querySelector('${HERO} [data-lbv-excerpt="${ID.letter}"] .lbv-chapter')?.textContent === '第1章'`, '纸上换成新读到的位置');
+  await service.call({ action: 'novel_progress_save', id: ID.letter, chapterIdx: 1, charOffset: 10, percent: 0.12 });
+  await edge.evaluate("window.__megulitTest.navigate('home')");
+  await sleep(600);
+  await edge.evaluate("window.__megulitTest.navigate('library')");
+  await until(`!!document.querySelector('${HERO} [data-lbv-excerpt="${ID.letter}"] ruby')`, '又回到第 2 章');
 
   /* 小说详情：清晰封面、读到哪、章节（读到的那章标出来） */
-  await edge.evaluate(`document.querySelector('.lbv-open[data-open-book="${ID.letter}"]').click()`);
+  await edge.evaluate(`document.querySelector('${HERO} [data-open-book="${ID.letter}"]').click()`);
   await until('!!document.querySelector(".lm-detail .dh-bookhead .lbh-cover img") && !!document.querySelector(".lbh-chapters .lbh-ch.is-at")', '小说详情头部');
   const novelHead = await json(`
     const head = document.querySelector('.lm-detail .dh-bookhead');
@@ -333,30 +330,23 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
   assert.ok(contrast.stops >= 2, '主按钮还是渐变');
   assert.ok(contrast.result >= 4.5, `浅色主按钮字和底的对比度 ${contrast.result.toFixed(2)}`);
 
-  /* 漫画：一个系列一大格，卷按卷号，最近读的那卷描金；读到的跨页做横幅；单本在下面 */
+  /* 漫画分区：大卡是上次读到的跨页，从右往左；下面照旧一卷一张 */
   await reload({ scope: 'comic', layout: 'grid' });
   await edge.evaluate("window.__megulitTest.navigate('library')");
-  await until('!!document.querySelector(".lbv-comics .lbv-series")', '系列大格');
-  await until('!!document.querySelector(".lbv-banner.is-ready .lbv-spread img")', '横幅跨页', 160);
+  await until('!!document.querySelector(".lm-hero.is-comic .lbv-spread.is-ready img")', '大卡上的跨页', 160);
   const comics = await json(`
-    const series = document.querySelector('.lbv-series');
-    return { title: series.querySelector('h2').textContent, volumes: [...series.querySelectorAll('.lbv-volumes [data-open-book]')].map(one => one.dataset.openBook),
-      current: series.querySelector('.lbv-item.is-current')?.dataset.openBook, banner: series.querySelector('.lbv-banner')?.dataset.page,
-      pages: series.querySelectorAll('.lbv-banner img').length, at: series.querySelector('.lbv-series-head .is-on')?.textContent,
-      singles: [...document.querySelectorAll('.lbv-shelf [data-open-book]')].map(one => one.dataset.openBook), banners: document.querySelectorAll('.lbv-banner').length,
-      filter: getComputedStyle(series.querySelector('.lbv-banner img')).filter };`);
-  assert.equal(comics.title, '星のしずく');
-  assert.deepEqual(comics.volumes, [ID.vol1, ID.vol2]);
-  assert.equal(comics.current, ID.vol2);
-  assert.equal(comics.banner, '2');
-  assert.equal(comics.pages, 2, '读到的页和对页');
-  assert.match(comics.at, /第 2 卷读到第 3 页/);
-  assert.deepEqual(comics.singles, [ID.lone]);
-  assert.equal(comics.banners, 1, '没读过的单本没有横幅');
-  assert.doesNotMatch(comics.filter, /blur/, '横幅不模糊');
+    const hero = document.querySelector('.lm-hero.is-comic');
+    return { section: document.querySelector('[data-section][aria-checked=true]').dataset.section, title: hero.querySelector('strong').textContent, book: hero.querySelector('[data-read-book]').dataset.readBook,
+      page: hero.querySelector('.lbv-spread').dataset.page, pages: hero.querySelectorAll('.lbv-spread img').length, at: [...hero.querySelectorAll('.lm-hero-at .meta-line > span')].map(one => one.textContent),
+      wall: [...document.querySelectorAll('.lm-grid .lm-card')].map(one => one.dataset.bookId).sort(), filter: getComputedStyle(hero.querySelector('.lbv-spread img')).filter };`);
+  assert.deepEqual([comics.section, comics.title, comics.book], ['comic', '星のしずく', ID.vol2], '最近读的那一卷');
+  assert.deepEqual([comics.page, comics.pages], ['2', 2], '读到的页和对页');
+  assert.deepEqual(comics.at, ['第 2 卷', '第 3 页']);
+  assert.deepEqual(comics.wall, [ID.vol1, ID.vol2, ID.lone].sort());
+  assert.doesNotMatch(comics.filter, /blur/, '跨页不模糊');
 
   /* 漫画详情：页带（读到的那页描金）、这个系列 */
-  await edge.evaluate(`document.querySelector('.lbv-item[data-open-book="${ID.vol2}"]').click()`);
+  await edge.evaluate(`document.querySelector('.lm-hero [data-open-book="${ID.vol2}"]').click()`);
   await until('!!document.querySelector(".lm-detail .dh-bookhead .lbh-strip .lbh-pg.is-at img")', '页带', 160);
   await until('!!document.querySelector(".lm-detail .dh-landscape.is-ready .lbh-spread img")', '头部跨页', 160);
   const comicHead = await json(`
@@ -374,8 +364,8 @@ test('库里只看小说、只看漫画、小说漫画详情页头部；浅色�
   await edge.evaluate(`document.querySelector('.lbh-series .lbh-vol[data-lbh-book="${ID.vol1}"]').click()`);
   await until(`document.querySelector('.lm-detail .nv-book-detail')?.dataset.nvDetailId === '${ID.vol1}' && !!document.querySelector('.lbh-strip')`, '换到第 1 卷');
   await edge.evaluate("window.__megulitTest.navigate('library')");
-  await until('!!document.querySelector(".lbv-shelf [data-open-book]")', '回到漫画视图');
-  await edge.evaluate(`document.querySelector('.lbv-shelf [data-open-book="${ID.lone}"]').click()`);
+  await until('!!document.querySelector(".lm-grid [data-open-book]")', '回到漫画分区');
+  await edge.evaluate(`document.querySelector('.lm-grid [data-open-book="${ID.lone}"]').click()`);
   await until(`document.querySelector('.lm-detail .nv-book-detail')?.dataset.nvDetailId === '${ID.lone}'`, '单本详情');
   /* 没有封面的 PDF：第一次打开时生成的封面要出现在看得见的头部 */
   await until(`!!document.querySelector('.lm-detail .dh-bookhead .lbh-cover img')`, '生成的封面到头部', 160);

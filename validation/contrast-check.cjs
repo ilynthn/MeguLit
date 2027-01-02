@@ -19,7 +19,7 @@ const SCENES={
  sky:{color:'#4fc3ff'},
  light:{theme:'light'}
 };
-const PAGES=['notice','home','library','game','history','leaderboard','daily','learning:words','learning:sentences','learning:readwords','learning:dictionary','learning:grammar',
+const PAGES=['notice','home','library','game','history','leaderboard','learning:words','learning:sentences','learning:readwords','learning:dictionary','learning:grammar',
  'learning:kana','learning:trash','statistics','settings','about','tools','guide','feedback','profile'];
 const pick=(list,all)=>list?list.split(',').filter(Boolean):all;
 const sceneNames=pick(arg('scenes'),['dark','white','gray','yellow','sky']),pageNames=pick(arg('pages'),PAGES);
@@ -118,7 +118,7 @@ async function openPage(cdp,page){
  if(page==='notice'){await cdp.evaluate(`(()=>{if(!document.querySelector('dialog.dev-notice[open]'))window.__megulitTest.notice();return 1;})()`);await sleep(1500);return;}
  if(['guide','feedback','profile'].includes(page)){await cdp.evaluate(`(async()=>{await window.__megulitTest.navigate('home');return 1;})()`);await sleep(1500);
   await cdp.evaluate(`(()=>{document.querySelector('[data-top-${page==='profile'?'me':page}]')?.click();return 1;})()`);await sleep(2500);return;}
- await cdp.evaluate(`(async()=>{await window.__megulitTest.navigate(${JSON.stringify(route)},${JSON.stringify(tab||'')});return 1;})()`);await sleep(route==='leaderboard'||route==='daily'?4500:2800);
+ await cdp.evaluate(`(async()=>{await window.__megulitTest.navigate(${JSON.stringify(route)},${JSON.stringify(tab||'')});return 1;})()`);await sleep(route==='leaderboard'?4500:2800);
  await cdp.evaluate(`(()=>{document.querySelectorAll('dialog.dev-notice').forEach(d=>{try{d.close();}catch{}d.remove();});return 1;})()`);}
 
 async function main(){fs.mkdirSync(OUT,{recursive:true});const temp=fs.mkdtempSync(path.join(os.tmpdir(),'megulit-contrast-'));const root=path.join(temp,'root');fs.mkdirSync(root);
